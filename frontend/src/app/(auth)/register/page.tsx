@@ -129,7 +129,7 @@ export default function RegisterPage() {
             <h2 className="text-2xl font-light tracking-wide text-gray-900 mb-2">
               Create Account
             </h2>
-            <p className="text-xs font-light text-gray-400 uppercase tracking-wider">
+            <p className="text-xs font-light text-gray-500 uppercase tracking-wider">
               Join Vasukriti today
             </p>
           </div>
@@ -206,7 +206,7 @@ export default function RegisterPage() {
               {errorsByField.phone && (
                 <p className="text-xs text-red-700" role="alert">{errorsByField.phone}</p>
               )}
-              <p className="text-xs font-light text-gray-400">Optional</p>
+              <p className="text-xs font-light text-gray-500">Optional</p>
             </div>
 
             {/* Password Field */}
@@ -229,7 +229,7 @@ export default function RegisterPage() {
               {errorsByField.password && (
                 <p className="text-xs text-red-700" role="alert">{errorsByField.password}</p>
               )}
-              <p className="text-xs font-light text-gray-400">Must be at least 6 characters</p>
+              <p className="text-xs font-light text-gray-500">Must be at least 6 characters</p>
             </div>
 
             {/* Confirm Password Field */}
@@ -274,7 +274,7 @@ export default function RegisterPage() {
           {/* Divider */}
           <div className="my-8 flex items-center gap-4">
             <div className="flex-1 h-px bg-gray-200" />
-            <span className="text-xs font-light text-gray-400 uppercase tracking-wider">Or</span>
+            <span className="text-xs font-light text-gray-500 uppercase tracking-wider">Or</span>
             <div className="flex-1 h-px bg-gray-200" />
           </div>
 
@@ -284,7 +284,7 @@ export default function RegisterPage() {
               Already have an account?{' '}
               <Link
                 href={`/login${locationSearch}`}
-                className="font-light hover:opacity-60 transition-opacity"
+                className="font-light underline underline-offset-2 hover:opacity-60 transition-opacity"
                 style={{ color: '#7e1219' }}
               >
                 Sign in
@@ -302,7 +302,7 @@ export default function RegisterPage() {
         >
           <Link
             href="/"
-            className="text-xs font-light uppercase tracking-wider text-gray-400 hover:text-gray-900 transition-colors"
+            className="text-xs font-light uppercase tracking-wider text-gray-500 hover:text-gray-900 transition-colors"
           >
             ← Back to Home
           </Link>

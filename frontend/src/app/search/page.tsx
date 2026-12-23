@@ -76,7 +76,7 @@ function SearchResults() {
             <h1 className="text-2xl font-light tracking-wide text-gray-900 mb-3">
               Search for Jewelry
             </h1>
-            <p className="text-sm font-light text-gray-400 uppercase tracking-wider">
+            <p className="text-sm font-light text-gray-500 uppercase tracking-wider">
               Use the search bar above to find your perfect piece
             </p>
           </div>
@@ -95,7 +95,7 @@ function SearchResults() {
               <h1 className="text-3xl font-light tracking-wide text-gray-900">
                 Search Results
               </h1>
-              <p className="text-sm font-light text-gray-400 mt-2 uppercase tracking-wider">
+              <p className="text-sm font-light text-gray-500 mt-2 uppercase tracking-wider">
                 {isLoading ? (
                   'Searching...'
                 ) : (
@@ -112,7 +112,7 @@ function SearchResults() {
           {query && (
             <Link
               href="/shop"
-              className="inline-flex items-center gap-2 text-xs font-light text-gray-400 hover:text-gray-900 uppercase tracking-wider transition-colors"
+              className="inline-flex items-center gap-2 text-xs font-light text-gray-500 hover:text-gray-900 uppercase tracking-wider transition-colors"
             >
               <X className="h-3 w-3" />
               Clear search
@@ -148,12 +148,12 @@ function SearchResults() {
             <h2 className="text-xl font-light tracking-wide text-gray-900 mb-3">
               No products found
             </h2>
-            <p className="text-sm font-light text-gray-400 uppercase tracking-wider mb-12">
+            <p className="text-sm font-light text-gray-500 uppercase tracking-wider mb-12">
               We couldn&apos;t find any products matching &quot;{query}&quot;
             </p>
             <div className="space-y-8">
               <div>
-                <p className="text-xs font-light text-gray-400 uppercase tracking-wider mb-4">Try searching for:</p>
+                <p className="text-xs font-light text-gray-500 uppercase tracking-wider mb-4">Try searching for:</p>
                 <div className="flex flex-wrap justify-center gap-2">
                   {['Rings', 'Necklaces', 'Earrings', 'Bracelets'].map((term) => (
                     <Link

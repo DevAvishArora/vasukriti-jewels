@@ -53,7 +53,7 @@ export default function WishlistPage() {
                 <Heart className="h-6 w-6" strokeWidth={1} style={{ color: '#7e1219' }} />
                 My Wishlist
               </h2>
-              <p className="text-xs font-light uppercase tracking-wider text-gray-400 mt-1">
+              <p className="text-xs font-light uppercase tracking-wider text-gray-500 mt-1">
                 {items.length} {items.length === 1 ? 'item' : 'items'} saved for later
               </p>
             </div>
@@ -152,7 +152,7 @@ export default function WishlistPage() {
                   </Link>
 
                   {/* Category */}
-                  <p className="text-xs font-light uppercase tracking-wider text-gray-400 mb-3">
+                  <p className="text-xs font-light uppercase tracking-wider text-gray-500 mb-3">
                     {typeof product.category === 'string'
                       ? product.category
                       : product.category?.name || 'Jewelry'}
@@ -164,7 +164,7 @@ export default function WishlistPage() {
                       ₹{(product.finalPrice || product.price).toLocaleString('en-IN')}
                     </span>
                     {product.comparePrice && product.comparePrice > (product.finalPrice || product.price) && (
-                      <span className="text-sm font-light text-gray-400 line-through">
+                      <span className="text-sm font-light text-gray-500 line-through">
                         ₹{product.comparePrice.toLocaleString('en-IN')}
                       </span>
                     )}

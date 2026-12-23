@@ -401,9 +401,9 @@ export default function CheckoutPage() {
               const isCompleted =
                 steps.findIndex((s) => s.id === currentStep) > index;
 
-              let stepClasses = 'bg-white border-gray-200 text-gray-400';
+              let stepClasses = 'bg-white border-gray-200 text-gray-500';
               if (isCompleted) {
-                stepClasses = 'border-gray-400 text-gray-400';
+                stepClasses = 'border-gray-400 text-gray-500';
               } else if (isActive) {
                 stepClasses = 'border-gray-900 text-gray-900';
               }
@@ -424,7 +424,7 @@ export default function CheckoutPage() {
                       className={`mt-2 text-xs font-light uppercase tracking-wider ${
                         isActive || isCompleted
                           ? 'text-gray-900'
-                          : 'text-gray-400'
+                          : 'text-gray-500'
                       }`}
                     >
                       {step.label}
@@ -962,11 +962,11 @@ export default function CheckoutPage() {
               {/* Trust Badges */}
               <div className="border-t border-gray-200 pt-6 space-y-3 text-xs text-gray-500 font-light">
                 <p className="flex items-center gap-2">
-                  <span className="text-gray-400">✓</span>
+                  <span className="text-gray-500">✓</span>
                   Secure checkout
                 </p>
                 <p className="flex items-center gap-2">
-                  <span className="text-gray-400">✓</span>
+                  <span className="text-gray-500">✓</span>
                   100% authentic products
                 </p>
               </div>

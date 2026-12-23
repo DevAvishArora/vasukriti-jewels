@@ -142,7 +142,7 @@ export function Testimonials() {
                       className="w-10 h-10 border border-gray-200 hover:border-gray-900 transition-colors flex items-center justify-center group"
                       aria-label="Previous testimonial"
                     >
-                      <ChevronLeft className="h-4 w-4 text-gray-400 group-hover:text-gray-900 transition-colors" />
+                      <ChevronLeft className="h-4 w-4 text-gray-500 group-hover:text-gray-900 transition-colors" />
                     </button>
                     <button
                       onClick={nextTestimonial}
@@ -210,7 +210,7 @@ export function Testimonials() {
                     <p className="text-xs font-light text-gray-900">
                       {testimonial.name}
                     </p>
-                    <p className="text-xs font-light text-gray-400 uppercase tracking-wider">
+                    <p className="text-xs font-light text-gray-500 uppercase tracking-wider">
                       {testimonial.location}
                     </p>
                   </div>

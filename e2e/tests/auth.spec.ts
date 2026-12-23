@@ -144,7 +144,7 @@ test.describe('login and logout', () => {
       await page.getByRole('button', { name: 'Open menu' }).click();
       await page.getByRole('button', { name: 'Logout' }).click();
     } else {
-      await page.getByRole('button', { name: 'Profile' }).click();
+      await page.getByRole('button', { name: /profile menu/ }).click();
       await page.getByRole('button', { name: 'Logout' }).click();
     }
     await expect.poll(() => isSignedIn(page)).toBe(false);

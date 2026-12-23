@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
@@ -23,6 +24,7 @@ interface CartDrawerProps {
 }
 
 export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const items = useCartStore((state) => state.items);
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
@@ -44,7 +46,16 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="flex flex-col w-full sm:max-w-md bg-white">
+      <SheetContent className="flex flex-col w-full sm:max-w-md bg-white"
+        // Opened from state, not a Radix trigger: remember what had focus and give it back on close
+        onOpenAutoFocus={() => {
+          returnFocusRef.current = document.activeElement as HTMLElement | null;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.focus();
+        }}
+      >
         <SheetHeader className="border-b border-gray-100 pb-6">
           <SheetTitle className="text-xl font-light tracking-wider uppercase">
             Cart
@@ -114,7 +125,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                             {item.product.name}
                           </Link>
                           {categoryName(item.product) && (
-                            <p className="mt-1 text-xs text-gray-400 font-light uppercase tracking-wider">
+                            <p className="mt-1 text-xs text-gray-500 font-light uppercase tracking-wider">
                               {categoryName(item.product)}
                             </p>
                           )}
@@ -123,7 +134,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                         {/* Remove Button */}
                         <button
                           onClick={() => handleRemoveItem(item.product._id)}
-                          className="ml-2 text-gray-400 hover:text-red-500 transition-colors"
+                          className="ml-2 text-gray-500 hover:text-red-500 transition-colors"
                           aria-label="Remove item"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -175,7 +186,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                             ₹{(item.price * item.quantity).toLocaleString('en-IN')}
                           </p>
                           {item.product.discount > 0 && (
-                            <p className="text-xs text-gray-400 line-through font-light">
+                            <p className="text-xs text-gray-500 line-through font-light">
                               ₹
                               {(
                                 item.product.price * item.quantity
@@ -204,7 +215,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                 </span>
               </div>
 
-              <p className="text-xs text-gray-400 text-center font-light">
+              <p className="text-xs text-gray-500 text-center font-light">
                 {/* Prices include GST (owner decision): nothing is added on top but shipping */}
                 Prices include GST.{shippingLine ? ` ${shippingLine}.` : ' Shipping is calculated at checkout.'}
               </p>

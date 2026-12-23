@@ -93,7 +93,7 @@ export function WhyChooseUs() {
                 <h3 className="text-sm font-light tracking-wide text-gray-900 mb-2">
                   {feature.title}
                 </h3>
-                <p className="text-xs font-light text-gray-400 uppercase tracking-wider">
+                <p className="text-xs font-light text-gray-500 uppercase tracking-wider">
                   {feature.description}
                 </p>
               </motion.div>

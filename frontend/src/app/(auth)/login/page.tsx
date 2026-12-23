@@ -83,7 +83,7 @@ export default function LoginPage() {
             <h2 className="text-2xl font-light tracking-wide text-gray-900 mb-2">
               Welcome Back
             </h2>
-            <p className="text-xs font-light text-gray-400 uppercase tracking-wider">
+            <p className="text-xs font-light text-gray-500 uppercase tracking-wider">
               Sign in to your account
             </p>
           </div>
@@ -166,7 +166,7 @@ export default function LoginPage() {
           {/* Divider */}
           <div className="my-8 flex items-center gap-4">
             <div className="flex-1 h-px bg-gray-200" />
-            <span className="text-xs font-light text-gray-400 uppercase tracking-wider">Or</span>
+            <span className="text-xs font-light text-gray-500 uppercase tracking-wider">Or</span>
             <div className="flex-1 h-px bg-gray-200" />
           </div>
 
@@ -176,7 +176,7 @@ export default function LoginPage() {
               Don&apos;t have an account?{' '}
               <Link
                 href={`/register${locationSearch}`}
-                className="font-light hover:opacity-60 transition-opacity"
+                className="font-light underline underline-offset-2 hover:opacity-60 transition-opacity"
                 style={{ color: '#7e1219' }}
               >
                 Create one now
@@ -194,7 +194,7 @@ export default function LoginPage() {
         >
           <Link
             href="/"
-            className="text-xs font-light uppercase tracking-wider text-gray-400 hover:text-gray-900 transition-colors"
+            className="text-xs font-light uppercase tracking-wider text-gray-500 hover:text-gray-900 transition-colors"
           >
             ← Back to Home
           </Link>

@@ -112,7 +112,7 @@ export default function OrdersPage() {
           <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-2xl font-light tracking-wide text-gray-900">My Orders</h2>
-              <p className="text-xs font-light uppercase tracking-wider text-gray-400 mt-1">
+              <p className="text-xs font-light uppercase tracking-wider text-gray-500 mt-1">
                 Track and manage your orders
               </p>
             </div>
@@ -128,7 +128,7 @@ export default function OrdersPage() {
           <div className="space-y-4">
             {/* Search Bar */}
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" strokeWidth={1} />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" strokeWidth={1} />
               <input
                 type="search"
                 placeholder="Search by order number or product name..."
@@ -199,14 +199,14 @@ export default function OrdersPage() {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-4">
                       <div>
-                        <p className="text-xs font-light uppercase tracking-wider text-gray-400">Order Number</p>
+                        <p className="text-xs font-light uppercase tracking-wider text-gray-500">Order Number</p>
                         <p className="font-light text-gray-900 tracking-wide">
                           {order.orderNumber}
                         </p>
                       </div>
                       <div className="h-8 w-px bg-gray-300" />
                       <div>
-                        <p className="text-xs font-light uppercase tracking-wider text-gray-400">Order Date</p>
+                        <p className="text-xs font-light uppercase tracking-wider text-gray-500">Order Date</p>
                         <p className="font-light text-gray-900 flex items-center gap-1">
                           <Calendar className="h-3 w-3" strokeWidth={1} />
                           {new Date(order.createdAt).toLocaleDateString('en-IN', {
@@ -261,7 +261,7 @@ export default function OrdersPage() {
                     ))}
 
                     {order.items.length > 2 && (
-                      <p className="text-xs font-light uppercase tracking-wider text-gray-400 pl-20">
+                      <p className="text-xs font-light uppercase tracking-wider text-gray-500 pl-20">
                         + {order.items.length - 2} more item
                         {order.items.length - 2 > 1 ? 's' : ''}
                       </p>
@@ -277,7 +277,7 @@ export default function OrdersPage() {
                           <CreditCard className="h-4 w-4 text-gray-900" strokeWidth={1} />
                         </div>
                         <div>
-                          <p className="text-xs font-light uppercase tracking-wider text-gray-400">Total Amount</p>
+                          <p className="text-xs font-light uppercase tracking-wider text-gray-500">Total Amount</p>
                           <p className="font-light text-gray-900">
                             ₹{order.totalAmount.toLocaleString('en-IN')}
                           </p>
@@ -290,7 +290,7 @@ export default function OrdersPage() {
                           <CreditCard className="h-4 w-4 text-gray-900" strokeWidth={1} />
                         </div>
                         <div>
-                          <p className="text-xs font-light uppercase tracking-wider text-gray-400">Payment</p>
+                          <p className="text-xs font-light uppercase tracking-wider text-gray-500">Payment</p>
                           <p className="font-light text-gray-900">
                             {order.paymentMethod === 'cod' ? 'Cash on Delivery' : order.paymentMethod}
                           </p>
@@ -303,7 +303,7 @@ export default function OrdersPage() {
                           <MapPin className="h-4 w-4 text-gray-900" strokeWidth={1} />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-light uppercase tracking-wider text-gray-400">Delivery to</p>
+                          <p className="text-xs font-light uppercase tracking-wider text-gray-500">Delivery to</p>
                           <p className="font-light text-gray-900 truncate">
                             {order.shippingAddress.city}, {order.shippingAddress.state}
                           </p>

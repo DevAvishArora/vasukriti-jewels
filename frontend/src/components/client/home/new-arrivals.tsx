@@ -56,7 +56,7 @@ export function NewArrivals() {
               New Arrivals
             </motion.h2>
             <motion.p
-              className="text-xs font-light text-gray-400 uppercase tracking-wider mt-2"
+              className="text-xs font-light text-gray-500 uppercase tracking-wider mt-2"
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}

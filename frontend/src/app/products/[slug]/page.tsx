@@ -377,7 +377,7 @@ export default function ProductDetailsPage() {
                 </span>
                 {comparePrice > finalPrice && (
                   <>
-                    <span className="text-lg text-gray-400 line-through">
+                    <span className="text-lg text-gray-500 line-through">
                       ₹{comparePrice.toLocaleString('en-IN')}
                     </span>
                     <span className="px-2 py-1 text-xs bg-neutral-900 text-white">
@@ -466,7 +466,7 @@ export default function ProductDetailsPage() {
                 className={`pb-3 text-xs tracking-wider transition-colors ${
                   activeTab === 'description'
                     ? 'text-black border-b-2 border-black'
-                    : 'text-gray-400 hover:text-gray-600'
+                    : 'text-gray-500 hover:text-gray-600'
                 }`}
               >
                 DESCRIPTION
@@ -476,7 +476,7 @@ export default function ProductDetailsPage() {
                 className={`pb-3 text-xs tracking-wider transition-colors ${
                   activeTab === 'specifications'
                     ? 'text-black border-b-2 border-black'
-                    : 'text-gray-400 hover:text-gray-600'
+                    : 'text-gray-500 hover:text-gray-600'
                 }`}
               >
                 SPECIFICATIONS
@@ -486,7 +486,7 @@ export default function ProductDetailsPage() {
                 className={`pb-3 text-xs tracking-wider transition-colors ${
                   activeTab === 'care'
                     ? 'text-black border-b-2 border-black'
-                    : 'text-gray-400 hover:text-gray-600'
+                    : 'text-gray-500 hover:text-gray-600'
                 }`}
               >
                 CARE & PRECAUTIONS
@@ -496,7 +496,7 @@ export default function ProductDetailsPage() {
                 className={`pb-3 text-xs tracking-wider transition-colors ${
                   activeTab === 'reviews'
                     ? 'text-black border-b-2 border-black'
-                    : 'text-gray-400 hover:text-gray-600'
+                    : 'text-gray-500 hover:text-gray-600'
                 }`}
               >
                 REVIEWS
@@ -536,7 +536,7 @@ export default function ProductDetailsPage() {
                       </div>
                     ))
                   ) : (
-                    <p className="text-gray-400 text-xs">No specifications available.</p>
+                    <p className="text-gray-500 text-xs">No specifications available.</p>
                   )}
                 </motion.div>
               )}
@@ -553,7 +553,7 @@ export default function ProductDetailsPage() {
                       </p>
                     </div>
                   ) : (
-                    <p className="text-gray-400 text-xs">No care instructions available.</p>
+                    <p className="text-gray-500 text-xs">No care instructions available.</p>
                   )}
                 </motion.div>
               )}

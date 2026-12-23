@@ -240,7 +240,7 @@ export default function CartPage() {
                           >
                             {item.product.name}
                           </Link>
-                          <p className="text-xs text-gray-400 mt-2 uppercase tracking-wider font-light">
+                          <p className="text-xs text-gray-500 mt-2 uppercase tracking-wider font-light">
                             SKU: {item.product.sku}
                           </p>
                         </div>
@@ -250,7 +250,7 @@ export default function CartPage() {
                           onClick={() =>
                             handleRemoveItem(item.product._id, item.product.name)
                           }
-                          className="hidden md:flex ml-4 text-gray-400 hover:text-red-500 transition-colors"
+                          className="hidden md:flex ml-4 text-gray-500 hover:text-red-500 transition-colors"
                           aria-label="Remove item"
                         >
                           <Trash2 className="h-5 w-5" />
@@ -307,7 +307,7 @@ export default function CartPage() {
                               )}
                             </p>
                             {item.product.discount > 0 && (
-                              <p className="text-sm text-gray-400 line-through font-light">
+                              <p className="text-sm text-gray-500 line-through font-light">
                                 ₹
                                 {(
                                   item.product.price * item.quantity
@@ -324,7 +324,7 @@ export default function CartPage() {
                                 item.product.name
                               )
                             }
-                            className="md:hidden text-gray-400 hover:text-red-500 transition-colors"
+                            className="md:hidden text-gray-500 hover:text-red-500 transition-colors"
                             aria-label="Remove item"
                           >
                             <Trash2 className="h-5 w-5" />
@@ -500,12 +500,12 @@ export default function CartPage() {
               {/* Trust Badges */}
               <div className="border-t border-gray-200 pt-6 space-y-3 text-xs text-gray-500 font-light">
                 <p className="flex items-center gap-2">
-                  <span className="text-gray-400">✓</span>
+                  <span className="text-gray-500">✓</span>
                   Secure checkout
                 </p>
                 {shippingLine && (
                   <p className="flex items-center gap-2">
-                    <span className="text-gray-400">✓</span>
+                    <span className="text-gray-500">✓</span>
                     {shippingLine}
                   </p>
                 )}

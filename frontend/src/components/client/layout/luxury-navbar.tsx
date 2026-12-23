@@ -178,7 +178,8 @@ export function LuxuryNavbar({ onMobileMenuToggle }: LuxuryNavbarProps) {
               <button
                 onClick={() => setCartDrawerOpen(true)}
                 className="relative p-2 hover:opacity-60 transition-opacity touch-target"
-                aria-label="Cart"
+                // The visible count is part of the name (WCAG label-in-name)
+                aria-label={cartCount > 0 ? `Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'Cart'}
               >
                 <ShoppingCart className="h-5 w-5 text-gray-900" />
                 {cartCount > 0 && (
@@ -194,7 +195,8 @@ export function LuxuryNavbar({ onMobileMenuToggle }: LuxuryNavbarProps) {
                   <button
                     onClick={() => setShowProfileMenu(!showProfileMenu)}
                     className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-full transition-colors"
-                    aria-label="Profile"
+                    // The visible first name is part of the name (WCAG label-in-name)
+                    aria-label={`${user?.fullName.split(' ')[0] ?? ''} profile menu`.trim()}
                   >
                     <User className="h-5 w-5 text-gray-900" />
                     <span className="hidden md:block text-sm font-medium text-gray-900">

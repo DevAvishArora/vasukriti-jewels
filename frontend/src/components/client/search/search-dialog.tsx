@@ -28,6 +28,7 @@ interface SearchDialogProps {
 }
 
 export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState('');
   const [products, setProducts] = useState<SearchProduct[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -107,7 +108,16 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl p-0 gap-0 border border-gray-900" showCloseButton={false}>
+      <DialogContent className="max-w-3xl p-0 gap-0 border border-gray-900" showCloseButton={false}
+        // Opened from state, not a Radix trigger: remember what had focus and give it back on close
+        onOpenAutoFocus={() => {
+          returnFocusRef.current = document.activeElement as HTMLElement | null;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.focus();
+        }}
+      >
         {/* Search Input */}
         <div className="border-b border-gray-200 bg-white">       <form onSubmit={handleSearchSubmit} className="relative">
             <Search className="absolute left-6 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-900" />

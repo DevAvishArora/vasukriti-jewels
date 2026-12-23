@@ -238,7 +238,7 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
             className={cn(
               'flex flex-col items-center justify-center gap-1 px-4 py-2 text-xs font-medium transition-colors',
               pathname === '/'
-                ? 'text-amber-600'
+                ? 'text-amber-700'
                 : 'text-gray-600 hover:text-amber-600'
             )}
           >
@@ -250,7 +250,7 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
             className={cn(
               'flex flex-col items-center justify-center gap-1 px-4 py-2 text-xs font-medium transition-colors',
               pathname === '/shop'
-                ? 'text-amber-600'
+                ? 'text-amber-700'
                 : 'text-gray-600 hover:text-amber-600'
             )}
           >
@@ -262,7 +262,7 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
             className={cn(
               'flex flex-col items-center justify-center gap-1 px-4 py-2 text-xs font-medium transition-colors',
               pathname?.startsWith('/account')
-                ? 'text-amber-600'
+                ? 'text-amber-700'
                 : 'text-gray-600 hover:text-amber-600'
             )}
           >
