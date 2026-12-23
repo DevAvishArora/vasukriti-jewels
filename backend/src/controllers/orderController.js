@@ -681,17 +681,32 @@ const addTrackingInfo = async (req, res, next) => {
       });
     }
 
-    order.trackingNumber = trackingNumber;
-    order.courier = courier;
-    order.estimatedDelivery = estimatedDelivery;
-    order.orderStatus = 'shipped';
+    const from = order.orderStatus;
+    const set = { trackingNumber, courier, orderStatus: 'shipped' };
+    if (estimatedDelivery !== undefined) set.estimatedDelivery = estimatedDelivery;
+    const update = { $set: set };
+    if (from !== 'shipped') {
+      update.$push = { statusHistory: { status: 'shipped', timestamp: new Date(), note: `Shipped with ${courier}` } };
+    }
 
-    await order.save();
+    // Conditional on the status read above, like updateOrderStatus: an order cancelled in the
+    // meantime (its stock already given back) is never shipped
+    const updated = await Order.findOneAndUpdate({ _id: order._id, orderStatus: from }, update, {
+      returnDocument: 'after',
+      runValidators: true,
+    });
+
+    if (!updated) {
+      return res.status(409).json({
+        success: false,
+        message: 'The order was changed by someone else. Reload it and try again.',
+      });
+    }
 
     res.status(200).json({
       success: true,
       message: 'Tracking information added successfully',
-      data: { order },
+      data: { order: updated },
     });
   } catch (error) {
     logger.error('Error adding tracking info:', error);

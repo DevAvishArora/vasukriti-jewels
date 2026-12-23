@@ -191,6 +191,29 @@ describe('admin order changes', () => {
     assert.equal((await api(app, staff.token).put(`/api/orders/${order._id}/tracking`).send({ courier: 'Y' })).status, 400);
   });
 
+  it('does not ship an order that was cancelled while the tracking request was in flight', async () => {
+    const { order, product } = await placeOrder(alice);
+    // The tracking request reads the order before the cancel lands, then writes after it
+    const stale = await Order.findById(order._id);
+    await api(app, staff.token).put(`/api/orders/${order._id}/status`).send({ status: 'cancelled' });
+    const originalFindById = Order.findById;
+    Order.findById = function findStaleOnce(...args) {
+      Order.findById = originalFindById;
+      const query = originalFindById.apply(this, args);
+      query.exec = async () => stale;
+      query.then = (resolve, reject) => Promise.resolve(stale).then(resolve, reject);
+      return query;
+    };
+    try {
+      const res = await api(app, staff.token).put(`/api/orders/${order._id}/tracking`).send({ trackingNumber: 'AWB9', courier: 'DTDC' });
+      assert.notEqual(res.status, 200);
+    } finally {
+      Order.findById = originalFindById;
+    }
+    const stored = await Order.findById(order._id);
+    assert.equal(stored.orderStatus, 'cancelled');
+    assert.equal((await Product.findById(product._id)).stock, 10, 'the cancel gave the stock back');
+  });
 });
 
 describe('addresses belong to their owner', () => {
