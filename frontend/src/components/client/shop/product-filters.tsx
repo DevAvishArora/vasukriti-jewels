@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -23,6 +23,8 @@ interface ProductFiltersProps {
 }
 
 export function ProductFilters({ filters, onFilterChange, onClearFilters, maxPrice }: ProductFiltersProps) {
+  // The filters are rendered twice on a phone (hidden sidebar and sheet): ids must not collide
+  const idPrefix = useId();
   const [categories, setCategories] = useState<Category[]>([]);
   const [expandedSections, setExpandedSections] = useState({
     category: true,
@@ -111,14 +113,14 @@ export function ProductFilters({ filters, onFilterChange, onClearFilters, maxPri
               categories.map((category) => (
                 <div key={category._id} className="flex items-center gap-3">
                   <Checkbox
-                    id={`category-${category._id}`}
+                    id={`${idPrefix}-category-${category._id}`}
                     checked={filters.categories.includes(category._id)}
                     onCheckedChange={(checked) =>
                       handleCategoryChange(category._id, checked as boolean)
                     }
                   />
                   <Label
-                    htmlFor={`category-${category._id}`}
+                    htmlFor={`${idPrefix}-category-${category._id}`}
                     className="text-sm text-gray-600 cursor-pointer font-light"
                   >
                     {category.name}
