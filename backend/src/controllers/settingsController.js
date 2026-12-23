@@ -1,4 +1,30 @@
 const Settings = require('../models/Settings');
+const { pickFields } = require('../utils/bodyFields');
+
+/**
+ * The settings sections an admin may save. The settings form sends back the whole document it
+ * loaded, so ids, timestamps and anything else are ignored rather than refused.
+ */
+const SETTINGS_SECTIONS = Object.freeze([
+  'siteName',
+  'siteDescription',
+  'contactEmail',
+  'contactPhone',
+  'address',
+  'currency',
+  'currencySymbol',
+  'timezone',
+  'tax',
+  'shipping',
+  'paymentGateways',
+  'email',
+  'order',
+  'inventory',
+  'socialMedia',
+  'seo',
+  'maintenance',
+  'brandStory',
+]);
 
 /**
  * @desc    Get all settings
@@ -24,7 +50,7 @@ exports.getSettings = async (req, res, next) => {
  */
 exports.updateSettings = async (req, res, next) => {
   try {
-    const settings = await Settings.updateSettings(req.body);
+    const settings = await Settings.updateSettings(pickFields(req.body, SETTINGS_SECTIONS));
     res.status(200).json({
       success: true,
       data: settings,
@@ -114,27 +140,8 @@ exports.updateSettingsSection = async (req, res, next) => {
     // The route wraps the body as { [section]: value } to validate it like PUT
     const updates = req.body[section];
 
-    const validSections = [
-      'siteName',
-      'siteDescription',
-      'contactEmail',
-      'contactPhone',
-      'address',
-      'currency',
-      'currencySymbol',
-      'timezone',
-      'tax',
-      'shipping',
-      'paymentGateways',
-      'email',
-      'order',
-      'inventory',
-      'socialMedia',
-      'seo',
-      'maintenance',
-    ];
-
-    if (!validSections.includes(section)) {
+    // brandStory has its own route (POST /cms/brand-story)
+    if (section === 'brandStory' || !SETTINGS_SECTIONS.includes(section)) {
       res.status(400);
       throw new Error('Invalid settings section');
     }

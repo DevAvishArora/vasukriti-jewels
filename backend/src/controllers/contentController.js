@@ -4,6 +4,18 @@ const FAQ = require('../models/FAQ');
 const { parsePagination } = require('../utils/queryHelpers');
 const { sendError } = require('../utils/sendError');
 const { isPanelUser } = require('../middleware/auth.middleware');
+const { pickFields } = require('../utils/bodyFields');
+
+// The fields an admin form may set. Ids, timestamps, the version counter and view counts are the
+// server's; anything else a form sends back (it posts the whole document it loaded) is ignored.
+const HERO_FIELDS = Object.freeze([
+  'title', 'subtitle', 'description', 'images', 'cta', 'secondaryCta', 'design',
+  'isActive', 'isDraft', 'scheduledPublish', 'order',
+]);
+const STATIC_CONTENT_FIELDS = Object.freeze([
+  'title', 'subtitle', 'content', 'richContent', 'images', 'items', 'design', 'isActive', 'isDraft',
+]);
+const FAQ_FIELDS = Object.freeze(['question', 'answer', 'category', 'order', 'isActive', 'isDraft', 'tags']);
 
 /** Drafts are shown only to an admin-panel user who asks for them with ?preview=true. */
 const wantsDrafts = (req) => req.query.preview === 'true' && isPanelUser(req.user);
@@ -66,7 +78,7 @@ exports.getHeroSectionById = async (req, res) => {
 // Create hero section (Admin)
 exports.createHeroSection = async (req, res) => {
   try {
-    const heroSection = await HeroSection.create(req.body);
+    const heroSection = await HeroSection.create(pickFields(req.body, HERO_FIELDS));
 
     res.status(201).json({
       success: true,
@@ -83,7 +95,7 @@ exports.updateHeroSection = async (req, res) => {
   try {
     const heroSection = await HeroSection.findByIdAndUpdate(
       req.params.id,
-      { ...req.body, version: req.body.version ? req.body.version + 1 : 1 },
+      { $set: pickFields(req.body, HERO_FIELDS), $inc: { version: 1 } },
       { returnDocument: 'after', runValidators: true }
     );
 
@@ -204,7 +216,8 @@ exports.upsertStaticContent = async (req, res) => {
 
     const content = await StaticContent.findOneAndUpdate(
       { sectionKey },
-      { ...req.body, sectionKey },
+      // sectionKey is in $set (not only the filter) so the validators check it against the list
+      { $set: { ...pickFields(req.body, STATIC_CONTENT_FIELDS), sectionKey }, $inc: { version: 1 } },
       { returnDocument: 'after', upsert: true, runValidators: true }
     );
 
@@ -325,7 +338,7 @@ exports.getFAQById = async (req, res) => {
 // Create FAQ (Admin)
 exports.createFAQ = async (req, res) => {
   try {
-    const faq = await FAQ.create(req.body);
+    const faq = await FAQ.create(pickFields(req.body, FAQ_FIELDS));
 
     res.status(201).json({
       success: true,
@@ -342,7 +355,7 @@ exports.updateFAQ = async (req, res) => {
   try {
     const faq = await FAQ.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      { $set: pickFields(req.body, FAQ_FIELDS) },
       { returnDocument: 'after', runValidators: true }
     );
 

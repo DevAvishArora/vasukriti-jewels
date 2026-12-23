@@ -5,6 +5,7 @@ const mongoose = require('mongoose');
 const { setPublicCacheHeaders } = require('../middleware/cache.middleware');
 const { isPanelUser } = require('../middleware/auth.middleware');
 const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
+const { pickFields } = require('../utils/bodyFields');
 
 const MAX_CATEGORY_FILTERS = 20;
 const PRODUCT_SORTS = new Set([
@@ -207,8 +208,39 @@ const createProduct = async (req, res, next) => {
 // @desc    Update product
 // @route   PUT /api/products/:id
 // @access  Private/Admin
-/** Product fields an edit never sets: ids, timestamps and the review-derived rating. */
-const SERVER_OWNED_PRODUCT_FIELDS = ['_id', '__v', 'createdAt', 'updatedAt', 'rating', 'reviews'];
+/**
+ * The product fields an edit may set. Everything else in the body is ignored: ids, timestamps,
+ * the slug, and the rating and review list, which come only from approved reviews
+ * (Review.calcAverageRating). Operator and dotted keys are refused earlier (rejectOperatorKeys).
+ */
+const EDITABLE_PRODUCT_FIELDS = Object.freeze([
+  'name',
+  'description',
+  'shortDescription',
+  'category',
+  'subCategory',
+  'price',
+  'comparePrice',
+  'discount',
+  'sku',
+  'stock',
+  'lowStockThreshold',
+  'images',
+  'model3D',
+  'specifications',
+  'materials',
+  'precautions',
+  'weight',
+  'dimensions',
+  'tags',
+  'isFeatured',
+  'isTrending',
+  'isNewArrival',
+  'metaTitle',
+  'metaDescription',
+  'metaKeywords',
+  'isActive',
+]);
 
 const updateProduct = async (req, res, next) => {
   try {
@@ -219,13 +251,10 @@ const updateProduct = async (req, res, next) => {
       throw new Error('Product not found');
     }
 
-    // Normalize stock field (accept both 'stock' and 'stockQuantity')
-    const updateData = { ...req.body };
-    // The review rating and count come only from approved reviews (Review.calcAverageRating)
-    for (const field of SERVER_OWNED_PRODUCT_FIELDS) delete updateData[field];
-    if (updateData.stockQuantity !== undefined && updateData.stock === undefined) {
-      updateData.stock = updateData.stockQuantity;
-      delete updateData.stockQuantity;
+    const updateData = pickFields(req.body, EDITABLE_PRODUCT_FIELDS);
+    // Accept both 'stock' and the older 'stockQuantity'
+    if (updateData.stock === undefined && req.body.stockQuantity !== undefined) {
+      updateData.stock = req.body.stockQuantity;
     }
 
     // Re-activating a deleted product: deleteProduct renamed its SKU (SKU_DELETED_<time>) to free
@@ -245,7 +274,7 @@ const updateProduct = async (req, res, next) => {
     // Update fields
     const updatedProduct = await Product.findByIdAndUpdate(
       req.params.id,
-      updateData,
+      { $set: updateData },
       {
         returnDocument: 'after',
         runValidators: true,

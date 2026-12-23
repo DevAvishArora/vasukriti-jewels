@@ -2,6 +2,10 @@ const Category = require('../models/Category');
 const Product = require('../models/Product');
 const logger = require('../utils/logger');
 const { isPanelUser } = require('../middleware/auth.middleware');
+const { pickFields } = require('../utils/bodyFields');
+
+/** The category fields an edit may set; the slug, ids and timestamps are ignored. */
+const EDITABLE_CATEGORY_FIELDS = Object.freeze(['name', 'description', 'image', 'parentCategory', 'displayOrder', 'isActive']);
 
 // @desc    Get all categories
 // @route   GET /api/categories
@@ -157,9 +161,13 @@ const updateCategory = async (req, res, next) => {
       throw new Error('Category cannot be its own parent');
     }
 
+    const updateData = pickFields(req.body, EDITABLE_CATEGORY_FIELDS);
+    // An emptied parent field means "no parent"
+    if (updateData.parentCategory === '') updateData.parentCategory = null;
+
     const updatedCategory = await Category.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      { $set: updateData },
       {
         returnDocument: 'after',
         runValidators: true,

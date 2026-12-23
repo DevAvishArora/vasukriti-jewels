@@ -69,6 +69,8 @@ app.post('/api/payment/webhook', express.raw({ type: '*/*', limit: '1mb' }));
 
 app.use(express.json()); // Body parser
 app.use(express.urlencoded({ extended: true }));
+// No body key may be a MongoDB operator ('$set') or a sub-document path ('rating.average')
+app.use(require('./middleware/rejectOperatorKeys.middleware').rejectOperatorKeys);
 app.use(cookieParser()); // Cookie parser
 
 // Logging

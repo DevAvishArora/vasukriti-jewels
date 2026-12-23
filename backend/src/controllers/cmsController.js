@@ -4,6 +4,10 @@ const Settings = require('../models/Settings');
 const { parsePagination } = require('../utils/queryHelpers');
 const { sendError } = require('../utils/sendError');
 const { isPanelUser } = require('../middleware/auth.middleware');
+const { pickFields } = require('../utils/bodyFields');
+
+// The fields the promotional-bar form may set; ids, timestamps and the version are the server's
+const PROMOTIONAL_BAR_FIELDS = Object.freeze(['messages', 'design', 'isActive', 'isDraft', 'scheduledPublish']);
 
 /** Drafts are shown only to an admin-panel user who asks for them with ?preview=true. */
 const wantsDrafts = (req) => req.query.preview === 'true' && isPanelUser(req.user);
@@ -79,7 +83,7 @@ exports.getPromotionalBarById = async (req, res) => {
 // Create promotional bar (Admin)
 exports.createPromotionalBar = async (req, res) => {
   try {
-    const promotionalBar = await PromotionalBar.create(req.body);
+    const promotionalBar = await PromotionalBar.create(pickFields(req.body, PROMOTIONAL_BAR_FIELDS));
 
     res.status(201).json({
       success: true,
@@ -96,7 +100,7 @@ exports.updatePromotionalBar = async (req, res) => {
   try {
     const promotionalBar = await PromotionalBar.findByIdAndUpdate(
       req.params.id,
-      { ...req.body, version: req.body.version ? req.body.version + 1 : 1 },
+      { $set: pickFields(req.body, PROMOTIONAL_BAR_FIELDS), $inc: { version: 1 } },
       { returnDocument: 'after', runValidators: true }
     );
 
