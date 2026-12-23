@@ -351,8 +351,9 @@ describe('BE-20 checkout follows the admin settings', () => {
       .send(orderBody([{ product: product._id.toString(), quantity: 1 }]));
     assert.equal(small.status, 201);
     assert.equal(small.body.data.order.shippingCharge, 100);
-    assert.equal(small.body.data.order.tax, 30);
-    assert.equal(small.body.data.order.totalAmount, 1130);
+    // Prices include GST: 3% of a ₹1,000 price is the ₹29.13 inside it, never added on top
+    assert.equal(small.body.data.order.tax, 29.13);
+    assert.equal(small.body.data.order.totalAmount, 1100);
 
     const large = await api(app, token)
       .post('/api/orders')
@@ -360,6 +361,45 @@ describe('BE-20 checkout follows the admin settings', () => {
     assert.equal(large.status, 400);
     assert.match(large.body.message, /Cash on delivery is available for orders up to/);
     assert.equal(await stockOf(product), 4);
+  });
+});
+
+describe('Prices include GST', () => {
+  it('charges exactly the listed ₹1,500 and reports the ₹43.69 GST inside it', async () => {
+    const { token } = await createUser();
+    const product = await createProduct({ price: 1500, stock: 2 });
+    await Settings.create({
+      shipping: { enabled: true, freeShippingThreshold: 1000, defaultShippingCharge: 100 },
+      tax: { enabled: true, gstRate: 3, includedInPrice: false },
+    });
+
+    const res = await api(app, token)
+      .post('/api/orders')
+      .send(orderBody([{ product: product._id.toString(), quantity: 1 }]));
+
+    assert.equal(res.status, 201);
+    const order = res.body.data.order;
+    assert.equal(order.subtotal, 1500);
+    assert.equal(order.shippingCharge, 0);
+    assert.equal(order.tax, 43.69);
+    assert.equal(order.totalAmount, 1500);
+  });
+
+  it('adds shipping, and only shipping, below the free-shipping threshold', async () => {
+    const { token } = await createUser();
+    const product = await createProduct({ price: 1500, stock: 2 });
+    await Settings.create({
+      shipping: { enabled: true, freeShippingThreshold: 5000, defaultShippingCharge: 100 },
+      tax: { enabled: true, gstRate: 3 },
+    });
+
+    const res = await api(app, token)
+      .post('/api/orders')
+      .send(orderBody([{ product: product._id.toString(), quantity: 1 }]));
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.data.order.tax, 43.69);
+    assert.equal(res.body.data.order.totalAmount, 1600);
   });
 });
 

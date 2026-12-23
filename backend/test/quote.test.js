@@ -55,10 +55,10 @@ describe('POST /api/orders/quote prices a cart as POST /orders would charge it',
 
     assert.equal(quote.status, 200);
     const q = quote.body.data;
-    // 2 x 900 = 1800; 10% coupon = 180; GST 3% of 1620 = 48.6; shipping 100 (below 5000)
+    // 2 x 900 = 1800; 10% coupon = 180; 1620 includes 3% GST of 47.18; shipping 100 (below 5000)
     assert.deepEqual(
       { subtotal: q.subtotal, discount: q.discount, shippingCharge: q.shippingCharge, tax: q.tax, totalAmount: q.totalAmount },
-      { subtotal: 1800, discount: 180, shippingCharge: 100, tax: 48.6, totalAmount: 1768.6 }
+      { subtotal: 1800, discount: 180, shippingCharge: 100, tax: 47.18, totalAmount: 1720 }
     );
     assert.equal(q.couponCode, 'SAVE10');
     assert.deepEqual(q.cod, { available: true, reason: null });
@@ -89,6 +89,18 @@ describe('POST /api/orders/quote prices a cart as POST /orders would charge it',
     assert.equal(res.status, 200);
     assert.equal(res.body.data.cod.available, false);
     assert.match(res.body.data.cod.reason, /up to ₹2000/);
+  });
+
+  it('offers cash on delivery by default, with or without a Settings document', async () => {
+    const { token } = await createUser();
+    const product = await createProduct({ price: 1000 });
+
+    const noSettings = await api(app, token).post('/api/orders/quote').send({ items: [line(product)] });
+    assert.equal(noSettings.body.data.cod.available, true);
+
+    await Settings.create({});
+    const defaults = await api(app, token).post('/api/orders/quote').send({ items: [line(product)] });
+    assert.equal(defaults.body.data.cod.available, true);
   });
 
   it('refuses a quantity above stock with the same message as the order', async () => {

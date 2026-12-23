@@ -45,7 +45,12 @@ const loadPricingRules = async () => {
 
 /**
  * Prices an order. Shipping is free when shipping charges are off or the subtotal reaches the
- * threshold. Tax (GST) is added on the discounted amount unless prices already include it.
+ * threshold.
+ *
+ * Listed prices INCLUDE GST (the owner's decision): the customer pays the listed price and tax is
+ * never added on top. When tax is enabled, `tax` is the GST already inside the discounted amount,
+ * amount - amount / (1 + rate), kept for invoices and shown as "Includes ₹X GST". The Settings
+ * flag tax.includedInPrice is therefore not used: prices are always tax-inclusive.
  * @returns {{ shippingCharge: number, tax: number, totalAmount: number }}
  */
 const priceOrder = ({ subtotal, discount = 0 }, rules) => {
@@ -53,8 +58,10 @@ const priceOrder = ({ subtotal, discount = 0 }, rules) => {
   const shippingCharge =
     !rules.shippingEnabled || subtotal >= rules.freeShippingThreshold ? 0 : roundMoney(rules.shippingCharge);
   const tax =
-    rules.taxEnabled && !rules.taxIncludedInPrice ? roundMoney((discounted * rules.taxRate) / 100) : 0;
-  return { shippingCharge, tax, totalAmount: roundMoney(discounted + shippingCharge + tax) };
+    rules.taxEnabled && rules.taxRate > 0
+      ? roundMoney(discounted - discounted / (1 + rules.taxRate / 100))
+      : 0;
+  return { shippingCharge, tax, totalAmount: roundMoney(discounted + shippingCharge) };
 };
 
 /**
