@@ -1,6 +1,6 @@
 'use client';
 
-import { m, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Sparkles, X } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import axiosInstance from '@/lib/axios-instance';
@@ -40,6 +40,9 @@ export default function PromotionalBar({ initialData }: PromotionalBarProps) {
   const [barData, setBarData] = useState<PromotionalBarData | null>(initialData ?? null);
   const [loading, setLoading] = useState(initialData === undefined);
   const [currentMessageIndex, setCurrentMessageIndex] = useState(0);
+  // With reduced motion every animation jumps to its end (MotionProvider): the ticker would
+  // jump 1000 px and leave the bar empty, so it stands still instead
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (initialData !== undefined) return;
@@ -123,11 +126,11 @@ export default function PromotionalBar({ initialData }: PromotionalBarProps) {
             ) : (
               <m.div
                 className="flex whitespace-nowrap"
-                animate={{
-                  x: barData.design.animation.direction === 'right' 
-                    ? [0, 1000] 
-                    : [0, -1000],
-                }}
+                animate={
+                  reduceMotion
+                    ? undefined
+                    : { x: barData.design.animation.direction === 'right' ? [0, 1000] : [0, -1000] }
+                }
                 transition={{
                   duration: barData.design.animation.speed || 30,
                   repeat: Infinity,

@@ -1,6 +1,17 @@
 'use client';
 
-import { domAnimation, LazyMotion } from 'framer-motion';
+import { domAnimation, LazyMotion, MotionGlobalConfig } from 'framer-motion';
+
+// A visitor who asks the system for reduced motion gets no animation: every framer-motion
+// animation jumps to its end state (fades and slides included, which framer-motion's own
+// reducedMotion setting would keep). It also means nothing is half-faded when it is read.
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  MotionGlobalConfig.skipAnimations = reducedMotion.matches;
+  reducedMotion.addEventListener('change', (event) => {
+    MotionGlobalConfig.skipAnimations = event.matches;
+  });
+}
 
 /**
  * Every animated element is an `m.*` component with the `domAnimation` features (animate, exit,
