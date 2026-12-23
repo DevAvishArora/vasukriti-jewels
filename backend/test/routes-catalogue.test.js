@@ -172,6 +172,22 @@ describe('admin product writes', () => {
 });
 
 describe('bulk upload', () => {
+  it('creates the template\'s rows, including several materials, and reports bad rows', async () => {
+    await createCategory({ name: 'Rings' });
+    await createCategory({ name: 'Necklaces' });
+    const rows = [
+      { name: 'Gold Ring', description: 'Beautiful 22K gold ring', price: '45000', stock: '10', category: 'Rings', sku: 'GR001', materials: 'Gold', tags: 'wedding|bridal', specifications: 'Purity:22K|Weight:15g' },
+      { name: 'Diamond Necklace', description: 'Stunning diamond necklace', price: '125000', stock: '5', category: 'Necklaces', sku: 'DN001', materials: 'Diamond|Platinum' },
+      { name: 'No Price', category: 'Rings', sku: 'NP1' },
+      { name: 'Lost', price: '10', category: 'Anklets', sku: 'L1' },
+    ];
+    const res = await api(app, staff.token).post('/api/products/bulk-upload').send({ products: rows });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.data.success.map((r) => r.sku), ['GR001', 'DN001'], JSON.stringify(res.body.data.errors));
+    assert.deepEqual(res.body.data.errors.map((r) => r.row), [4, 5]);
+    assert.equal((await Product.findOne({ sku: 'DN001' })).materials, 'Diamond, Platinum');
+  });
+
   it('refuses a body without a list of products', async () => {
     assert.equal((await api(app, staff.token).post('/api/products/bulk-upload').send({ products: [] })).status, 400);
     assert.equal((await api(app, staff.token).post('/api/products/bulk-upload').send({})).status, 400);

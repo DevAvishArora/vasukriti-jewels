@@ -573,7 +573,10 @@ const bulkUploadProducts = async (req, res, next) => {
           category: categoryId,
           subCategory: productData.subCategory || '',
           weight: productData.weight ? parseFloat(productData.weight) : undefined,
-          materials: productData.materials ? productData.materials.split('|').map(m => m.trim()) : [],
+          // materials is one text field; the CSV lists several separated by '|'
+          materials: productData.materials
+            ? String(productData.materials).split('|').map((m) => m.trim()).filter(Boolean).join(', ')
+            : undefined,
           tags: productData.tags ? productData.tags.split('|').map(t => t.trim()) : [],
           isFeatured: productData.isFeatured === 'true' || productData.isFeatured === '1',
           isTrending: productData.isTrending === 'true' || productData.isTrending === '1',
