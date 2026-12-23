@@ -171,12 +171,15 @@ exports.uploadImages = async (req, res) => {
  */
 exports.deleteImage = async (req, res) => {
   try {
-    const { publicId } = req.params;
+    // The route's wildcard gives the path segments: 'products/abc' arrives as ['products', 'abc']
+    const segments = [req.params.publicId].flat().filter(Boolean);
+    const publicId = segments.join('/');
 
-    if (!publicId) {
+    // Only images the shop uploaded: their id starts with one of its upload folders
+    if (segments.length < 2 || !ALLOWED_FOLDERS.has(segments[0])) {
       return res.status(400).json({
         success: false,
-        message: 'Public ID is required',
+        message: 'Not an image from the shop\'s upload folders',
       });
     }
 

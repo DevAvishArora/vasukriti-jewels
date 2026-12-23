@@ -36,13 +36,13 @@ const VALUES = {
   key: 'no-such-key',
   sectionKey: 'no-such-section',
   page: 'no-such-page',
-  publicId: 'missing-image',
+  publicId: 'products/missing-image',
   section: 'no-such-section',
 };
 
 /** The route's path with every :param filled; ObjectId params get `id`. */
 const fill = (route, id = new mongoose.Types.ObjectId().toString()) =>
-  route.path.replace(/:(\w+)/g, (match, name) => (OBJECT_ID_PARAMS.has(name) ? id : VALUES[name] || 'x'));
+  route.path.replace(/[:*](\w+)/g, (match, name) => (OBJECT_ID_PARAMS.has(name) ? id : VALUES[name] || 'x'));
 
 const send = (route, token, url = fill(route)) => {
   const req = api(app, token)[route.method.toLowerCase()](url);
