@@ -466,11 +466,21 @@ export default function CheckoutPage() {
                       <h3 className="text-sm font-medium text-gray-700 mb-4">
                         Saved Addresses
                       </h3>
-                      <div className="space-y-3">
+                      <div className="space-y-3" role="radiogroup" aria-label="Saved addresses">
                         {user.addresses.map((address) => (
                           <div
                             key={address._id}
+                            role="radio"
+                            aria-checked={selectedAddressId === address._id}
+                            tabIndex={0}
                             onClick={() => handleAddressSelect(address._id || '')}
+                            onKeyDown={(event) => {
+                              // Keyboard users choose an address like a radio button
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                handleAddressSelect(address._id || '');
+                              }
+                            }}
                             className={`border-2 p-4 cursor-pointer transition-all ${
                               selectedAddressId === address._id
                                 ? 'border-[#7e1219] bg-red-50/30'
@@ -907,7 +917,7 @@ export default function CheckoutPage() {
 
               <div className="space-y-4 border-t border-gray-200 pt-6" data-testid="checkout-summary">
                 <div className="flex justify-between text-gray-600 font-light">
-                  <span className="text-xs uppercase tracking-wider">Subtotal ({items.length} items)</span>
+                  <span className="text-xs uppercase tracking-wider">Subtotal ({items.length} {items.length === 1 ? 'item' : 'items'})</span>
                   <span className="text-sm" data-testid="summary-subtotal">{formatRupees(totals.subtotal)}</span>
                 </div>
 
