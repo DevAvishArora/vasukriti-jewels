@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import Link from 'next/link';
 import { ReactNode } from 'react';
 
@@ -24,13 +24,13 @@ export function AnimatedLink({
   };
 
   return (
-    <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+    <m.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
       <Link
         href={href}
         className={`inline-flex items-center justify-center px-8 py-3 font-light uppercase tracking-wider text-sm transition-all ${variants[variant]} ${className}`}
       >
         {children}
       </Link>
-    </motion.div>
+    </m.div>
   );
 }

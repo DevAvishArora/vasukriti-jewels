@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   Package,
   Search,
@@ -160,7 +160,7 @@ export default function OrdersPage() {
 
         {/* Orders List */}
         {filteredOrders.length === 0 ? (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             className="bg-white border-2 border-gray-900 p-12 text-center"
@@ -183,11 +183,11 @@ export default function OrdersPage() {
                 Start Shopping
               </button>
             )}
-          </motion.div>
+          </m.div>
         ) : (
           <div className="space-y-4">
             {filteredOrders.map((order, index) => (
-              <motion.div
+              <m.div
                 key={order._id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -324,7 +324,7 @@ export default function OrdersPage() {
                     </button>
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
             ))}
           </div>
         )}

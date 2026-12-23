@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ProductCard } from '../product/product-card';
 import { ArrowRight } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import axiosInstance from '@/lib/axios-instance';
 import type { Product } from '@/types';
 import { productPageFrom } from '@/lib/storefront-payloads';
@@ -62,7 +62,7 @@ export function TrendingProducts({ initialProducts }: TrendingProductsProps) {
     <section className="py-16 bg-white">
       <div className="max-w-7xl mx-auto px-6">
         {/* Section Header */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 10 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
@@ -84,12 +84,12 @@ export function TrendingProducts({ initialProducts }: TrendingProductsProps) {
             VIEW ALL
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </Link>
-        </motion.div>
+        </m.div>
 
         {/* Products Grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-8">
           {products.map((product, index) => (
-            <motion.div
+            <m.div
               key={product._id}
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -97,12 +97,12 @@ export function TrendingProducts({ initialProducts }: TrendingProductsProps) {
               transition={{ duration: 0.5, delay: index * 0.05 }}
             >
               <ProductCard product={product} />
-            </motion.div>
+            </m.div>
           ))}
         </div>
 
         {/* View All Button (Mobile) */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 10 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
@@ -116,7 +116,7 @@ export function TrendingProducts({ initialProducts }: TrendingProductsProps) {
             VIEW ALL
             <ArrowRight className="w-4 h-4" />
           </Link>
-        </motion.div>
+        </m.div>
       </div>
     </section>
   );

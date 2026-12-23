@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Expand, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -46,7 +46,7 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
         {/* initial={false}: the first image is painted as the server sent it (it is the page's
             largest image); only a change of image fades */}
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div
+          <m.div
             key={currentIndex}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -63,7 +63,7 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
               sizes="(max-width: 1023px) 100vw, 50vw"
               preload={currentIndex === 0}
             />
-          </motion.div>
+          </m.div>
         </AnimatePresence>
 
         {/* Navigation Arrows */}
@@ -130,7 +130,7 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
       {/* Fullscreen Zoom Modal */}
       <AnimatePresence>
         {isZoomed && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -187,7 +187,7 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
                 </button>
               </>
             )}
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

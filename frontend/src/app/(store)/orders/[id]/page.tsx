@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   CheckCircle,
   Package,
@@ -170,7 +170,7 @@ export default function OrderConfirmationPage() {
         )}
         {/* Success Banner */}
         {!isCancelled && !awaitingPayment && (
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           className="bg-green-50 border-2 border-green-600 p-6 mb-8"
@@ -188,14 +188,14 @@ export default function OrderConfirmationPage() {
               </p>
             </div>
           </div>
-        </motion.div>
+        </m.div>
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Main Content */}
           <div className="lg:col-span-2 space-y-6">
             {/* Order Details Card */}
-            <motion.div
+            <m.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
@@ -275,10 +275,10 @@ export default function OrderConfirmationPage() {
                   </div>
                 </div>
               </div>
-            </motion.div>
+            </m.div>
 
             {/* Order Items */}
-            <motion.div
+            <m.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
@@ -317,10 +317,10 @@ export default function OrderConfirmationPage() {
                   </div>
                 ))}
               </div>
-            </motion.div>
+            </m.div>
 
             {/* Shipping Address */}
-            <motion.div
+            <m.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
@@ -342,10 +342,10 @@ export default function OrderConfirmationPage() {
                   {order.shippingAddress.pincode}
                 </p>
               </div>
-            </motion.div>
+            </m.div>
 
             {/* Payment Method */}
-            <motion.div
+            <m.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.4 }}
@@ -372,12 +372,12 @@ export default function OrderConfirmationPage() {
                   </div>
                 )}
               </div>
-            </motion.div>
+            </m.div>
           </div>
 
           {/* Order Summary Sidebar */}
           <div className="lg:col-span-1">
-            <motion.div
+            <m.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.5 }}
@@ -439,12 +439,12 @@ export default function OrderConfirmationPage() {
                   <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
                 </Link>
               </div>
-            </motion.div>
+            </m.div>
           </div>
         </div>
 
         {/* Help Text */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.6 }}
@@ -459,7 +459,7 @@ export default function OrderConfirmationPage() {
               Contact Support
             </Link>
           </p>
-        </motion.div>
+        </m.div>
       </div>
     </>
   );

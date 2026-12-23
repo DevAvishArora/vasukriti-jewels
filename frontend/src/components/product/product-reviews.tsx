@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import { ChevronDown, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Rating } from '@/components/ui/rating';
@@ -177,7 +177,7 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
       {/* Review Form */}
       <AnimatePresence>
         {showForm && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
@@ -191,7 +191,7 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
               onSuccess={handleReviewSubmitted}
               onCancel={() => setShowForm(false)}
             />
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 

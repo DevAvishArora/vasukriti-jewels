@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   Plus,
   Edit,
@@ -442,7 +442,7 @@ export default function FAQPage() {
               </Card>
             ) : (
               filteredFaqs.map((faq) => (
-                <motion.div
+                <m.div
                   key={faq._id}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -511,7 +511,7 @@ export default function FAQPage() {
                       </div>
                     </CardContent>
                   </Card>
-                </motion.div>
+                </m.div>
               ))
             )}
           </TabsContent>
@@ -521,7 +521,7 @@ export default function FAQPage() {
               {faqs
                 .filter((faq) => faq.category === cat.value)
                 .map((faq) => (
-                  <motion.div
+                  <m.div
                     key={faq._id}
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -564,7 +564,7 @@ export default function FAQPage() {
                         </div>
                       </CardContent>
                     </Card>
-                  </motion.div>
+                  </m.div>
                 ))}
             </TabsContent>
           ))}

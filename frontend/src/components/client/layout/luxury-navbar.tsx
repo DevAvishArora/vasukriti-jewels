@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '@/store/auth-store';
 import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
@@ -19,15 +19,26 @@ import {
   Menu,
 } from 'lucide-react';
 import { navbarVariants } from '@/lib/animations';
-import { MegaMenu } from './mega-menu';
-import { CartDrawer } from '@/components/client/cart/cart-drawer';
-import { SearchDialog } from '@/components/client/search/search-dialog';
+import dynamic from 'next/dynamic';
 import type { Category } from '@/types';
+
+// The Shop menu, cart drawer and search dialog are loaded the first time they are opened: none
+// of them is visible when a page loads, so their code is not part of its first download
+const MegaMenu = dynamic(() => import('./mega-menu').then((mod) => mod.MegaMenu));
+const CartDrawer = dynamic(() => import('@/components/client/cart/cart-drawer').then((mod) => mod.CartDrawer));
+const SearchDialog = dynamic(() => import('@/components/client/search/search-dialog').then((mod) => mod.SearchDialog));
 
 interface LuxuryNavbarProps {
   onMobileMenuToggle?: () => void;
   /** The categories the page came with, for the Shop menu; undefined when they load on opening. */
   categories?: Category[];
+}
+
+/** True from the first render where `value` is true on. */
+function useLatch(value: boolean): boolean {
+  const [latched, setLatched] = useState(value);
+  if (value && !latched) setLatched(true);
+  return latched || value;
 }
 
 export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarProps) {
@@ -42,6 +53,9 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  // Whether the cart drawer and search dialog have been opened yet (see the dynamic imports)
+  const cartDrawerUsed = useLatch(cartDrawerOpen);
+  const searchUsed = useLatch(searchOpen);
 
   // The header stays mounted across pages (it lives in the store layout), so whatever it had
   // open closes when the page changes, as it did when every page mounted its own header
@@ -77,7 +91,7 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
 
   return (
     <>
-      <motion.header
+      <m.header
         className="sticky top-0 left-0 right-0 z-50 border-b transition-all duration-elegant"
         initial={false}
         animate={scrolled || !isOnHeroPage ? 'solid' : 'transparent'}
@@ -119,7 +133,7 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
                 
                 {/* Simple Dropdown */}
                 <div className="absolute left-0 top-full pt-4 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300">
-                  <motion.div 
+                  <m.div 
                     className="glass rounded-luxury shadow-elegant py-3 px-2 min-w-[160px]"
                     initial={{ y: -10, opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
@@ -131,7 +145,7 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
                     <Link href="/faq" className="block px-4 py-2 text-sm text-charcoal-800 hover:text-champagne-600 hover:bg-champagne-50 rounded-soft transition-elegant">
                       FAQ
                     </Link>
-                  </motion.div>
+                  </m.div>
                 </div>
               </div>
 
@@ -145,13 +159,13 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
 
             {/* Center Logo */}
             <Link href="/" className="absolute left-1/2 -translate-x-1/2 group">
-              <motion.h1 
+              <m.h1 
                 className="font-display text-xl sm:text-2xl lg:text-3xl font-light text-gray-900 uppercase tracking-widest"
                 whileHover={{ opacity: 0.7 }}
                 transition={{ duration: 0.2 }}
               >
                 Vasukriti
-              </motion.h1>
+              </m.h1>
             </Link>
 
             {/* Right Actions */}
@@ -219,7 +233,7 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
                           onKeyDown={(e) => e.key === 'Escape' && setShowProfileMenu(false)}
                           aria-label="Close menu"
                         />
-                        <motion.div
+                        <m.div
                           initial={{ opacity: 0, y: -10 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: -10 }}
@@ -268,7 +282,7 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
                               Logout
                             </button>
                           </div>
-                        </motion.div>
+                        </m.div>
                       </>
                     )}
                   </AnimatePresence>
@@ -286,7 +300,7 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
             </div>
           </div>
         </div>
-      </motion.header>
+      </m.header>
 
       {/* Mega Menu */}
       <AnimatePresence>
@@ -295,13 +309,13 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
         )}
       </AnimatePresence>
 
-      {/* Cart Drawer */}
-      <CartDrawer open={cartDrawerOpen} onOpenChange={setCartDrawerOpen} />
+      {/* Cart Drawer: mounted from its first opening on (then it can animate open and closed) */}
+      {cartDrawerUsed && <CartDrawer open={cartDrawerOpen} onOpenChange={setCartDrawerOpen} />}
 
       {/* Search Dialog */}
       {/* Keyed by page: each page starts the dialog afresh (empty query, recent searches re-read),
           as it did when every page mounted its own header */}
-      <SearchDialog key={pathname} open={searchOpen} onOpenChange={setSearchOpen} />
+      {searchUsed && <SearchDialog key={pathname} open={searchOpen} onOpenChange={setSearchOpen} />}
     </>
   );
 }

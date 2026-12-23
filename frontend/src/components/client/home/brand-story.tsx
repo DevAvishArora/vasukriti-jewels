@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Award, Gem, Shield, Star, Heart, Sparkles, Crown, CheckCircle } from 'lucide-react';
@@ -87,7 +87,7 @@ export function BrandStory({ initialData }: BrandStoryProps) {
       <div className="container mx-auto">
         <div className="grid grid-cols-1 lg:grid-cols-2">
           {/* Left Side - Image */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0, x: -50 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
@@ -113,11 +113,11 @@ export function BrandStory({ initialData }: BrandStoryProps) {
             </div>
 
             <div className="absolute top-8 left-8 right-8 bottom-8 border border-white/20" />
-          </motion.div>
+          </m.div>
 
           {/* Right Side - Content */}
           <div className="flex items-center px-8 lg:px-16 py-16 lg:py-24">
-            <motion.div
+            <m.div
               initial={{ opacity: 0, x: 50 }}
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
@@ -141,7 +141,7 @@ export function BrandStory({ initialData }: BrandStoryProps) {
                   const iconName = feature.icon || features[idx]?.icon;
                   const Icon = iconMap[iconName as string] || Gem;
                   return (
-                    <motion.div
+                    <m.div
                       key={feature.title}
                       initial={{ opacity: 0, y: 20 }}
                       whileInView={{ opacity: 1, y: 0 }}
@@ -160,7 +160,7 @@ export function BrandStory({ initialData }: BrandStoryProps) {
                           {feature.description}
                         </p>
                       </div>
-                    </motion.div>
+                    </m.div>
                   );
                 })}
               </div>
@@ -173,7 +173,7 @@ export function BrandStory({ initialData }: BrandStoryProps) {
                 {displayData.ctaText || 'Discover Our Story'}
                 <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
               </Link>
-            </motion.div>
+            </m.div>
           </div>
         </div>
       </div>

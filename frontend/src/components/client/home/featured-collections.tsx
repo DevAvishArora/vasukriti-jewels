@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import axiosInstance from '@/lib/axios-instance';
 
 interface Category {
@@ -45,7 +45,7 @@ export function FeaturedCollections() {
     <section className="py-24 bg-white">
       <div className="container mx-auto px-6">
         {/* Section Header */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
@@ -58,7 +58,7 @@ export function FeaturedCollections() {
           <p className="text-sm text-gray-500 font-light max-w-2xl">
             Discover our curated collections
           </p>
-        </motion.div>
+        </m.div>
 
         {/* Collections Grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -72,7 +72,7 @@ export function FeaturedCollections() {
             ))
           ) : categories.length > 0 ? (
             categories.map((category, index) => (
-              <motion.div
+              <m.div
                 key={category._id}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -101,7 +101,7 @@ export function FeaturedCollections() {
                     style={{ backgroundColor: '#7e1219' }}
                   />
                 </Link>
-              </motion.div>
+              </m.div>
             ))
           ) : (
             <div className="col-span-full text-center py-12">

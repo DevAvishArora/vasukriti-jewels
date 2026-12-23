@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuthStore } from '@/store/auth-store';
 import { Loader2, ArrowRight } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { redirectTarget, useLocationSearch } from '@/lib/redirect';
 
@@ -101,7 +101,7 @@ export default function RegisterPage() {
     <div className="min-h-screen flex items-center justify-center bg-white px-4 py-12">
       <div className="w-full max-w-md">
         {/* Logo/Brand */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
@@ -115,10 +115,10 @@ export default function RegisterPage() {
           <p className="text-xs font-light uppercase tracking-wider" style={{ color: '#7e1219' }}>
             Jewels
           </p>
-        </motion.div>
+        </m.div>
 
         {/* Form Card */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.1 }}
@@ -291,10 +291,10 @@ export default function RegisterPage() {
               </Link>
             </p>
           </div>
-        </motion.div>
+        </m.div>
 
         {/* Back to Home */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.4, delay: 0.2 }}
@@ -306,7 +306,7 @@ export default function RegisterPage() {
           >
             ← Back to Home
           </Link>
-        </motion.div>
+        </m.div>
       </div>
     </div>
   );

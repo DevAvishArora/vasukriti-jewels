@@ -1,6 +1,6 @@
 'use client';
 
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import { Sparkles, X } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import axiosInstance from '@/lib/axios-instance';
@@ -78,7 +78,7 @@ export default function PromotionalBar({ initialData }: PromotionalBarProps) {
   );
 
   return (
-    <motion.div
+    <m.div
       // A bar that came with the page is there from the first paint; one loaded later slides in
       initial={initialData === undefined ? { y: -100 } : false}
       animate={{ y: 0 }}
@@ -105,7 +105,7 @@ export default function PromotionalBar({ initialData }: PromotionalBarProps) {
                 </span>
               </div>
             ) : barData.design.type === 'rotating' ? (
-              <motion.div
+              <m.div
                 key={currentMessageIndex}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -119,9 +119,9 @@ export default function PromotionalBar({ initialData }: PromotionalBarProps) {
                 >
                   {messages[currentMessageIndex]}
                 </span>
-              </motion.div>
+              </m.div>
             ) : (
-              <motion.div
+              <m.div
                 className="flex whitespace-nowrap"
                 animate={{
                   x: barData.design.animation.direction === 'right' 
@@ -143,13 +143,13 @@ export default function PromotionalBar({ initialData }: PromotionalBarProps) {
                     {msg}
                   </span>
                 ))}
-              </motion.div>
+              </m.div>
             )}
           </div>
         </div>
 
         <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent"></div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }

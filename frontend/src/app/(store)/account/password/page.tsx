@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { Lock, Eye, EyeOff, Shield, Loader2, Check } from 'lucide-react';
 import { AccountLayout } from '@/components/client/account/account-layout';
 import { Button } from '@/components/ui/button';
@@ -224,7 +224,7 @@ export default function ChangePasswordPage() {
           </form>
 
           {/* Security Tips */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
@@ -252,7 +252,7 @@ export default function ChangePasswordPage() {
                 <span>Avoid using personal information in your password</span>
               </li>
             </ul>
-          </motion.div>
+          </m.div>
         </div>
       </div>
     </AccountLayout>

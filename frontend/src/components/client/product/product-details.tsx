@@ -2,6 +2,7 @@
 
 import { useState, useEffect, Suspense, lazy } from 'react';
 import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { ProductImageGallery } from '@/components/client/product/product-image-gallery';
 import { ProductCard } from '@/components/client/product/product-card';
 import { Button } from '@/components/ui/button';
@@ -15,10 +16,9 @@ import {
   ChevronRight,
   Share2,
 } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
-import { ProductReviews } from '@/components/product/product-reviews';
 import axiosInstance from '@/lib/axios-instance';
 import type { Product } from '@/types';
 import { toast } from 'sonner';
@@ -32,6 +32,12 @@ import { productFrom, productPageFrom } from '@/lib/storefront-payloads';
 
 // Lazy load 3D viewer for better performance
 const Product3DViewer = lazy(() => import('@/components/product/Product3DViewer'));
+
+// The reviews (with the review form and its validation library) load when their tab is opened
+const ProductReviews = dynamic(
+  () => import('@/components/product/product-reviews').then((mod) => mod.ProductReviews),
+  { loading: () => <div className="h-32 bg-gray-50 animate-pulse" aria-busy="true" /> }
+);
 
 interface ProductDetailsProps {
   readonly slug: string;
@@ -316,7 +322,7 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
                         />
                         
                         {/* Menu */}
-                        <motion.div
+                        <m.div
                           initial={{ opacity: 0, y: -10 }}
                           animate={{ opacity: 1, y: 0 }}
                           className="absolute right-0 z-20 w-64 mt-2 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden"
@@ -394,7 +400,7 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
                               <div className="text-xs text-gray-500">Copy link to clipboard</div>
                             </div>
                           </button>
-                        </motion.div>
+                        </m.div>
                       </>
                     )}
                   </div>
@@ -542,7 +548,7 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
             {/* Tab Content */}
             <div className="py-6">
               {activeTab === 'description' && (
-                <motion.div
+                <m.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="prose prose-gray max-w-none"
@@ -550,11 +556,11 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
                   <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">
                     {product.description || 'No description available.'}
                   </p>
-                </motion.div>
+                </m.div>
               )}
 
               {activeTab === 'specifications' && (
-                <motion.div
+                <m.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="space-y-2"
@@ -574,11 +580,11 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
                   ) : (
                     <p className="text-gray-500 text-xs">No specifications available.</p>
                   )}
-                </motion.div>
+                </m.div>
               )}
 
               {activeTab === 'care' && (
-                <motion.div
+                <m.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                 >
@@ -591,16 +597,16 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
                   ) : (
                     <p className="text-gray-500 text-xs">No care instructions available.</p>
                   )}
-                </motion.div>
+                </m.div>
               )}
 
               {activeTab === 'reviews' && (
-                <motion.div
+                <m.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                 >
                   <ProductReviews productId={product._id} />
-                </motion.div>
+                </m.div>
               )}
             </div>
           </div>

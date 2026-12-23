@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import { MapPin, Plus, Edit2, Trash2, Check } from 'lucide-react';
 import { AccountLayout } from '@/components/client/account/account-layout';
 import { useRequireAuth } from '@/hooks/use-require-auth';
@@ -217,7 +217,7 @@ export default function AddressesPage() {
         {/* Add/Edit Form */}
         <AnimatePresence>
           {showForm && (
-            <motion.div
+            <m.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
@@ -402,13 +402,13 @@ export default function AddressesPage() {
                   </button>
                 </div>
               </form>
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>
 
         {/* Address List */}
         {addresses.length === 0 && !showForm ? (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             className="bg-white border border-gray-200 p-12 text-center"
@@ -427,11 +427,11 @@ export default function AddressesPage() {
               <Plus className="h-4 w-4" strokeWidth={1.5} />
               Add Your First Address
             </button>
-          </motion.div>
+          </m.div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {addresses.map((address, index) => (
-              <motion.div
+              <m.div
                 key={address._id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -486,7 +486,7 @@ export default function AddressesPage() {
                     Set as Default
                   </button>
                 )}
-              </motion.div>
+              </m.div>
             ))}
           </div>
         )}

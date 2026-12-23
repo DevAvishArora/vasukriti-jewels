@@ -9,7 +9,7 @@ import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { SlidersHorizontal, X, Grid3x3, LayoutGrid } from 'lucide-react';
 import axiosInstance from '@/lib/axios-instance';
 import type { Category, Product } from '@/types';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { PRICE_CEILING, productQuery, type ShopFilters, type ShopUrlState } from '@/lib/shop-query';
 import { categoriesFrom, productPageFrom, type ProductPage } from '@/lib/storefront-payloads';
 
@@ -261,7 +261,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
 
           {/* Active Filters Chips */}
           {hasActiveFilters && (
-            <motion.div
+            <m.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               className="flex flex-wrap items-center gap-2 mb-6"
@@ -310,7 +310,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
               >
                 Clear All
               </button>
-            </motion.div>
+            </m.div>
           )}
 
           {/* Products Grid */}
@@ -341,7 +341,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
           )}
 
           {!loading && !loadFailed && products.length === 0 && (
-            <motion.div
+            <m.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               className="text-center py-16"
@@ -362,12 +362,12 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
               >
                 Clear All Filters
               </Button>
-            </motion.div>
+            </m.div>
           )}
 
           {!loading && products.length > 0 && (
             <>
-              <motion.div
+              <m.div
                 initial={fadeIn ? { opacity: 0 } : false}
                 animate={{ opacity: 1 }}
                 className={`grid gap-6 ${
@@ -380,11 +380,11 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                   // The first row (two cards on a phone) is above the fold: its images load first
                   <ProductCard key={product._id} product={product} preload={index < 2} />
                 ))}
-              </motion.div>
+              </m.div>
 
               {/* Pagination */}
               {totalPages > 1 && (
-                <motion.div
+                <m.div
                   initial={fadeIn ? { opacity: 0 } : false}
                   animate={{ opacity: 1 }}
                   className="flex items-center justify-center gap-2 mt-12"
@@ -436,7 +436,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                   >
                     Next
                   </Button>
-                </motion.div>
+                </m.div>
               )}
             </>
           )}

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
   CreditCard,
@@ -342,7 +342,7 @@ export default function CheckoutPage() {
       <div className="max-w-7xl mx-auto px-4 py-8">
         {/* Email Verification Warning */}
         {!isUserVerified && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             className="mb-6 bg-amber-50 border border-amber-200 rounded-lg p-4"
@@ -378,7 +378,7 @@ export default function CheckoutPage() {
                 </Button>
               </div>
             </div>
-          </motion.div>
+          </m.div>
         )}
 
         {/* Back Button */}
@@ -448,7 +448,7 @@ export default function CheckoutPage() {
             <AnimatePresence mode="wait">
               {/* Shipping Step */}
               {currentStep === 'shipping' && (
-                <motion.div
+                <m.div
                   key="shipping"
                   initial={{ opacity: 0, x: 20 }}
                   animate={{ opacity: 1, x: 0 }}
@@ -676,12 +676,12 @@ export default function CheckoutPage() {
                       Continue to Payment
                     </Button>
                   )}
-                </motion.div>
+                </m.div>
               )}
 
               {/* Payment Step */}
               {currentStep === 'payment' && (
-                <motion.div
+                <m.div
                   key="payment"
                   initial={{ opacity: 0, x: 20 }}
                   animate={{ opacity: 1, x: 0 }}
@@ -757,12 +757,12 @@ export default function CheckoutPage() {
                       Review Order
                     </Button>
                   </div>
-                </motion.div>
+                </m.div>
               )}
 
               {/* Review Step */}
               {currentStep === 'review' && (
-                <motion.div
+                <m.div
                   key="review"
                   initial={{ opacity: 0, x: 20 }}
                   animate={{ opacity: 1, x: 0 }}
@@ -902,7 +902,7 @@ export default function CheckoutPage() {
                       )}
                     </Button>
                   </div>
-                </motion.div>
+                </m.div>
               )}
             </AnimatePresence>
           </div>

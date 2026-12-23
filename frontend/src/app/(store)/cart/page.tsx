@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Tag, Heart, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -140,7 +140,7 @@ export default function CartPage() {
     return (
       <>
         <div className="max-w-7xl mx-auto px-4 py-16">
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             className="text-center"
@@ -176,7 +176,7 @@ export default function CartPage() {
                 </Link>
               </Button>
             </div>
-          </motion.div>
+          </m.div>
         </div>
       </>
     );
@@ -186,7 +186,7 @@ export default function CartPage() {
     <>
       <div className="max-w-7xl mx-auto px-4 py-8 md:py-12">
         {/* Header */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           className="mb-12"
@@ -197,14 +197,14 @@ export default function CartPage() {
           <p className="text-gray-500 font-light">
             {items.length} {items.length === 1 ? 'item' : 'items'}
           </p>
-        </motion.div>
+        </m.div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Cart Items */}
           <div className="lg:col-span-2 space-y-4">
             <AnimatePresence mode="popLayout">
               {items.map((item, index) => (
-                <motion.div
+                <m.div
                   key={item.product._id}
                   layout
                   initial={{ opacity: 0, y: 20 }}
@@ -354,7 +354,7 @@ export default function CartPage() {
                       </div>
                     </div>
                   </div>
-                </motion.div>
+                </m.div>
               ))}
             </AnimatePresence>
 
@@ -369,7 +369,7 @@ export default function CartPage() {
           </div>
 
           {/* Order Summary Sidebar */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: 0.2 }}
@@ -510,7 +510,7 @@ export default function CartPage() {
                 )}
               </div>
             </div>
-          </motion.div>
+          </m.div>
         </div>
       </div>
     </>

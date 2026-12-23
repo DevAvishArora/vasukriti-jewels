@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { User, Mail, Phone, Calendar, Shield, Edit2, Save, X, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { AccountLayout } from '@/components/client/account/account-layout';
@@ -274,7 +274,7 @@ export default function ProfilePage() {
 
             {/* Action Buttons */}
             {isEditing && (
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="flex gap-3 pt-4 border-t border-gray-200"
@@ -306,13 +306,13 @@ export default function ProfilePage() {
                   <X className="h-4 w-4" strokeWidth={1} />
                   Cancel
                 </button>
-              </motion.div>
+              </m.div>
             )}
           </form>
 
           {/* Additional Info */}
           {!isEditing && (
-            <motion.div
+            <m.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.2 }}
@@ -330,7 +330,7 @@ export default function ProfilePage() {
               >
                 Change Password
               </button>
-            </motion.div>
+            </m.div>
           )}
         </div>
       </div>

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import { ProductCard } from '@/components/client/product/product-card';
 import axiosInstance from '@/lib/axios';
@@ -54,7 +54,7 @@ export function NewArrivals({ initialProducts }: NewArrivalsProps) {
         {/* Header */}
         <div className="flex items-center justify-between mb-12">
           <div>
-            <motion.h2
+            <m.h2
               className="text-3xl font-light tracking-wide text-gray-900"
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -62,8 +62,8 @@ export function NewArrivals({ initialProducts }: NewArrivalsProps) {
               transition={{ duration: 0.4 }}
             >
               New Arrivals
-            </motion.h2>
-            <motion.p
+            </m.h2>
+            <m.p
               className="text-xs font-light text-gray-500 uppercase tracking-wider mt-2"
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -71,10 +71,10 @@ export function NewArrivals({ initialProducts }: NewArrivalsProps) {
               transition={{ duration: 0.4, delay: 0.1 }}
             >
               Discover our latest collection
-            </motion.p>
+            </m.p>
           </div>
 
-          <motion.div
+          <m.div
             initial={{ opacity: 0, x: -20 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
@@ -87,7 +87,7 @@ export function NewArrivals({ initialProducts }: NewArrivalsProps) {
               View All
               <ArrowRight className="h-3 w-3" />
             </Link>
-          </motion.div>
+          </m.div>
         </div>
 
         {/* Products Grid */}
@@ -100,7 +100,7 @@ export function NewArrivals({ initialProducts }: NewArrivalsProps) {
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
             {products.map((product, index) => (
-              <motion.div
+              <m.div
                 key={product._id}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -108,13 +108,13 @@ export function NewArrivals({ initialProducts }: NewArrivalsProps) {
                 transition={{ duration: 0.4, delay: index * 0.05 }}
               >
                 <ProductCard product={product} showNewBadge={true} />
-              </motion.div>
+              </m.div>
             ))}
           </div>
         )}
 
         {/* Mobile View All Link */}
-        <motion.div
+        <m.div
           className="mt-8 text-center md:hidden"
           initial={{ opacity: 0 }}
           whileInView={{ opacity: 1 }}
@@ -128,7 +128,7 @@ export function NewArrivals({ initialProducts }: NewArrivalsProps) {
             View All New Arrivals
             <ArrowRight className="h-3 w-3" />
           </Link>
-        </motion.div>
+        </m.div>
       </div>
     </section>
   );

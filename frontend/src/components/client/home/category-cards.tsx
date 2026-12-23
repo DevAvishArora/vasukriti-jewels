@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
@@ -67,15 +67,15 @@ export function CategoryCards({ initialCategories }: CategoryCardsProps) {
         {/* Section Header */}
         <div className="flex items-end justify-between mb-12">
           <div>
-            <motion.h2
+            <m.h2
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               className="text-3xl md:text-4xl font-light text-gray-900 mb-2"
             >
               Shop by Category
-            </motion.h2>
-            <motion.p
+            </m.h2>
+            <m.p
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
@@ -83,7 +83,7 @@ export function CategoryCards({ initialCategories }: CategoryCardsProps) {
               className="text-gray-600"
             >
               Discover our curated collections
-            </motion.p>
+            </m.p>
           </div>
 
           <Link
@@ -100,7 +100,7 @@ export function CategoryCards({ initialCategories }: CategoryCardsProps) {
         <div className="relative">
           <div className="flex gap-6 overflow-x-auto pb-4 snap-x snap-mandatory scrollbar-hide">
             {categories.map((category, index) => (
-              <motion.div
+              <m.div
                 key={category._id}
                 initial={{ opacity: 0, y: 30 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -146,7 +146,7 @@ export function CategoryCards({ initialCategories }: CategoryCardsProps) {
                     )}
                   </div>
                 </Link>
-              </motion.div>
+              </m.div>
             ))}
           </div>
 

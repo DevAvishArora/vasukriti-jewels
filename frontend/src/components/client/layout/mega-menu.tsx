@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import axiosInstance from '@/lib/axios';
 import { categoriesFrom } from '@/lib/storefront-payloads';
@@ -58,7 +58,7 @@ export function MegaMenu({ onClose, initialCategories }: Readonly<MegaMenuProps>
   ];
 
   return (
-    <motion.div
+    <m.div
       className="fixed left-0 right-0 top-[57px] z-40"
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
@@ -178,6 +178,6 @@ export function MegaMenu({ onClose, initialCategories }: Readonly<MegaMenuProps>
           </div>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }

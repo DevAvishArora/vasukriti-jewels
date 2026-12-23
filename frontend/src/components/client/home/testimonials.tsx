@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Star, Quote, ChevronLeft, ChevronRight } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 
 const testimonials = [
   {
@@ -65,7 +65,7 @@ export function Testimonials() {
     <section className="py-20 border-t border-gray-100 bg-gradient-to-b from-white via-gray-50 to-white">
       <div className="container mx-auto px-4">
         {/* Section Header */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
@@ -78,14 +78,14 @@ export function Testimonials() {
           <p className="text-xs font-light uppercase tracking-wider" style={{ color: '#7e1219' }}>
             In their own words
           </p>
-        </motion.div>
+        </m.div>
 
         {/* Testimonials Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-12">
           {/* Featured Large Testimonial - Left 2 columns */}
           <div className="lg:col-span-2">
             <AnimatePresence mode="wait">
-              <motion.div
+              <m.div
                 key={featuredTestimonial.id}
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
@@ -170,14 +170,14 @@ export function Testimonials() {
                     />
                   ))}
                 </div>
-              </motion.div>
+              </m.div>
             </AnimatePresence>
           </div>
 
           {/* Side Testimonials - Right column */}
           <div className="space-y-6">
             {sideTestimonials.map((testimonial, index) => (
-              <motion.div
+              <m.div
                 key={testimonial.id}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -215,7 +215,7 @@ export function Testimonials() {
                     </p>
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
             ))}
           </div>
         </div>

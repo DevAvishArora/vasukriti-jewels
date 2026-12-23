@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import axiosInstance from '@/lib/axios';
 import { CheckCircle, XCircle, Loader2, Mail } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
@@ -48,7 +48,7 @@ function VerifyEmailContent() {
   return (
     <>
       <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-amber-50 via-white to-rose-50">
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
@@ -71,14 +71,14 @@ function VerifyEmailContent() {
 
             {status === 'success' && (
               <>
-                <motion.div
+                <m.div
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
                   transition={{ type: 'spring', stiffness: 200, damping: 15 }}
                   className="flex justify-center mb-4"
                 >
                   <CheckCircle className="h-16 w-16 text-green-500" />
-                </motion.div>
+                </m.div>
                 <h2 className="text-2xl font-light text-gray-900 mb-2">
                   Email Verified!
                 </h2>
@@ -137,7 +137,7 @@ function VerifyEmailContent() {
               </a>
             </p>
           </div>
-        </motion.div>
+        </m.div>
       </div>
     </>
   );

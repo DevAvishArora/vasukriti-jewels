@@ -3,6 +3,7 @@ import { Inter, Playfair_Display, Cormorant, Manrope, DM_Sans } from "next/font/
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/providers/auth-provider";
+import { MotionProvider } from "@/components/providers/motion-provider";
 
 // Primary Sans-Serif Fonts
 const inter = Inter({
@@ -61,7 +62,7 @@ export default function RootLayout({
         className={`${inter.variable} ${manrope.variable} ${dmSans.variable} ${playfair.variable} ${cormorant.variable} font-sans antialiased bg-ivory-50 text-charcoal-900 overflow-x-hidden`}
       >
         <AuthProvider>
-          {children}
+          <MotionProvider>{children}</MotionProvider>
         </AuthProvider>
         <Toaster />
       </body>

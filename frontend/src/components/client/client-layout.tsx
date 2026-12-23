@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import PromotionalBar, { type PromotionalBarData } from './promotional-bar';
 import { LuxuryNavbar } from './layout/luxury-navbar';
 import { Footer, MobileNav } from './layout';
@@ -24,6 +25,13 @@ interface ClientLayoutProps {
  */
 export function ClientLayout({ children, promoBar, categories }: ClientLayoutProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // The layout stays mounted across pages: the phone menu closes when the page changes
+  const pathname = usePathname();
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (pathname !== menuPath) {
+    setMenuPath(pathname);
+    setIsMobileMenuOpen(false);
+  }
   const { user, isAuthenticated } = useAuthStore();
 
   // Show verification banner if user is logged in but not verified
@@ -34,6 +42,7 @@ export function ClientLayout({ children, promoBar, categories }: ClientLayoutPro
       <PromotionalBar initialData={promoBar} />
       <LuxuryNavbar onMobileMenuToggle={() => setIsMobileMenuOpen(true)} categories={categories} />
       {showVerificationBanner && <EmailVerificationBanner />}
+      {/* Also the phone's bottom navigation bar, so it is always mounted */}
       <MobileNav
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}

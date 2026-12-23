@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { Shield, Truck, Award, RefreshCw, Heart, Sparkles, Star, CheckCircle, Gift, Gem } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import axiosInstance from '@/lib/axios';
@@ -88,7 +88,7 @@ export function WhyChooseUs({ initialFeatures }: WhyChooseUsProps) {
             const Icon = iconMap[feature.icon] || Award;
             
             return (
-              <motion.div
+              <m.div
                 key={feature._id}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -107,7 +107,7 @@ export function WhyChooseUs({ initialFeatures }: WhyChooseUsProps) {
                 <p className="text-xs font-light text-gray-500 uppercase tracking-wider">
                   {feature.description}
                 </p>
-              </motion.div>
+              </m.div>
             );
           })}
         </div>

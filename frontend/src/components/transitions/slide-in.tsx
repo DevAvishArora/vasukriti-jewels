@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { ReactNode } from 'react';
 
 interface SlideInProps {
@@ -26,7 +26,7 @@ export function SlideIn({
   };
 
   return (
-    <motion.div
+    <m.div
       initial={{
         opacity: 0,
         ...directions[from],
@@ -45,6 +45,6 @@ export function SlideIn({
       className={className}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import axiosInstance from '@/lib/axios-instance';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   Megaphone,
   Image as ImageIcon,
@@ -147,7 +147,7 @@ export default function CMSPage() {
     <div className="min-h-screen bg-gray-50 p-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           className="mb-8"
@@ -176,7 +176,7 @@ export default function CMSPage() {
               </Button>
             </div>
           </div>
-        </motion.div>
+        </m.div>
 
         <Tabs defaultValue="content" className="space-y-6">
           <TabsList className="bg-white border border-gray-200">
@@ -197,7 +197,7 @@ export default function CMSPage() {
               {cmsModules.map((module, index) => {
                 const Icon = module.icon;
                 return (
-                  <motion.div
+                  <m.div
                     key={module.id}
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -236,7 +236,7 @@ export default function CMSPage() {
                         </CardContent>
                       </Card>
                     </Link>
-                  </motion.div>
+                  </m.div>
                 );
               })}
             </div>
@@ -282,7 +282,7 @@ export default function CMSPage() {
               <CardContent>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   {designTemplates.map((template, index) => (
-                    <motion.div
+                    <m.div
                       key={template.name}
                       initial={{ opacity: 0, scale: 0.9 }}
                       animate={{ opacity: 1, scale: 1 }}
@@ -303,7 +303,7 @@ export default function CMSPage() {
                           Apply Template
                         </Button>
                       </div>
-                    </motion.div>
+                    </m.div>
                   ))}
                 </div>
               </CardContent>

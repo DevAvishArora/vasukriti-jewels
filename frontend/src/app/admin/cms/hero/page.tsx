@@ -2,7 +2,7 @@
 
 import { IMAGE_ACCEPT } from '@/lib/image-upload';
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   Plus,
   Edit,
@@ -791,7 +791,7 @@ export default function HeroPage() {
             </Card>
           ) : (
             heroes.map((hero) => (
-              <motion.div
+              <m.div
                 key={hero._id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -875,7 +875,7 @@ export default function HeroPage() {
                     </div>
                   </CardContent>
                 </Card>
-              </motion.div>
+              </m.div>
             ))
           )}
         </div>

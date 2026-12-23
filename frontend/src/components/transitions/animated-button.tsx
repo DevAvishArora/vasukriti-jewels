@@ -1,6 +1,6 @@
 'use client';
 
-import { motion, HTMLMotionProps } from 'framer-motion';
+import { m, HTMLMotionProps } from 'framer-motion';
 import { ReactNode } from 'react';
 
 interface AnimatedButtonProps extends Omit<HTMLMotionProps<'button'>, 'ref'> {
@@ -21,13 +21,13 @@ export function AnimatedButton({
   };
 
   return (
-    <motion.button
+    <m.button
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       className={`inline-flex items-center justify-center px-8 py-3 font-light uppercase tracking-wider text-sm transition-all ${variants[variant]} ${className}`}
       {...props}
     >
       {children}
-    </motion.button>
+    </m.button>
   );
 }

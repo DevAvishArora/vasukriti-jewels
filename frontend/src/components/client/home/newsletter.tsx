@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { Mail } from 'lucide-react';
 
 /**
@@ -13,7 +13,7 @@ export function Newsletter() {
     <section className="py-20 border-t border-gray-100 bg-gray-50" aria-labelledby="newsletter-heading">
       <div className="container mx-auto px-4">
         <div className="max-w-2xl mx-auto text-center">
-          <motion.div
+          <m.div
             className="flex justify-center mb-6"
             initial={{ opacity: 0, scale: 0.8 }}
             whileInView={{ opacity: 1, scale: 1 }}
@@ -23,7 +23,7 @@ export function Newsletter() {
             <div className="w-12 h-12 flex items-center justify-center border border-gray-900">
               <Mail className="h-5 w-5 text-gray-900" strokeWidth={1} />
             </div>
-          </motion.div>
+          </m.div>
 
           <h2 id="newsletter-heading" className="text-2xl md:text-3xl font-light tracking-wide text-gray-900 mb-3">
             Newsletter coming soon

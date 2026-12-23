@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { Heart, ShoppingCart, Trash2, ArrowRight } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -72,7 +72,7 @@ export default function WishlistPage() {
 
         {/* Wishlist Items */}
         {items.length === 0 ? (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             className="bg-white border-2 border-gray-900 p-12 text-center"
@@ -92,11 +92,11 @@ export default function WishlistPage() {
               Explore Products
               <ArrowRight className="h-4 w-4" strokeWidth={1} />
             </button>
-          </motion.div>
+          </m.div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {items.map((product, index) => (
-              <motion.div
+              <m.div
                 key={product._id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -196,14 +196,14 @@ export default function WishlistPage() {
                     </Link>
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
             ))}
           </div>
         )}
 
         {/* Recommendations Section */}
         {items.length > 0 && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.3 }}
@@ -222,7 +222,7 @@ export default function WishlistPage() {
               Browse All Products
               <ArrowRight className="h-4 w-4" strokeWidth={1} />
             </Link>
-          </motion.div>
+          </m.div>
         )}
       </div>
     </AccountLayout>

@@ -4,7 +4,7 @@ import { useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import {
   Sheet,
   SheetContent,
@@ -88,7 +88,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
             <div className="space-y-4">
               <AnimatePresence mode="popLayout">
                 {items.map((item) => (
-                  <motion.div
+                  <m.div
                     key={item.product._id}
                     layout
                     initial={{ opacity: 0, y: 20 }}
@@ -196,7 +196,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                         </div>
                       </div>
                     </div>
-                  </motion.div>
+                  </m.div>
                 ))}
               </AnimatePresence>
             </div>

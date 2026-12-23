@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { ThumbsUp, CheckCircle, MessageSquare } from 'lucide-react';
 import Image from 'next/image';
 import { Rating } from '@/components/ui/rating';
@@ -80,7 +80,7 @@ export function ReviewCard({ review, onHelpful }: ReviewCardProps) {
   };
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       className="border-b border-gray-200 pb-6 last:border-0"
@@ -163,6 +163,6 @@ export function ReviewCard({ review, onHelpful }: ReviewCardProps) {
           </Button>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }

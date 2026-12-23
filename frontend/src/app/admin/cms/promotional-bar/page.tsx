@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   Plus,
   Edit,
@@ -280,7 +280,7 @@ export default function PromotionalBarPage() {
                       </span>
                     </div>
                   ) : editingBar.design.type === 'rotating' ? (
-                    <motion.div
+                    <m.div
                       key={Date.now()}
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
@@ -291,9 +291,9 @@ export default function PromotionalBarPage() {
                         {editingBar.messages[0]?.icon && `${editingBar.messages[0].icon} `}
                         {editingBar.messages[0]?.text}
                       </span>
-                    </motion.div>
+                    </m.div>
                   ) : (
-                    <motion.div
+                    <m.div
                       className="flex whitespace-nowrap"
                       animate={{
                         x: editingBar.design.animation.direction === 'right' 
@@ -316,7 +316,7 @@ export default function PromotionalBarPage() {
                           {msg.text}
                         </span>
                       ))}
-                    </motion.div>
+                    </m.div>
                   )}
                 </div>
               </CardContent>
@@ -626,7 +626,7 @@ export default function PromotionalBarPage() {
             </Card>
           ) : (
             bars.map((bar) => (
-              <motion.div
+              <m.div
                 key={bar._id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -697,7 +697,7 @@ export default function PromotionalBarPage() {
                     </div>
                   </CardContent>
                 </Card>
-              </motion.div>
+              </m.div>
             ))
           )}
         </div>

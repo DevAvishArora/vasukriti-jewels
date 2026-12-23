@@ -3,7 +3,7 @@
 import { IMAGE_ACCEPT } from '@/lib/image-upload';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import {
   FileText,
   Edit2,
@@ -668,7 +668,7 @@ export default function StaticContentManagement() {
     const sectionType = SECTION_TYPES.find(t => t.value === section.type);
 
     return (
-      <motion.div
+      <m.div
         key={index}
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
@@ -759,7 +759,7 @@ export default function StaticContentManagement() {
         {/* Section Content Editor */}
         <AnimatePresence>
           {isExpanded && (
-            <motion.div
+            <m.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
@@ -1306,10 +1306,10 @@ export default function StaticContentManagement() {
                   </p>
                 </div>
               )}
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>
-      </motion.div>
+      </m.div>
     );
   };
 
@@ -1599,7 +1599,7 @@ export default function StaticContentManagement() {
             const Icon = pageOption?.icon || FileText;
             
             return (
-              <motion.div
+              <m.div
                 key={content._id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -1665,7 +1665,7 @@ export default function StaticContentManagement() {
                     </button>
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
             );
           })}
         </div>
@@ -1674,14 +1674,14 @@ export default function StaticContentManagement() {
       {/* Template Selector Modal */}
       <AnimatePresence>
         {showTemplateSelector && editingContent && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
             onClick={() => setShowTemplateSelector(false)}
           >
-            <motion.div
+            <m.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
@@ -1709,7 +1709,7 @@ export default function StaticContentManagement() {
                         };
                         
                         return (
-                          <motion.div
+                          <m.div
                             key={key}
                             whileHover={{ y: -8, scale: 1.02 }}
                             className="group relative bg-white border-2 border-gray-200 rounded-2xl overflow-hidden hover:border-purple-400 hover:shadow-2xl transition-all cursor-pointer"
@@ -1749,7 +1749,7 @@ export default function StaticContentManagement() {
                             <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full text-xs font-semibold text-gray-700">
                               Simple
                             </div>
-                          </motion.div>
+                          </m.div>
                         );
                       })
                     : (Object.keys(ABOUT_TEMPLATES) as string[]).map((key) => {
@@ -1761,7 +1761,7 @@ export default function StaticContentManagement() {
                         };
                         
                         return (
-                          <motion.div
+                          <m.div
                             key={key}
                             whileHover={{ y: -8, scale: 1.02 }}
                             className="group relative bg-white border-2 border-gray-200 rounded-2xl overflow-hidden hover:border-purple-400 hover:shadow-2xl transition-all cursor-pointer"
@@ -1801,7 +1801,7 @@ export default function StaticContentManagement() {
                             <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full text-xs font-semibold text-gray-700">
                               New
                             </div>
-                          </motion.div>
+                          </m.div>
                         );
                       })
                   )}
@@ -1819,22 +1819,22 @@ export default function StaticContentManagement() {
                   Cancel
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
+            </m.div>
+          </m.div>
         )}
       </AnimatePresence>
 
       {/* Preview Modal */}
       <AnimatePresence>
         {showPreview && editingContent && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
             onClick={() => setShowPreview(false)}
           >
-            <motion.div
+            <m.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
@@ -1857,8 +1857,8 @@ export default function StaticContentManagement() {
               <div className="overflow-y-auto max-h-[calc(90vh-100px)]">
                 <DynamicAboutContent content={editingContent} />
               </div>
-            </motion.div>
-          </motion.div>
+            </m.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

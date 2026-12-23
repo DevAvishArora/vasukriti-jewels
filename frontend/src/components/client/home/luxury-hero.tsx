@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
 import axiosInstance from '@/lib/axios-instance';
@@ -146,7 +146,7 @@ export function LuxuryHero({ initialHeroes }: LuxuryHeroProps) {
       {/* Background Image with Animation. initial={false}: the first slide is painted as the
           server sent it (it is the page's largest image); only later slides fade in */}
       <AnimatePresence mode="wait" initial={false}>
-        <motion.div
+        <m.div
           key={`image-${currentSlide}`}
           initial={{ opacity: 0, scale: 1.1 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -166,7 +166,7 @@ export function LuxuryHero({ initialHeroes }: LuxuryHeroProps) {
               sizes="100vw"
             />
           )}
-        </motion.div>
+        </m.div>
       </AnimatePresence>
 
       {/* Overlay */}
@@ -182,7 +182,7 @@ export function LuxuryHero({ initialHeroes }: LuxuryHeroProps) {
         <div className="container mx-auto px-6 lg:px-12">
           <div className={`max-w-3xl ${textAlign === 'center' ? 'mx-auto' : textAlign === 'right' ? 'ml-auto' : ''}`}>
             <AnimatePresence mode="wait" initial={false}>
-              <motion.div
+              <m.div
                 key={`content-${currentSlide}`}
                 initial={variants.initial}
                 animate={variants.animate}
@@ -254,7 +254,7 @@ export function LuxuryHero({ initialHeroes }: LuxuryHeroProps) {
                     <span>Secure Checkout</span>
                   </div>
                 )}
-              </motion.div>
+              </m.div>
             </AnimatePresence>
           </div>
         </div>
