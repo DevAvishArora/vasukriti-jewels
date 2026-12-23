@@ -17,6 +17,8 @@ const { setRazorpayClient } = require('../src/controllers/paymentController');
 
 let app;
 let razorpayCalls;
+// What the stubbed Razorpay says about a payment id; unknown ids are captured for the stored order
+let paymentOverrides;
 
 before(async () => {
   app = await startTestApp();
@@ -28,12 +30,29 @@ after(async () => {
 beforeEach(async () => {
   await resetDb();
   razorpayCalls = [];
+  paymentOverrides = {};
   // Stub of the Razorpay SDK: records what the controller asked for, never calls Razorpay
   setRazorpayClient({
     orders: {
       create: async (options) => {
         razorpayCalls.push(options);
         return { id: `order_test${razorpayCalls.length}`, ...options };
+      },
+    },
+    payments: {
+      fetch: async (paymentId) => {
+        const override = paymentOverrides[paymentId] || {};
+        const order = await Order.findOne({ 'paymentDetails.razorpayOrderId': override.order_id || { $exists: true } })
+          .sort({ createdAt: -1 })
+          .lean();
+        return {
+          id: paymentId,
+          order_id: order?.paymentDetails.razorpayOrderId,
+          amount: order?.paymentDetails.razorpayAmount,
+          currency: 'INR',
+          status: 'captured',
+          ...override,
+        };
       },
     },
   });
@@ -68,6 +87,7 @@ describe('BE-01 create-order', () => {
     assert.equal(res.body.keyId, process.env.RAZORPAY_KEY_ID);
     assert.equal(razorpayCalls.length, 1);
     assert.equal(razorpayCalls[0].amount, 170000);
+    assert.equal(razorpayCalls[0].payment_capture, 1);
 
     const stored = await Order.findById(order._id).lean();
     assert.equal(stored.paymentDetails.razorpayOrderId, res.body.data.id);
@@ -203,6 +223,63 @@ describe('BE-01 verify', () => {
     assert.equal(res.status, 403);
     assert.equal((await Order.findById(order._id).lean()).paymentStatus, 'pending');
   });
+
+  const verifyBody = (order, razorpayOrderId, paymentId) => ({
+    razorpay_order_id: razorpayOrderId,
+    razorpay_payment_id: paymentId,
+    razorpay_signature: sign(razorpayOrderId, paymentId),
+    orderId: order._id,
+  });
+
+  it('leaves the order pending while Razorpay has only authorized the payment', async () => {
+    const { buyer, order, razorpayOrderId } = await startPayment();
+    paymentOverrides.pay_auth = { status: 'authorized' };
+
+    const res = await api(app, buyer.token).post('/api/payment/verify').send(verifyBody(order, razorpayOrderId, 'pay_auth'));
+
+    assert.equal(res.status, 202);
+    assert.equal(res.body.data.paymentStatus, 'pending');
+    assert.equal((await Order.findById(order._id).lean()).paymentStatus, 'pending');
+  });
+
+  it('refuses a payment whose amount or currency differs from the order', async () => {
+    const { buyer, order, razorpayOrderId } = await startPayment();
+    paymentOverrides.pay_small = { amount: 100 };
+    paymentOverrides.pay_usd = { currency: 'USD' };
+
+    const small = await api(app, buyer.token).post('/api/payment/verify').send(verifyBody(order, razorpayOrderId, 'pay_small'));
+    const usd = await api(app, buyer.token).post('/api/payment/verify').send(verifyBody(order, razorpayOrderId, 'pay_usd'));
+
+    assert.equal(small.status, 400);
+    assert.equal(usd.status, 400);
+    assert.equal((await Order.findById(order._id).lean()).paymentStatus, 'pending');
+  });
+
+  it('never marks a refunded order paid again when verify is replayed', async () => {
+    const { buyer, order, razorpayOrderId } = await startPayment();
+    const body = verifyBody(order, razorpayOrderId, 'pay_once');
+    await api(app, buyer.token).post('/api/payment/verify').send(body).expect(200);
+    await Order.updateOne({ _id: order._id }, { paymentStatus: 'refunded' });
+
+    const replay = await api(app, buyer.token).post('/api/payment/verify').send(body);
+
+    assert.equal(replay.status, 409);
+    assert.equal((await Order.findById(order._id).lean()).paymentStatus, 'refunded');
+  });
+
+  it('records a payment for a cancelled order for refund instead of marking it paid', async () => {
+    const { buyer, order, razorpayOrderId } = await startPayment();
+    await Order.updateOne({ _id: order._id }, { orderStatus: 'cancelled' });
+
+    const res = await api(app, buyer.token).post('/api/payment/verify').send(verifyBody(order, razorpayOrderId, 'pay_late'));
+
+    assert.equal(res.status, 409);
+    const stored = await Order.findById(order._id).lean();
+    assert.equal(stored.paymentStatus, 'pending');
+    assert.equal(stored.orderStatus, 'cancelled');
+    assert.equal(stored.refundRequired, true);
+    assert.equal(stored.paymentDetails.razorpayPaymentId, 'pay_late');
+  });
 });
 
 describe('BE-21 payment status', () => {
@@ -227,7 +304,7 @@ describe('BE-01 webhook', () => {
 
   const capturedEvent = (razorpayOrderId, amount) =>
     // Spacing and key order differ from JSON.stringify: the signature is over these exact bytes
-    `{ "event": "payment.captured",  "payload": { "payment": { "entity": { "id": "pay_hook1", "order_id": "${razorpayOrderId}", "amount": ${amount} } } } }`;
+    `{ "event": "payment.captured",  "payload": { "payment": { "entity": { "id": "pay_hook1", "order_id": "${razorpayOrderId}", "amount": ${amount}, "currency": "INR", "status": "captured" } } } }`;
 
   const sendWebhook = (raw, signature) =>
     request(app)
@@ -264,5 +341,27 @@ describe('BE-01 webhook', () => {
     assert.equal(wrongAmount.status, 200);
 
     assert.equal((await Order.findById(order._id).lean()).paymentStatus, 'pending');
+  });
+
+  it('does not re-mark a refunded order paid, and flags a cancelled order for refund', async () => {
+    const refunded = await placeRazorpayOrder();
+    const created = await api(app, refunded.buyer.token)
+      .post('/api/payment/create-order')
+      .send({ orderId: refunded.order._id });
+    await Order.updateOne({ _id: refunded.order._id }, { paymentStatus: 'refunded' });
+    const raw = capturedEvent(created.body.data.id, created.body.data.amount);
+    assert.equal((await sendWebhook(raw, webhookSignature(raw))).status, 200);
+    assert.equal((await Order.findById(refunded.order._id).lean()).paymentStatus, 'refunded');
+
+    const cancelled = await placeRazorpayOrder();
+    const started = await api(app, cancelled.buyer.token)
+      .post('/api/payment/create-order')
+      .send({ orderId: cancelled.order._id });
+    await Order.updateOne({ _id: cancelled.order._id }, { orderStatus: 'cancelled' });
+    const late = capturedEvent(started.body.data.id, started.body.data.amount);
+    assert.equal((await sendWebhook(late, webhookSignature(late))).status, 200);
+    const stored = await Order.findById(cancelled.order._id).lean();
+    assert.equal(stored.paymentStatus, 'pending');
+    assert.equal(stored.refundRequired, true);
   });
 });

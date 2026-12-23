@@ -2,7 +2,13 @@
  * Razorpay payments.
  *
  * The amount is always the order's server-side total: the client says which order to pay,
- * never how much.
+ * never how much. Razorpay orders are created with payment_capture: 1 (auto-capture), so a
+ * successful payment normally reaches 'captured' on its own.
+ *
+ * An order is marked paid only from paymentStatus 'pending' and only while it is not cancelled.
+ * A payment for a cancelled order (for example one expired unpaid after 30 minutes) is recorded
+ * on the order with refundRequired: true and left for an admin to refund. A refunded order is
+ * never marked paid again.
  *
  * POST /api/payment/create-order  (Bearer token)
  *   Request:  { orderId: "<our order _id>" }
@@ -18,11 +24,16 @@
  *   Request:  { razorpay_order_id, razorpay_payment_id, razorpay_signature, orderId }
  *             (orderId may be left out: the order is then found by razorpay_order_id.)
  *   Checks:   the HMAC signature, that razorpay_order_id is the one create-order stored on this
- *             order, and that the order belongs to the caller.
+ *             order, that the order belongs to the caller, and then the payment itself, fetched
+ *             from Razorpay: status 'captured', same Razorpay order, same amount in paise, INR.
  *   Effect:   paymentStatus 'completed', paidAt, paymentDetails.razorpayPaymentId/razorpaySignature.
- *   Response: 200 { success, message, data: { razorpay_order_id, razorpay_payment_id, orderId, paymentStatus } }
+ *   Response: 200 { success, message, data: { razorpay_order_id, razorpay_payment_id, orderId, paymentStatus: 'completed' } }
  *             Verifying an already-paid order again with the same payment answers 200.
- *   Errors:   400 (missing fields, bad signature, order id mismatch), 403, 404
+ *             202 { success: true, message, data: { ..., paymentStatus: 'pending' } } when Razorpay
+ *             has only authorized the payment: the payment.captured webhook completes the order.
+ *   Errors:   400 (missing fields, bad signature, order id mismatch, payment not successful),
+ *             403, 404, 409 (order cancelled: payment recorded for refund; or already refunded),
+ *             502 (Razorpay could not be asked about the payment)
  *
  * GET /api/payment/status/:orderId  (Bearer token; the order's owner or the admin panel)
  *   Response: 200 { success, data: { paymentStatus, paymentMethod, razorpayOrderId, razorpayPaymentId, paidAt } }
@@ -78,7 +89,9 @@ const markOrderPaid = (orderId, razorpayOrderId, { paymentId, signature, confirm
     {
       _id: orderId,
       'paymentDetails.razorpayOrderId': razorpayOrderId,
-      paymentStatus: { $ne: 'completed' },
+      // Only an unpaid, live order becomes paid: never a refunded or a cancelled one
+      paymentStatus: 'pending',
+      orderStatus: { $ne: 'cancelled' },
     },
     {
       $set: {
@@ -91,6 +104,51 @@ const markOrderPaid = (orderId, razorpayOrderId, { paymentId, signature, confirm
     },
     { returnDocument: 'after' }
   );
+
+/**
+ * Records a payment that arrived for a cancelled order, without marking the order paid,
+ * so an admin can refund it. Applied once per payment.
+ * @returns {Promise<object|null>} the order when this call recorded it
+ */
+const recordPaymentForCancelledOrder = (orderId, razorpayOrderId, { paymentId, confirmedBy }) =>
+  Order.findOneAndUpdate(
+    {
+      _id: orderId,
+      'paymentDetails.razorpayOrderId': razorpayOrderId,
+      orderStatus: 'cancelled',
+      paymentStatus: 'pending',
+      refundRequired: { $ne: true },
+    },
+    {
+      $set: {
+        refundRequired: true,
+        'paymentDetails.razorpayPaymentId': paymentId,
+        'paymentDetails.confirmedBy': confirmedBy,
+      },
+    },
+    { returnDocument: 'after' }
+  );
+
+/**
+ * Applies a confirmed payment to its order: paid when the order is live and unpaid, recorded
+ * for refund when it was cancelled.
+ * @returns {Promise<'paid'|'refund'|null>} null when nothing changed (already applied, or refunded)
+ */
+const applyConfirmedPayment = async (order, razorpayOrderId, details) => {
+  const paid = await markOrderPaid(order._id, razorpayOrderId, details);
+  if (paid) {
+    logger.info(`Order ${paid.orderNumber} paid (${details.confirmedBy})`);
+    return 'paid';
+  }
+  const recorded = await recordPaymentForCancelledOrder(order._id, razorpayOrderId, details);
+  if (recorded) {
+    logger.error(
+      `Payment ${details.paymentId} arrived for cancelled order ${recorded.orderNumber}: recorded, refund it`
+    );
+    return 'refund';
+  }
+  return null;
+};
 
 /** Finds the order a create-order request names, by orderId, or by receipt (an _id or orderNumber). */
 const findOrderToPay = (body) => {
@@ -141,6 +199,7 @@ exports.createOrder = async (req, res, next) => {
       amount,
       currency,
       receipt,
+      payment_capture: 1, // auto-capture: an authorized payment is captured without our call
       notes: { orderId: order._id.toString() },
     });
 
@@ -219,34 +278,62 @@ exports.verifyPayment = async (req, res, next) => {
       return fail(res, 400, 'Payment does not belong to this order');
     }
 
-    const respond = (paidOrder) =>
-      res.status(200).json({
+    const respond = (status, message, paymentStatus) =>
+      res.status(status).json({
         success: true,
-        message: 'Payment verified successfully',
+        message,
         data: {
           razorpay_order_id: razorpayOrderId,
           razorpay_payment_id: paymentId,
-          orderId: paidOrder._id,
-          paymentStatus: paidOrder.paymentStatus,
+          orderId: order._id,
+          paymentStatus,
         },
       });
 
-    const paid = await markOrderPaid(order._id, razorpayOrderId, {
+    // The signature proves the ids came from Razorpay checkout; Razorpay itself says whether the
+    // money was taken, and for which order and amount
+    let payment;
+    try {
+      payment = await getRazorpay().payments.fetch(paymentId);
+    } catch (error) {
+      logger.error(`Razorpay payment fetch failed for ${paymentId}: ${error.message}`);
+      return fail(res, 502, 'Could not confirm the payment with Razorpay. Please try again.');
+    }
+    if (
+      payment?.order_id !== razorpayOrderId ||
+      payment?.amount !== order.paymentDetails.razorpayAmount ||
+      payment?.currency !== 'INR'
+    ) {
+      logger.error(`Payment ${paymentId} does not match order ${order.orderNumber} (order, amount or currency)`);
+      return fail(res, 400, 'Payment does not match this order');
+    }
+    if (payment.status === 'authorized') {
+      // Auto-capture is on: the payment.captured webhook completes the order shortly
+      return respond(202, 'Payment received and being confirmed', 'pending');
+    }
+    if (payment.status !== 'captured') {
+      return fail(res, 400, 'Payment was not completed');
+    }
+
+    const outcome = await applyConfirmedPayment(order, razorpayOrderId, {
       paymentId,
       signature,
       confirmedBy: 'checkout',
     });
-    if (paid) {
-      logger.info(`Order ${paid.orderNumber} paid (verified at checkout)`);
-      return respond(paid);
+    if (outcome === 'paid') return respond(200, 'Payment verified successfully', 'completed');
+    if (outcome === 'refund') {
+      return fail(res, 409, 'This order was cancelled before the payment arrived. The payment will be refunded.');
     }
 
-    // Nothing changed: already paid, by this payment (a retried verify, or the webhook got there first)
+    // Nothing changed: already paid by this payment (a retried verify, or the webhook got there first)
     const current = await Order.findById(order._id);
     if (current?.paymentStatus === 'completed' && current.paymentDetails?.razorpayOrderId === razorpayOrderId) {
-      return respond(current);
+      return respond(200, 'Payment verified successfully', 'completed');
     }
-    return fail(res, 409, 'The order changed during verification. Please contact support.');
+    if (current?.refundRequired) {
+      return fail(res, 409, 'This order was cancelled before the payment arrived. The payment will be refunded.');
+    }
+    return fail(res, 409, 'This order can no longer be paid. Please contact support.');
   } catch (error) {
     next(error);
   }
@@ -333,11 +420,15 @@ exports.handleWebhook = async (req, res, next) => {
           );
           break;
         }
-        const paid = await markOrderPaid(order._id, razorpayOrderId, {
+        // payment.captured is captured by definition; order.paid carries the captured payment
+        if (payment.status && payment.status !== 'captured') {
+          logger.warn(`Razorpay ${event.event} with payment status ${payment.status}; ignored`);
+          break;
+        }
+        await applyConfirmedPayment(order, razorpayOrderId, {
           paymentId: payment.id,
           confirmedBy: 'webhook',
         });
-        if (paid) logger.info(`Order ${paid.orderNumber} paid (Razorpay ${event.event} webhook)`);
         break;
       }
 
