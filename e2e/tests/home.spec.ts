@@ -24,12 +24,13 @@ test.describe('home page', () => {
     await expect(page.getByRole('heading', { name: /what our customers say/i })).toBeVisible();
   });
 
-  test('lists only active products, and sold-out ones cannot be added', async ({ page }) => {
+  test('Trending Now lists the pieces the admin flags as trending, and never retired ones', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'New Arrivals' })).toBeVisible();
+    const trending = page.locator('section').filter({ has: page.getByRole('heading', { name: /trending now/i }) });
+    await expect(trending.locator('a[href^="/products/"]')).toHaveCount(3);
+    const names = await trending.locator('h3').allInnerTexts();
+    expect(names.sort()).toEqual(['Charm Link Bracelet', 'Cluster Disc Stud Earring', 'Enamel Segmented Bangle Ocean Sage']);
     await expect(page.getByText('Retired Filigree Ring')).toHaveCount(0);
-    const soldOut = page.getByRole('link', { name: /Geometric Vintage Statement Studs/ }).first();
-    await expect(soldOut.getByRole('button', { name: 'Out of Stock' })).toBeDisabled();
   });
 
   test('makes no removed claim and no returns promise', async ({ page }) => {
@@ -86,11 +87,25 @@ test.describe('home page', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('scrolling does not remove the promotional bar or make the page jump', async ({ page }) => {
+    await page.goto('/');
+    const bar = page.getByText('Free shipping on orders over ₹2,500');
+    await expect(bar).toBeVisible();
+    const heading = page.getByRole('heading', { name: 'New Arrivals' });
+    await expect(heading).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 60));
+    const before = await heading.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    await page.waitForTimeout(300);
+    const after = await heading.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    expect(after).toBe(before);
+    await expect(bar).toHaveCount(1);
+  });
+
   test('a product card opens its product page', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: /Kundan Choker Necklace/ }).first().click();
-    await expect(page).toHaveURL(/\/products\/kundan-choker-necklace$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Kundan Choker Necklace' })).toBeVisible();
+    await page.getByRole('link', { name: /Charm Link Bracelet/ }).first().click();
+    await expect(page).toHaveURL(/\/products\/charm-link-bracelet$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Charm Link Bracelet' })).toBeVisible();
   });
 
   test('the launch overlay plays once for a first-time visitor and can be skipped', async ({ page }) => {

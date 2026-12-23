@@ -15,7 +15,7 @@ export function TrendingProducts() {
   useEffect(() => {
     const fetchTrendingProducts = async () => {
       try {
-        const response = await axiosInstance.get('/products?limit=8&sort=-createdAt');
+        const response = await axiosInstance.get('/products?limit=8&sort=-createdAt&isTrending=true');
         const data = response.data.data;
         // Handle both array and paginated response
         const productList = Array.isArray(data) ? data : (data?.products || []);

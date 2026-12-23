@@ -65,6 +65,11 @@ const getProducts = async (req, res, next) => {
       query.materials = { $regex: materialPattern, $options: 'i' };
     }
 
+    // Merchandising flags the admin sets (?isTrending=true): only the literal string 'true' filters
+    for (const flag of ['isFeatured', 'isTrending', 'isNewArrival']) {
+      if (req.query[flag] === 'true') query[flag] = true;
+    }
+
     // Search by name or description (escaped: user text is matched literally)
     const pattern = escapeRegex(search);
     if (pattern) {
