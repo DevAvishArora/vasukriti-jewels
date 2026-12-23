@@ -37,8 +37,11 @@
  *     (a duplicate-key message quotes customer values such as emails).
  *   - --restore=<backup file> puts back each document that still holds exactly what the migration
  *     wrote. Documents changed since are skipped unless --force-restore is given. A document missing
- *     under its new id is recreated only if the journal shows the migration lost it (started or
- *     rollback-failed), never one the app deleted after the migration was done.
+ *     under its new id is recreated only if the journal shows the migration lost it (rollback-failed).
+ *     A journal that stops at 'started' for a transactional or same-_id write means the write committed
+ *     whole or did nothing, so the document is not recreated. For a non-transactional _id swap stopped
+ *     at 'started' the journal cannot tell: restore lists it, and recreates it only when named in
+ *     --recreate=<collection>:<id>[,...]. A recreate is journalled, so a later restore skips it.
  *
  * Usage (MONGODB_URI comes from the environment, never from this file):
  *   node scripts/migrate-string-ids.js --confirm-db=vasukriti                       # dry run
@@ -46,6 +49,7 @@
  *   node scripts/migrate-string-ids.js --confirm-db=vasukriti --no-dates --apply    # ids only
  *   node scripts/migrate-string-ids.js --confirm-db=vasukriti --restore=backups/<file>.json --apply
  *   node scripts/migrate-string-ids.js --confirm-db=vasukriti --restore=backups/<file>.json --force-restore --apply
+ *   node scripts/migrate-string-ids.js --confirm-db=vasukriti --restore=backups/<file>.json --recreate=products:<id> --apply
  */
 
 const crypto = require('crypto');
@@ -361,16 +365,25 @@ const appendJournal = (file, entry) => {
   fs.appendFileSync(file, `${EJSON.stringify(entry, { relaxed: false })}\n`, { mode: 0o600 });
 };
 
-/** The last journal state of each backup item, by index. Empty when there is no journal. */
+/**
+ * Each backup item's journal, by index: its last entry, its 'started' entry (which says whether the
+ * write was transactional and whether the _id changed) and the document a failed put-back saved.
+ * Empty when there is no journal.
+ */
 const readJournal = (file) => {
-  const last = new Map();
-  if (!fs.existsSync(file)) return last;
+  const items = new Map();
+  if (!fs.existsSync(file)) return items;
   for (const line of fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
     const entry = EJSON.parse(line, { relaxed: false });
     // Canonical EJSON reads the index back as an Int32: key by its number value
-    last.set(Number(entry.item), entry);
+    const index = Number(entry.item);
+    const record = items.get(index) || {};
+    record.last = entry;
+    if (entry.state === 'started') record.started = entry;
+    if (entry.removed) record.removed = entry.removed;
+    items.set(index, record);
   }
-  return last;
+  return items;
 };
 
 const journalFileFor = (backupFile) => backupFile.replace(/\.json$/, '') + '.journal.jsonl';
@@ -422,7 +435,7 @@ const migrate = async (connection, { apply = false, dates = true, backupDir, log
     for (const [index, w] of work.entries()) {
       const collection = connection.db.collection(w.collection);
       const id = `${w.collection} ${String(w.original._id)}`;
-      appendJournal(journalFile, { item: index, state: 'started', at: new Date() });
+      appendJournal(journalFile, { item: index, state: 'started', at: new Date(), idChanged: w.rootId, transactional: Boolean(session) && w.rootId });
       try {
         const result = await swapDocument(collection, w.original, w.converted, { session });
         appendJournal(journalFile, { item: index, state: result === 'done' ? 'done' : 'rolled-back', at: new Date() });
@@ -466,18 +479,41 @@ const migrate = async (connection, { apply = false, dates = true, backupDir, log
 };
 
 /**
+ * Whether a document missing under its new id may be recreated, from its journal.
+ * @returns {null | { message: string, ambiguous?: boolean }} null to recreate, else why not
+ */
+const missingVerdict = ({ last, started }, explicitlyAsked) => {
+  const state = last?.state;
+  if (state === 'rollback-failed') return null;
+  if (state === 'recreated') return { message: 'already recreated by an earlier restore' };
+  if (state === 'rolled-back') return { message: 'not changed by the migration' };
+  if (state !== 'started') return { message: 'deleted since the migration, not recreated' };
+  // The journal stops at 'started': the process stopped mid-write
+  if (started.idChanged === false || started.transactional === true) {
+    return { message: 'interrupted, but that write either committed whole or changed nothing, so it was deleted since; not recreated' };
+  }
+  if (explicitlyAsked) return null;
+  return { message: 'ambiguous: interrupted between delete and insert, or deleted since; recreate only with --recreate', ambiguous: true };
+};
+
+/**
  * Puts backed-up documents back as they were before the migration, but only those that still hold
  * exactly what the migration wrote. A document changed since is skipped (--force-restore overwrites
  * it). A document missing under its new id is recreated only when the journal shows the migration
- * itself lost it (state started or rollback-failed); one the app deleted after a done migration is not.
- * @returns {Promise<{ items: number, restored: number, recreated: number, skipped: string[], failed: string[] }>}
+ * itself lost it (rollback-failed), or, for a non-transactional _id swap the journal leaves at
+ * 'started', when named in `recreate` ("collection:id"). One the app deleted after the migration is
+ * not. Each recreate is journalled as 'recreated', so a later restore skips it.
+ * @returns {Promise<{ items: number, restored: number, recreated: number, ambiguous: string[],
+ *   skipped: string[], failed: string[] }>}
  */
-const restore = async (connection, backupFile, { apply = false, force = false, log = console.log } = {}) => {
+const restore = async (connection, backupFile, { apply = false, force = false, recreate = [], log = console.log } = {}) => {
   const backup = EJSON.parse(fs.readFileSync(backupFile, 'utf8'), { relaxed: false });
   const dbName = connection.db.databaseName;
   if (backup.database !== dbName) throw new Error(`Backup is for "${backup.database}", not "${dbName}". Nothing changed.`);
-  const journal = readJournal(journalFileFor(backupFile));
-  const outcome = { items: backup.items.length, restored: 0, recreated: 0, skipped: [], failed: [] };
+  const journalFile = journalFileFor(backupFile);
+  const journal = readJournal(journalFile);
+  const recreateKeys = new Set(recreate);
+  const outcome = { items: backup.items.length, restored: 0, recreated: 0, ambiguous: [], skipped: [], failed: [] };
   log(`Restoring ${backup.items.length} documents from ${backupFile}${apply ? '' : ' (dry run: add --apply)'}${force ? ' — FORCE: documents changed since the migration are overwritten' : ''}`);
   const session = apply && (await supportsTransactions(connection)) ? connection.getClient().startSession() : undefined;
 
@@ -485,13 +521,14 @@ const restore = async (connection, backupFile, { apply = false, force = false, l
     for (const [index, item] of backup.items.entries()) {
       const collection = connection.db.collection(item.collection);
       const id = `${item.collection} ${String(item.original._id)}`;
-      const state = journal.get(index)?.state;
+      const entry = journal.get(index) || {};
       try {
         const current = await collection.findOne({ _id: item.newId });
         if (!current) {
-          if (state !== 'started' && state !== 'rollback-failed') {
-            const why = state === 'rolled-back' ? 'not changed by the migration' : 'deleted since the migration, not recreated';
-            outcome.skipped.push(`${id}: ${why}`);
+          const why = missingVerdict(entry, recreateKeys.has(`${item.collection}:${String(item.original._id)}`));
+          if (why) {
+            if (why.ambiguous) outcome.ambiguous.push(`${item.collection}:${String(item.original._id)}`);
+            outcome.skipped.push(`${id}: ${why.message}`);
             continue;
           }
           if (await collection.findOne({ _id: item.original._id }, { projection: { _id: 1 } })) {
@@ -499,7 +536,10 @@ const restore = async (connection, backupFile, { apply = false, force = false, l
             continue;
           }
           // The migration's own loss: put back the newest copy it removed, else the backed-up original
-          if (apply) await insertWithRetry(collection, journal.get(index).removed || item.original);
+          if (apply) {
+            await insertWithRetry(collection, entry.removed || item.original);
+            appendJournal(journalFile, { item: index, state: 'recreated', at: new Date() });
+          }
           outcome.recreated += 1;
           continue;
         }
@@ -541,6 +581,11 @@ const restore = async (connection, backupFile, { apply = false, force = false, l
   log(`${apply ? '✅ Restored' : 'Would restore'} ${outcome.restored} and ${apply ? 'recreated' : 'recreate'} ${outcome.recreated} of ${backup.items.length} documents.`);
   outcome.skipped.forEach((x) => log(`⚠️  ${x}`));
   outcome.failed.forEach((x) => log(`❌ ${x}`));
+  if (outcome.ambiguous.length) {
+    log('\nThese may have been lost by an interrupted migration, or deleted by the app afterwards; the journal cannot tell.');
+    log('Check each in the admin panel. To recreate the ones that should exist, run restore again with:');
+    log(`    --recreate=${outcome.ambiguous.join(',')}`);
+  }
   return outcome;
 };
 
@@ -577,7 +622,8 @@ async function main() {
   console.log(`Connected to database "${dbName}" on cluster ${mongoose.connection.host} — ${apply ? 'APPLY mode' : 'dry run (add --apply to change data)'}\n`);
 
   if (args.restore) {
-    const outcome = await restore(mongoose.connection, path.resolve(String(args.restore)), { apply, force: args['force-restore'] === true });
+    const recreate = typeof args.recreate === 'string' ? args.recreate.split(',').map((x) => x.trim()).filter(Boolean) : [];
+    const outcome = await restore(mongoose.connection, path.resolve(String(args.restore)), { apply, force: args['force-restore'] === true, recreate });
     await mongoose.disconnect();
     if (outcome.failed.length || outcome.skipped.length) process.exit(1);
     return;

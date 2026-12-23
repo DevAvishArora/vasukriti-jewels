@@ -121,6 +121,11 @@ const dump = async () => {
   return out;
 };
 const byName = (outcome, name) => outcome.report.collections.find((c) => c.name === name);
+/** Simulates a crash after each write but before its 'done' line: drops every 'done' entry. */
+const dropDoneEntries = (journalFile) => {
+  const kept = fs.readFileSync(journalFile, 'utf8').split('\n').filter((line) => line && !line.includes('"state":"done"'));
+  fs.writeFileSync(journalFile, kept.join('\n') + '\n');
+};
 /** The journal's entries, in order. */
 const journalOf = (outcome) =>
   fs.readFileSync(outcome.journalFile, 'utf8').split('\n').filter(Boolean).map((line) => EJSON.parse(line, { relaxed: false }));
@@ -388,6 +393,22 @@ describe('migrate-string-ids: restore after the app moved on', () => {
     assert.equal((await raw('products')).length, 0);
   });
 
+  it('does not recreate a transactional swap that committed before a crash, then was deleted by the app', async () => {
+    const migrated = await migrateShop();
+    const started = journalOf(migrated).filter((e) => e.state === 'started');
+    assert.ok(started.every((e) => e.idChanged === true && e.transactional === true), 'each swap is journalled as transactional');
+    dropDoneEntries(migrated.journalFile);
+    await mongoose.connection.collection('products').deleteOne({ _id: productId() });
+
+    const outcome = await restore(mongoose.connection, migrated.backupFile, { apply: true, log: quiet });
+
+    assert.equal(outcome.recreated, 0);
+    assert.deepEqual(outcome.ambiguous, []);
+    assert.match(outcome.skipped.join('\n'), new RegExp(`products ${ids.product}: interrupted, but that write either committed whole or changed nothing`));
+    assert.equal((await raw('products')).length, 0);
+    assert.equal(outcome.restored, 3, 'the documents still present are restored');
+  });
+
   it('with --force-restore overwrites a document changed since', async () => {
     const { backupFile } = await migrateShop();
     await mongoose.connection.collection('products').updateOne({ _id: productId() }, { $set: { stock: 2 } });
@@ -503,6 +524,42 @@ describe('migrate-string-ids on a server without transactions', () => {
     assert.equal(outcome.changed, 1);
     const [category] = await conn.collection('categories').find({}).toArray();
     assert.ok(category._id instanceof mongoose.Types.ObjectId);
+  });
+
+  it('lists a non-transactional swap stopped at started as ambiguous, recreates it only with --recreate, and only once', async () => {
+    await conn.collection('categories').deleteMany({});
+    await conn.collection('categories').insertOne({ _id: ids.category, name: 'Rings', slug: 'rings' });
+    const migrated = await migrate(conn, { apply: true, backupDir, log: quiet });
+    assert.deepEqual(
+      journalOf(migrated).filter((e) => e.state === 'started').map((e) => [e.idChanged, e.transactional]),
+      [[true, false]]
+    );
+    // A crash between the delete and the insert looks like this: no 'done', and the document is gone
+    dropDoneEntries(migrated.journalFile);
+    await conn.collection('categories').deleteMany({});
+
+    const listed = await restore(conn, migrated.backupFile, { apply: true, log: quiet });
+    assert.deepEqual(listed.ambiguous, [`categories:${ids.category}`]);
+    assert.equal(listed.recreated, 0);
+    assert.equal(await conn.collection('categories').countDocuments(), 0, 'not recreated without the flag');
+
+    const env = { ...process.env, MONGODB_URI: `${standalone.getUri()}standalone-test` };
+    const res = await new Promise((resolve) =>
+      execFile(
+        process.execPath,
+        [SCRIPT, '--confirm-db=standalone-test', `--restore=${migrated.backupFile}`, `--recreate=categories:${ids.category}`, '--apply'],
+        { env },
+        (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr })
+      )
+    );
+    assert.equal(res.code, 0, res.stderr + res.stdout);
+    assert.deepEqual(await conn.collection('categories').find({}).toArray(), [{ _id: ids.category, name: 'Rings', slug: 'rings' }]);
+    assert.equal(journalOf(migrated).at(-1).state, 'recreated');
+
+    const again = await restore(conn, migrated.backupFile, { apply: true, recreate: [`categories:${ids.category}`], log: quiet });
+    assert.equal(again.recreated, 0);
+    assert.match(again.skipped.join('\n'), /already recreated by an earlier restore/);
+    assert.equal(await conn.collection('categories').countDocuments(), 1);
   });
 });
 
