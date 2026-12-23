@@ -45,15 +45,17 @@ export default function ProfilePage() {
     },
   });
 
+  // Follow the stored user (it is refreshed from /auth/me after load), but never while the
+  // shopper is editing: that would wipe what they typed
   useEffect(() => {
-    if (user) {
+    if (user && !isEditing) {
       reset({
         fullName: user.fullName,
         email: user.email,
         phone: user.phone || '',
       });
     }
-  }, [user, reset]);
+  }, [user, reset, isEditing]);
 
   const emailValue = useWatch({ control, name: 'email' });
   const emailChanging =
