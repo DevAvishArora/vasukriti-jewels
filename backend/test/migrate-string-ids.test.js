@@ -6,7 +6,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const mongoose = require('mongoose');
 const { startTestApp, stopTestApp, resetDb, api, createUser, orderBody } = require('./helpers/setup');
-const { migrate, restore, convertDocument, schemaTargets, isIsoDateString } = require('../scripts/migrate-string-ids');
+const { migrate, restore, convertDocument, schemaTargets, isIsoDateString, describeWriteError } = require('../scripts/migrate-string-ids');
 
 const { EJSON } = mongoose.mongo.BSON;
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'migrate-string-ids.js');
@@ -226,8 +226,10 @@ describe('migrate-string-ids against a database', () => {
     assert.equal(fs.statSync(outcome.backupFile).mode & 0o777, 0o600);
     assert.notDeepEqual(await dump(), before);
 
+    const migrated = await dump();
     const dry = await restore(mongoose.connection, outcome.backupFile, { log: quiet });
-    assert.equal(dry.restored, 0);
+    assert.equal(dry.restored, 4, 'the dry run counts what it would restore');
+    assert.deepEqual(await dump(), migrated, 'and changes nothing');
     const restored = await restore(mongoose.connection, outcome.backupFile, { apply: true, log: quiet });
     assert.equal(restored.restored, 4);
     assert.deepEqual(await dump(), before);
@@ -283,6 +285,143 @@ describe('migrate-string-ids against a database', () => {
     assert.equal(outcome.changed, 0);
     assert.equal(outcome.remaining, 1);
     assert.equal((await raw('categories'))[0]._id, ids.category);
+  });
+});
+
+describe('migrate-string-ids: concurrent edits', () => {
+  /** A category whose _id is already an ObjectId, with a string ref and no updatedAt. */
+  const seedNoUpdatedAt = async () => {
+    const _id = new mongoose.Types.ObjectId();
+    await mongoose.connection.collection('categories').insertOne({ _id, name: 'Rings', slug: 'rings', parentCategory: ids.category });
+    return _id;
+  };
+  const afterBackup = (edit) => async (line) => {
+    if (line.includes('Backup written')) await edit();
+  };
+
+  it('skips, not overwrites, a document without updatedAt whose converted field changed meanwhile', async () => {
+    const _id = await seedNoUpdatedAt();
+    const other = new mongoose.Types.ObjectId();
+    const log = afterBackup(() => mongoose.connection.collection('categories').updateOne({ _id }, { $set: { parentCategory: other } }));
+
+    const outcome = await migrate(mongoose.connection, { apply: true, backupDir, log });
+
+    assert.deepEqual(outcome.skipped, [`categories ${_id}`]);
+    assert.equal(outcome.changed, 0);
+    const [category] = await raw('categories');
+    assert.ok(category.parentCategory.equals(other), 'the concurrent edit is kept');
+  });
+
+  it('keeps a concurrent edit to a field it does not convert, and still converts', async () => {
+    const _id = await seedNoUpdatedAt();
+    const log = afterBackup(() => mongoose.connection.collection('categories').updateOne({ _id }, { $set: { name: 'Gold Rings' } }));
+
+    const outcome = await migrate(mongoose.connection, { apply: true, backupDir, log });
+
+    assert.equal(outcome.changed, 1);
+    const [category] = await raw('categories');
+    assert.equal(category.name, 'Gold Rings');
+    assert.ok(category.parentCategory instanceof mongoose.Types.ObjectId);
+  });
+
+  it('puts back unchanged a string-_id document edited between scan and re-insert', async () => {
+    await importAsJson('categories', [{ _id: ids.category, name: 'Rings', slug: 'rings' }]);
+    const log = afterBackup(() => mongoose.connection.collection('categories').updateOne({ _id: ids.category }, { $set: { name: 'Edited' } }));
+
+    const outcome = await migrate(mongoose.connection, { apply: true, backupDir, log });
+
+    assert.deepEqual(outcome.skipped, [`categories ${ids.category}`]);
+    const all = await raw('categories');
+    assert.equal(all.length, 1);
+    assert.equal(all[0]._id, ids.category);
+    assert.equal(all[0].name, 'Edited');
+  });
+});
+
+describe('migrate-string-ids: restore after the app moved on', () => {
+  const migrateShop = async () => {
+    const { user } = await createUser();
+    await seedImportedShop({ buyerId: String(user._id) });
+    return migrate(mongoose.connection, { apply: true, backupDir, log: quiet });
+  };
+  const productId = () => new mongoose.Types.ObjectId(ids.product);
+
+  it('skips a document changed since the migration, and restores the rest', async () => {
+    const { backupFile } = await migrateShop();
+    await mongoose.connection.collection('products').updateOne({ _id: productId() }, { $set: { stock: 2 } });
+
+    const outcome = await restore(mongoose.connection, backupFile, { apply: true, log: quiet });
+
+    assert.equal(outcome.restored, 3);
+    assert.equal(outcome.skipped.length, 1);
+    assert.match(outcome.skipped[0], new RegExp(`^products ${ids.product}: changed since the migration`));
+    const [product] = await raw('products');
+    assert.ok(product._id instanceof mongoose.Types.ObjectId, 'left as the app has it');
+    assert.equal(product.stock, 2);
+    assert.equal((await raw('coupons'))[0]._id, ids.coupon, 'unchanged documents are restored');
+  });
+
+  it('never recreates a document deleted since the migration', async () => {
+    const { backupFile } = await migrateShop();
+    await mongoose.connection.collection('products').deleteOne({ _id: productId() });
+
+    const outcome = await restore(mongoose.connection, backupFile, { apply: true, force: true, log: quiet });
+
+    assert.match(outcome.skipped.join('\n'), /deleted since the migration, not recreated/);
+    assert.equal((await raw('products')).length, 0);
+  });
+
+  it('with --force-restore overwrites a document changed since', async () => {
+    const { backupFile } = await migrateShop();
+    await mongoose.connection.collection('products').updateOne({ _id: productId() }, { $set: { stock: 2 } });
+
+    const { host, port, name } = mongoose.connection;
+    const env = { ...process.env, MONGODB_URI: `mongodb://${host}:${port}/${name}` };
+    const res = await new Promise((resolve) =>
+      execFile(process.execPath, [SCRIPT, `--confirm-db=${name}`, `--restore=${backupFile}`, '--force-restore', '--apply'], { env }, (error, stdout, stderr) =>
+        resolve({ code: error ? error.code : 0, stdout, stderr })
+      )
+    );
+
+    assert.equal(res.code, 0, res.stderr + res.stdout);
+    const [product] = await raw('products');
+    assert.equal(product._id, ids.product);
+    assert.equal(product.stock, 5);
+  });
+});
+
+describe('migrate-string-ids: write errors are logged without customer data', () => {
+  it('describes a duplicate-key error by code and index only', async () => {
+    const users = mongoose.connection.collection('users');
+    await mongoose.model('User').init();
+    await users.insertOne({ email: 'shopper@example.com' });
+    const err = await users.insertOne({ email: 'shopper@example.com' }).catch((e) => e);
+    assert.match(err.message, /shopper@example\.com/, 'the raw message does hold the email');
+
+    const line = describeWriteError(err);
+
+    assert.equal(line, 'error 11000 on index (email)');
+  });
+
+  it('a failed re-insert logs no email, value or database message', async () => {
+    const hex = '6964acb05f8d291f40392a99';
+    await importAsJson('users', [{ _id: hex, fullName: 'Imported Shopper', email: 'imported.shopper@example.com', role: 'customer' }]);
+    const lines = [];
+    // Something takes the new ObjectId _id after the scan, so the re-insert hits a duplicate key
+    const log = async (line) => {
+      lines.push(line);
+      if (line.includes('Backup written')) {
+        await mongoose.connection.collection('users').insertOne({ _id: new mongoose.Types.ObjectId(hex), email: 'other.shopper@example.com' });
+      }
+    };
+
+    const outcome = await migrate(mongoose.connection, { apply: true, backupDir, log });
+
+    assert.deepEqual(outcome.failed, [`users ${hex}: error 11000 on index (_id)`]);
+    const text = lines.join('\n');
+    assert.doesNotMatch(text, /@example\.com|E11000|dup key|keyValue|Imported Shopper/);
+    const restoredOriginal = await raw('users', { _id: hex });
+    assert.equal(restoredOriginal.length, 1, 'the original is put back');
   });
 });
 

@@ -25,17 +25,25 @@
  *     backups/string-ids-<db>-<timestamp>.json (Extended JSON, so types survive; mode 600).
  *     The backup can hold customer data (orders, users): keep it on this machine, delete it once
  *     the migration is verified, and never share it.
- *   - A document edited by the app while the script runs is skipped (its updatedAt moved on);
- *     run the script again to pick it up.
- *   - --restore=<backup file> puts every backed-up document back as it was.
+ *   - Writes are guarded against the app editing the same document while this runs: an update sets
+ *     only the converted fields, each only while it still holds the value that was read; a re-insert
+ *     for a new _id goes ahead only if the deleted document is exactly the one read. Anything else is
+ *     skipped and listed; run the script again to pick it up.
+ *   - Failed writes are logged as an error code and index name only, never the database's message
+ *     (a duplicate-key message quotes customer values such as emails).
+ *   - --restore=<backup file> puts back each document that still holds exactly what the migration
+ *     wrote. Documents changed since are skipped unless --force-restore is given; documents deleted
+ *     since are never recreated.
  *
  * Usage (MONGODB_URI comes from the environment, never from this file):
  *   node scripts/migrate-string-ids.js --confirm-db=vasukriti                       # dry run
  *   node scripts/migrate-string-ids.js --confirm-db=vasukriti --apply               # backup + apply
  *   node scripts/migrate-string-ids.js --confirm-db=vasukriti --no-dates --apply    # ids only
  *   node scripts/migrate-string-ids.js --confirm-db=vasukriti --restore=backups/<file>.json --apply
+ *   node scripts/migrate-string-ids.js --confirm-db=vasukriti --restore=backups/<file>.json --force-restore --apply
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
@@ -195,11 +203,40 @@ const scan = async (connection, { dates = true } = {}) => {
   return { collections, unmodelled };
 };
 
-/** The filter that matches a document only while it is still as we read it. */
-const unchangedFilter = (original) => {
-  const filter = { _id: original._id };
-  if (Object.prototype.hasOwnProperty.call(original, 'updatedAt')) filter.updatedAt = original.updatedAt;
-  return filter;
+const canonical = (value) => EJSON.stringify(value, { relaxed: false });
+const sameDoc = (a, b) => canonical(a) === canonical(b);
+/** A fingerprint of a whole document, kept in the backup so restore can tell whether it changed since. */
+const fingerprint = (doc) => crypto.createHash('sha256').update(canonical(doc)).digest('hex');
+
+/** The top-level fields (other than _id) whose value differs between two versions of a document. */
+const changedFields = (before, after) =>
+  [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+    (key) => key !== '_id' && canonical(before[key]) !== canonical(after[key])
+  );
+
+/**
+ * An update that writes only `fields` from `to`, and matches only while each of those fields still
+ * holds its value in `from`. A concurrent edit to any of them makes it match nothing (fail closed);
+ * edits to other fields are kept. Arrays and sub-documents are compared and written whole.
+ */
+const guardedSet = (id, fields, from, to) => {
+  const filter = { _id: id };
+  const $set = {};
+  for (const field of fields) {
+    filter[field] = { $eq: from[field] };
+    $set[field] = to[field];
+  }
+  return { filter, update: { $set } };
+};
+
+/**
+ * A safe one-line description of a failed database write. Never the message: a duplicate-key
+ * message quotes the clashing value (an email, a phone number). Only the code and the index keys.
+ */
+const describeWriteError = (err) => {
+  const keys = Object.keys(err?.keyPattern || {});
+  const code = err?.code ?? err?.codeName ?? err?.name ?? 'error';
+  return `error ${code}${keys.length ? ` on index (${keys.join(', ')})` : ''}`;
 };
 
 const printSummary = (log, { collections, unmodelled }, { dates }) => {
@@ -229,8 +266,45 @@ const printSummary = (log, { collections, unmodelled }, { dates }) => {
 };
 
 /**
+ * Changes one document from `from` to `to`, guarded against concurrent edits.
+ * A changed _id needs delete + insert: the deleted document must equal `from`, or it is put back as it was.
+ * @returns {Promise<'done' | 'skipped'>}
+ */
+const swapDocument = async (collection, from, to) => {
+  if (canonical(from._id) === canonical(to._id)) {
+    const fields = changedFields(from, to);
+    const { filter, update } = guardedSet(from._id, fields, from, to);
+    const result = await collection.updateOne(filter, update);
+    return result.matchedCount === 1 ? 'done' : 'skipped';
+  }
+  // Unique indexes (sku, slug, code, email) forbid two copies at once: remove first, then insert
+  const removed = await collection.findOneAndDelete({ _id: from._id });
+  if (!removed) return 'skipped';
+  if (!sameDoc(removed, from)) {
+    await collection.insertOne(removed);
+    return 'skipped';
+  }
+  try {
+    await collection.insertOne(to);
+  } catch (err) {
+    try {
+      await collection.insertOne(from);
+    } catch (rollbackErr) {
+      err.rollbackFailed = rollbackErr;
+    }
+    throw err;
+  }
+  return 'done';
+};
+
+const failureLine = (id, err) =>
+  err.rollbackFailed
+    ? `${id}: ${describeWriteError(err)}; putting it back also failed (${describeWriteError(err.rollbackFailed)}): restore this document from the backup`
+    : `${id}: ${describeWriteError(err)}`;
+
+/**
  * Dry run, or with apply: backup, convert, then re-scan to verify.
- * @returns {Promise<{ planned: number, changed: number, skipped: object[], failed: object[],
+ * @returns {Promise<{ planned: number, changed: number, skipped: string[], failed: string[],
  *   remaining: number, backupFile: string | null, report: object }>}
  */
 const migrate = async (connection, { apply = false, dates = true, backupDir, log = console.log } = {}) => {
@@ -250,7 +324,13 @@ const migrate = async (connection, { apply = false, dates = true, backupDir, log
   const backup = {
     database: dbName,
     createdAt: new Date().toISOString(),
-    items: work.map((w) => ({ collection: w.collection, newId: w.newId, original: w.original })),
+    items: work.map((w) => ({
+      collection: w.collection,
+      newId: w.newId,
+      fields: changedFields(w.original, w.converted),
+      written: fingerprint(w.converted),
+      original: w.original,
+    })),
   };
   fs.writeFileSync(backupFile, EJSON.stringify(backup, { relaxed: false }), { mode: 0o600 });
   outcome.backupFile = backupFile;
@@ -261,29 +341,11 @@ const migrate = async (connection, { apply = false, dates = true, backupDir, log
     const collection = connection.db.collection(w.collection);
     const id = `${w.collection} ${String(w.original._id)}`;
     try {
-      if (w.rootId) {
-        // Unique indexes (sku, slug, code) forbid two copies at once: remove first, re-insert, put back on failure
-        const removed = await collection.deleteOne(unchangedFilter(w.original));
-        if (removed.deletedCount === 0) {
-          outcome.skipped.push(id);
-          continue;
-        }
-        try {
-          await collection.insertOne(w.converted);
-        } catch (err) {
-          await collection.insertOne(w.original);
-          throw err;
-        }
-      } else {
-        const replaced = await collection.replaceOne(unchangedFilter(w.original), w.converted);
-        if (replaced.matchedCount === 0) {
-          outcome.skipped.push(id);
-          continue;
-        }
-      }
-      outcome.changed += 1;
+      const result = await swapDocument(collection, w.original, w.converted);
+      if (result === 'done') outcome.changed += 1;
+      else outcome.skipped.push(id);
     } catch (err) {
-      outcome.failed.push({ id, error: err.message });
+      outcome.failed.push(failureLine(id, err));
     }
   }
 
@@ -293,8 +355,8 @@ const migrate = async (connection, { apply = false, dates = true, backupDir, log
     outcome.skipped.forEach((x) => log(`    ${x}`));
   }
   if (outcome.failed.length) {
-    log(`❌ ${outcome.failed.length} failed and were left as they were:`);
-    outcome.failed.forEach((x) => log(`    ${x.id}: ${x.error}`));
+    log(`❌ ${outcome.failed.length} failed:`);
+    outcome.failed.forEach((x) => log(`    ${x}`));
   }
 
   const after = await scan(connection, { dates });
@@ -308,30 +370,56 @@ const migrate = async (connection, { apply = false, dates = true, backupDir, log
 };
 
 /**
- * Puts every document of a backup back as it was before the migration.
- * @returns {Promise<{ items: number, restored: number, failed: object[] }>}
+ * Puts backed-up documents back as they were before the migration, but only those that still hold
+ * exactly what the migration wrote. A document changed since is skipped (--force-restore overwrites
+ * it); a document deleted since is never recreated.
+ * @returns {Promise<{ items: number, restored: number, skipped: string[], failed: string[] }>}
  */
-const restore = async (connection, backupFile, { apply = false, log = console.log } = {}) => {
+const restore = async (connection, backupFile, { apply = false, force = false, log = console.log } = {}) => {
   const backup = EJSON.parse(fs.readFileSync(backupFile, 'utf8'), { relaxed: false });
   const dbName = connection.db.databaseName;
   if (backup.database !== dbName) throw new Error(`Backup is for "${backup.database}", not "${dbName}". Nothing changed.`);
-  const outcome = { items: backup.items.length, restored: 0, failed: [] };
-  log(`Restoring ${backup.items.length} documents from ${backupFile}${apply ? '' : ' (dry run: add --apply)'}`);
-  if (!apply) return outcome;
+  const outcome = { items: backup.items.length, restored: 0, skipped: [], failed: [] };
+  log(`Restoring ${backup.items.length} documents from ${backupFile}${apply ? '' : ' (dry run: add --apply)'}${force ? ' — FORCE: documents changed since the migration are overwritten' : ''}`);
 
   for (const item of backup.items) {
     const collection = connection.db.collection(item.collection);
+    const id = `${item.collection} ${String(item.original._id)}`;
     try {
-      await collection.deleteOne({ _id: item.newId });
-      await collection.deleteOne({ _id: item.original._id });
-      await collection.insertOne(item.original);
-      outcome.restored += 1;
+      const current = await collection.findOne({ _id: item.newId });
+      if (!current) {
+        outcome.skipped.push(`${id}: deleted since the migration, not recreated`);
+        continue;
+      }
+      const unchanged = Boolean(item.written) && fingerprint(current) === item.written;
+      if (!unchanged && !force) {
+        outcome.skipped.push(`${id}: changed since the migration (add --force-restore to overwrite)`);
+        continue;
+      }
+      if (!apply) {
+        outcome.restored += 1;
+        continue;
+      }
+      const sameId = canonical(item.newId) === canonical(item.original._id);
+      let result;
+      if (sameId && !force) {
+        // Revert only the fields the migration changed, each still as the migration wrote it
+        const { filter, update } = guardedSet(item.newId, item.fields, current, item.original);
+        result = (await collection.updateOne(filter, update)).matchedCount === 1 ? 'done' : 'skipped';
+      } else if (sameId) {
+        result = (await collection.replaceOne({ _id: item.newId }, item.original)).matchedCount === 1 ? 'done' : 'skipped';
+      } else {
+        result = await swapDocument(collection, current, item.original);
+      }
+      if (result === 'done') outcome.restored += 1;
+      else outcome.skipped.push(`${id}: changed while restoring`);
     } catch (err) {
-      outcome.failed.push({ id: `${item.collection} ${String(item.original._id)}`, error: err.message });
+      outcome.failed.push(failureLine(id, err));
     }
   }
-  log(`✅ Restored ${outcome.restored} of ${backup.items.length} documents.`);
-  outcome.failed.forEach((x) => log(`❌ ${x.id}: ${x.error}`));
+  log(`${apply ? '✅ Restored' : 'Would restore'} ${outcome.restored} of ${backup.items.length} documents.`);
+  outcome.skipped.forEach((x) => log(`⚠️  ${x}`));
+  outcome.failed.forEach((x) => log(`❌ ${x}`));
   return outcome;
 };
 
@@ -368,9 +456,9 @@ async function main() {
   console.log(`Connected to database "${dbName}" on cluster ${mongoose.connection.host} — ${apply ? 'APPLY mode' : 'dry run (add --apply to change data)'}\n`);
 
   if (args.restore) {
-    const outcome = await restore(mongoose.connection, path.resolve(String(args.restore)), { apply });
+    const outcome = await restore(mongoose.connection, path.resolve(String(args.restore)), { apply, force: args['force-restore'] === true });
     await mongoose.disconnect();
-    if (outcome.failed.length) process.exit(1);
+    if (outcome.failed.length || outcome.skipped.length) process.exit(1);
     return;
   }
 
@@ -391,4 +479,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { schemaTargets, convertDocument, isIsoDateString, scan, migrate, restore };
+module.exports = { schemaTargets, convertDocument, isIsoDateString, describeWriteError, scan, migrate, restore };
