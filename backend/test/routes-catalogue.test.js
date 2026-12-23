@@ -143,6 +143,25 @@ describe('admin product writes', () => {
     assert.equal(stored.rating.average, 0);
   });
 
+  it('re-activating a deleted product gives it back its own SKU', async () => {
+    const product = await createProduct({ sku: 'RING-7' });
+    await api(app, staff.token).delete(`/api/products/${product._id}`);
+    const res = await api(app, staff.token).put(`/api/products/${product._id}`).send({ isActive: true });
+    assert.equal(res.status, 200);
+    const stored = await Product.findById(product._id);
+    assert.equal(stored.isActive, true);
+    assert.equal(stored.sku, 'RING-7');
+  });
+
+  it('refuses to re-activate when another product now uses the SKU, and keeps it deleted', async () => {
+    const product = await createProduct({ sku: 'RING-8' });
+    await api(app, staff.token).delete(`/api/products/${product._id}`);
+    await createProduct({ sku: 'RING-8' });
+    const res = await api(app, staff.token).put(`/api/products/${product._id}`).send({ isActive: true });
+    assert.equal(res.status, 409);
+    assert.equal((await Product.findById(product._id)).isActive, false);
+  });
+
   it('cleanup-deleted renames the SKUs of inactive products that still hold their original SKU', async () => {
     const product = await createProduct({ sku: 'OLD-1', isActive: false });
     const res = await api(app, staff.token).post('/api/products/cleanup-deleted');

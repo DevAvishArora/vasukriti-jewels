@@ -228,6 +228,20 @@ const updateProduct = async (req, res, next) => {
       delete updateData.stockQuantity;
     }
 
+    // Re-activating a deleted product: deleteProduct renamed its SKU (SKU_DELETED_<time>) to free
+    // it, so give the original back, unless another product has taken it since
+    const reactivating = !product.isActive && (updateData.isActive === true || updateData.isActive === 'true');
+    if (reactivating && updateData.sku === undefined) {
+      const originalSku = product.sku.replace(/_DELETED_.*$/i, '');
+      if (originalSku !== product.sku) {
+        if (await Product.exists({ sku: originalSku, _id: { $ne: product._id } })) {
+          res.status(409);
+          throw new Error(`SKU ${originalSku} is now used by another product. Give this product a new SKU to re-activate it.`);
+        }
+        updateData.sku = originalSku;
+      }
+    }
+
     // Update fields
     const updatedProduct = await Product.findByIdAndUpdate(
       req.params.id,
