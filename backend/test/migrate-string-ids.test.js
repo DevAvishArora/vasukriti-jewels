@@ -5,7 +5,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const mongoose = require('mongoose');
-const { startTestApp, stopTestApp, resetDb, api, createUser, orderBody } = require('./helpers/setup');
+// Loading the helper sets the dummy test configuration; the app itself is booted below on a replica set
+const { resetDb, api, createUser, orderBody } = require('./helpers/setup');
+const { MongoMemoryReplSet, MongoMemoryServer } = require('mongodb-memory-server');
 const { migrate, restore, convertDocument, schemaTargets, isIsoDateString, describeWriteError } = require('../scripts/migrate-string-ids');
 
 const { EJSON } = mongoose.mongo.BSON;
@@ -14,13 +16,23 @@ const DAY = 24 * 60 * 60 * 1000;
 
 let app;
 let backupDir;
+let replSet;
 
+// A one-node replica set, like every Atlas cluster, so _id changes take the transaction path
 before(async () => {
-  app = await startTestApp();
+  replSet = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
+  await mongoose.connect(replSet.getUri(), { dbName: 'vasukriti-test' });
+  const transporter = require('../src/config/email');
+  transporter.sendMail = async () => ({ messageId: 'stubbed' });
+  app = require('../src/app');
   const modelsDir = path.join(__dirname, '..', 'src', 'models');
   fs.readdirSync(modelsDir).forEach((f) => require(path.join(modelsDir, f)));
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 });
-after(stopTestApp);
+after(async () => {
+  await mongoose.disconnect();
+  await replSet.stop();
+});
 beforeEach(async () => {
   await resetDb();
   backupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'string-ids-'));
@@ -109,6 +121,9 @@ const dump = async () => {
   return out;
 };
 const byName = (outcome, name) => outcome.report.collections.find((c) => c.name === name);
+/** The journal's entries, in order. */
+const journalOf = (outcome) =>
+  fs.readFileSync(outcome.journalFile, 'utf8').split('\n').filter(Boolean).map((line) => EJSON.parse(line, { relaxed: false }));
 
 describe('migrate-string-ids: what it converts', () => {
   it('reads ObjectId and Date paths from the schema, inside sub-documents and arrays', () => {
@@ -361,8 +376,10 @@ describe('migrate-string-ids: restore after the app moved on', () => {
     assert.equal((await raw('coupons'))[0]._id, ids.coupon, 'unchanged documents are restored');
   });
 
-  it('never recreates a document deleted since the migration', async () => {
-    const { backupFile } = await migrateShop();
+  it('never recreates a document the app deleted after a done migration', async () => {
+    const migrated = await migrateShop();
+    const { backupFile } = migrated;
+    assert.deepEqual([...new Set(journalOf(migrated).map((e) => e.state))].sort(), ['done', 'started']);
     await mongoose.connection.collection('products').deleteOne({ _id: productId() });
 
     const outcome = await restore(mongoose.connection, backupFile, { apply: true, force: true, log: quiet });
@@ -417,11 +434,75 @@ describe('migrate-string-ids: write errors are logged without customer data', ()
 
     const outcome = await migrate(mongoose.connection, { apply: true, backupDir, log });
 
-    assert.deepEqual(outcome.failed, [`users ${hex}: error 11000 on index (_id)`]);
+    assert.equal(outcome.transactions, true);
+    assert.deepEqual(outcome.failed, [`users ${hex}: error 11000 on index (_id) (left as it was)`]);
     const text = lines.join('\n');
     assert.doesNotMatch(text, /@example\.com|E11000|dup key|keyValue|Imported Shopper/);
-    const restoredOriginal = await raw('users', { _id: hex });
-    assert.equal(restoredOriginal.length, 1, 'the original is put back');
+    const [intact] = await raw('users', { _id: hex });
+    assert.deepEqual(
+      { ...intact },
+      { _id: hex, fullName: 'Imported Shopper', email: 'imported.shopper@example.com', role: 'customer' },
+      'the transaction rolled back: the document is exactly as before'
+    );
+    assert.deepEqual(journalOf(outcome).map((e) => e.state), ['started', 'rolled-back']);
+  });
+});
+
+describe('migrate-string-ids on a server without transactions', () => {
+  let standalone;
+  let conn;
+  before(async () => {
+    standalone = await MongoMemoryServer.create();
+    conn = await mongoose.createConnection(standalone.getUri(), { dbName: 'standalone-test' }).asPromise();
+    for (const model of Object.values(mongoose.models)) conn.model(model.modelName, model.schema);
+  });
+  after(async () => {
+    await conn.close();
+    await standalone.stop();
+  });
+
+  it('journals a failed put-back as rollback-failed, and restore recreates the document', async () => {
+    await conn.collection('categories').insertOne(JSON.parse(JSON.stringify({ _id: ids.category, name: 'Rings', slug: 'rings' })));
+    const { Collection } = mongoose.mongo;
+    const realInsert = Collection.prototype.insertOne;
+    // Every insert into categories fails: the converted copy, the put-back and its retry
+    Collection.prototype.insertOne = function (doc, options) {
+      if (this.collectionName === 'categories') return Promise.reject(Object.assign(new Error('disk full'), { code: 14031 }));
+      return realInsert.call(this, doc, options);
+    };
+    let outcome;
+    try {
+      outcome = await migrate(conn, { apply: true, backupDir, log: quiet });
+    } finally {
+      Collection.prototype.insertOne = realInsert;
+    }
+
+    assert.equal(outcome.transactions, false);
+    assert.equal(await conn.collection('categories').countDocuments(), 0, 'the document is gone from the database');
+    const journal = journalOf(outcome);
+    assert.deepEqual(journal.map((e) => e.state), ['started', 'rollback-failed']);
+    assert.equal(journal[1].removed._id, ids.category, 'the journal holds the removed document');
+    assert.equal(fs.statSync(outcome.journalFile).mode & 0o777, 0o600);
+    assert.equal(outcome.failed.length, 1);
+    assert.ok(outcome.failed[0].includes(outcome.journalFile), 'the log line names the journal');
+    assert.ok(outcome.failed[0].includes(`--restore=${outcome.backupFile} --apply`), 'and the restore command');
+
+    const restored = await restore(conn, outcome.backupFile, { apply: true, log: quiet });
+
+    assert.equal(restored.recreated, 1, JSON.stringify(restored));
+    const all = await conn.collection('categories').find({}).toArray();
+    assert.deepEqual(all, [{ _id: ids.category, name: 'Rings', slug: 'rings' }]);
+  });
+
+  it('converts a string _id with delete + insert when nothing fails', async () => {
+    await conn.collection('categories').deleteMany({});
+    await conn.collection('categories').insertOne({ _id: ids.category, name: 'Rings', slug: 'rings' });
+
+    const outcome = await migrate(conn, { apply: true, backupDir, log: quiet });
+
+    assert.equal(outcome.changed, 1);
+    const [category] = await conn.collection('categories').find({}).toArray();
+    assert.ok(category._id instanceof mongoose.Types.ObjectId);
   });
 });
 

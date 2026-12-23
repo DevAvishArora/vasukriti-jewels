@@ -26,14 +26,19 @@
  *     The backup can hold customer data (orders, users): keep it on this machine, delete it once
  *     the migration is verified, and never share it.
  *   - Writes are guarded against the app editing the same document while this runs: an update sets
- *     only the converted fields, each only while it still holds the value that was read; a re-insert
- *     for a new _id goes ahead only if the deleted document is exactly the one read. Anything else is
- *     skipped and listed; run the script again to pick it up.
+ *     only the converted fields, each only while it still holds the value that was read. A new _id
+ *     needs delete + insert: the delete matches only while every field is as read, and both run in
+ *     one transaction (Atlas clusters are replica sets), so a failed insert leaves the document as it
+ *     was. On a server without transactions the removed document is put back (one retry), and if
+ *     that fails too it is written to the journal for restore to recreate.
+ *   - Every write is journalled next to the backup (<backup>.journal.jsonl, mode 600):
+ *     started, done, rolled-back or rollback-failed. Anything skipped is listed; run again to pick it up.
  *   - Failed writes are logged as an error code and index name only, never the database's message
  *     (a duplicate-key message quotes customer values such as emails).
  *   - --restore=<backup file> puts back each document that still holds exactly what the migration
- *     wrote. Documents changed since are skipped unless --force-restore is given; documents deleted
- *     since are never recreated.
+ *     wrote. Documents changed since are skipped unless --force-restore is given. A document missing
+ *     under its new id is recreated only if the journal shows the migration lost it (started or
+ *     rollback-failed), never one the app deleted after the migration was done.
  *
  * Usage (MONGODB_URI comes from the environment, never from this file):
  *   node scripts/migrate-string-ids.js --confirm-db=vasukriti                       # dry run
@@ -265,53 +270,123 @@ const printSummary = (log, { collections, unmodelled }, { dates }) => {
   if (unmodelled.length) log(`\nCollections no model describes (not checked): ${unmodelled.join(', ')}`);
 };
 
+/** Whether the server can run multi-document transactions (a replica set or mongos, as every Atlas cluster is). */
+const supportsTransactions = async (connection) => {
+  const hello = await connection.db.admin().command({ hello: 1 });
+  return Boolean(hello.setName) || hello.msg === 'isdbgrid';
+};
+
+/** A filter that matches the document only while every top-level field still holds its scanned value. */
+const scannedFilter = (from) => {
+  const filter = { _id: from._id };
+  for (const key of Object.keys(from)) if (key !== '_id') filter[key] = { $eq: from[key] };
+  return filter;
+};
+
+/** insertOne with one retry, for the put-back paths where a failure would lose the document. */
+const insertWithRetry = async (collection, doc) => {
+  try {
+    await collection.insertOne(doc);
+  } catch {
+    await collection.insertOne(doc);
+  }
+};
+
+const SKIP = Symbol('skip');
+
 /**
  * Changes one document from `from` to `to`, guarded against concurrent edits.
- * A changed _id needs delete + insert: the deleted document must equal `from`, or it is put back as it was.
- * @returns {Promise<'done' | 'skipped'>}
+ * Same _id: a $set of the changed fields, each conditioned on its scanned value.
+ * New _id: delete (guarded by every scanned field) + insert, inside a transaction when the server
+ * has them, so a failed insert leaves the document as it was. Without transactions: the removed
+ * document is put back (one retry) and, if that fails too, the error carries it as `lostDocument`.
+ * @returns {Promise<'done' | 'skipped'>} throws on a failed write, with `rollbackFailed` set if the
+ *   document could not be put back
  */
-const swapDocument = async (collection, from, to) => {
+const swapDocument = async (collection, from, to, { session } = {}) => {
   if (canonical(from._id) === canonical(to._id)) {
-    const fields = changedFields(from, to);
-    const { filter, update } = guardedSet(from._id, fields, from, to);
+    const { filter, update } = guardedSet(from._id, changedFields(from, to), from, to);
     const result = await collection.updateOne(filter, update);
     return result.matchedCount === 1 ? 'done' : 'skipped';
   }
-  // Unique indexes (sku, slug, code, email) forbid two copies at once: remove first, then insert
-  const removed = await collection.findOneAndDelete({ _id: from._id });
+
+  if (session) {
+    let result = 'done';
+    try {
+      await session.withTransaction(async () => {
+        result = 'done';
+        const removed = await collection.findOneAndDelete(scannedFilter(from), { session });
+        if (!removed) {
+          result = 'skipped';
+          return;
+        }
+        // A field the scan did not see was added meanwhile: abort, which puts the document back
+        if (!sameDoc(removed, from)) throw SKIP;
+        await collection.insertOne(to, { session });
+      });
+    } catch (err) {
+      if (err === SKIP) return 'skipped';
+      throw err;
+    }
+    return result;
+  }
+
+  // No transactions (a standalone server): remove, insert, put back on failure
+  const removed = await collection.findOneAndDelete(scannedFilter(from));
   if (!removed) return 'skipped';
+  const putBack = async (err) => {
+    try {
+      await insertWithRetry(collection, removed);
+    } catch (rollbackErr) {
+      err.rollbackFailed = rollbackErr;
+      err.lostDocument = removed;
+    }
+    return err;
+  };
   if (!sameDoc(removed, from)) {
-    await collection.insertOne(removed);
+    const err = await putBack(Object.assign(new Error('changed meanwhile'), { code: 'changed-meanwhile' }));
+    if (err.rollbackFailed) throw err;
     return 'skipped';
   }
   try {
     await collection.insertOne(to);
   } catch (err) {
-    try {
-      await collection.insertOne(from);
-    } catch (rollbackErr) {
-      err.rollbackFailed = rollbackErr;
-    }
-    throw err;
+    throw await putBack(err);
   }
   return 'done';
 };
 
-const failureLine = (id, err) =>
-  err.rollbackFailed
-    ? `${id}: ${describeWriteError(err)}; putting it back also failed (${describeWriteError(err.rollbackFailed)}): restore this document from the backup`
-    : `${id}: ${describeWriteError(err)}`;
+/** Appends one EJSON line to a mode-600 journal file. */
+const appendJournal = (file, entry) => {
+  fs.appendFileSync(file, `${EJSON.stringify(entry, { relaxed: false })}\n`, { mode: 0o600 });
+};
+
+/** The last journal state of each backup item, by index. Empty when there is no journal. */
+const readJournal = (file) => {
+  const last = new Map();
+  if (!fs.existsSync(file)) return last;
+  for (const line of fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
+    const entry = EJSON.parse(line, { relaxed: false });
+    // Canonical EJSON reads the index back as an Int32: key by its number value
+    last.set(Number(entry.item), entry);
+  }
+  return last;
+};
+
+const journalFileFor = (backupFile) => backupFile.replace(/\.json$/, '') + '.journal.jsonl';
 
 /**
  * Dry run, or with apply: backup, convert, then re-scan to verify.
+ * Every write is journalled next to the backup (started, done, rolled-back, rollback-failed),
+ * so restore can tell the migration's own losses from documents the app deleted later.
  * @returns {Promise<{ planned: number, changed: number, skipped: string[], failed: string[],
- *   remaining: number, backupFile: string | null, report: object }>}
+ *   remaining: number, backupFile: string | null, journalFile: string | null, transactions: boolean, report: object }>}
  */
 const migrate = async (connection, { apply = false, dates = true, backupDir, log = console.log } = {}) => {
   const report = await scan(connection, { dates });
   printSummary(log, report, { dates });
   const work = report.collections.flatMap((c) => c.plan.map((item) => ({ ...item, collection: c.name })));
-  const outcome = { planned: work.length, changed: 0, skipped: [], failed: [], remaining: work.length, backupFile: null, report };
+  const outcome = { planned: work.length, changed: 0, skipped: [], failed: [], remaining: work.length, backupFile: null, journalFile: null, transactions: false, report };
 
   if (!apply || work.length === 0) {
     log(apply ? '\nNothing to change.' : `\nDry run only: ${work.length} documents would change. Re-run with --apply to back up and apply.`);
@@ -321,6 +396,7 @@ const migrate = async (connection, { apply = false, dates = true, backupDir, log
   const dbName = connection.db.databaseName;
   fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
   const backupFile = path.join(backupDir, `string-ids-${dbName}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+  const journalFile = journalFileFor(backupFile);
   const backup = {
     database: dbName,
     createdAt: new Date().toISOString(),
@@ -334,19 +410,39 @@ const migrate = async (connection, { apply = false, dates = true, backupDir, log
   };
   fs.writeFileSync(backupFile, EJSON.stringify(backup, { relaxed: false }), { mode: 0o600 });
   outcome.backupFile = backupFile;
+  outcome.journalFile = journalFile;
+  outcome.transactions = await supportsTransactions(connection);
+  const restoreCommand = `node scripts/migrate-string-ids.js --confirm-db=${dbName} --restore=${backupFile} --apply`;
   // Awaited, so a caller's async log runs before the first write
   await log(`\n💾 Backup written: ${backupFile} (${work.length} documents; may hold customer data, keep it private)`);
+  if (!outcome.transactions) log('⚠️  This server has no transactions: _id changes use delete + insert with put-back, journalled.');
 
-  for (const w of work) {
-    const collection = connection.db.collection(w.collection);
-    const id = `${w.collection} ${String(w.original._id)}`;
-    try {
-      const result = await swapDocument(collection, w.original, w.converted);
-      if (result === 'done') outcome.changed += 1;
-      else outcome.skipped.push(id);
-    } catch (err) {
-      outcome.failed.push(failureLine(id, err));
+  const session = outcome.transactions ? connection.getClient().startSession() : undefined;
+  try {
+    for (const [index, w] of work.entries()) {
+      const collection = connection.db.collection(w.collection);
+      const id = `${w.collection} ${String(w.original._id)}`;
+      appendJournal(journalFile, { item: index, state: 'started', at: new Date() });
+      try {
+        const result = await swapDocument(collection, w.original, w.converted, { session });
+        appendJournal(journalFile, { item: index, state: result === 'done' ? 'done' : 'rolled-back', at: new Date() });
+        if (result === 'done') outcome.changed += 1;
+        else outcome.skipped.push(id);
+      } catch (err) {
+        if (err.rollbackFailed) {
+          appendJournal(journalFile, { item: index, state: 'rollback-failed', at: new Date(), removed: err.lostDocument });
+          outcome.failed.push(
+            `${id}: ${describeWriteError(err)}; putting it back also failed (${describeWriteError(err.rollbackFailed)}). ` +
+              `The document is saved in ${journalFile}; recover it with: ${restoreCommand}`
+          );
+        } else {
+          appendJournal(journalFile, { item: index, state: 'rolled-back', at: new Date() });
+          outcome.failed.push(`${id}: ${describeWriteError(err)} (left as it was)`);
+        }
+      }
     }
+  } finally {
+    await session?.endSession();
   }
 
   log(`✅ Converted ${outcome.changed} of ${work.length} documents.`);
@@ -372,52 +468,77 @@ const migrate = async (connection, { apply = false, dates = true, backupDir, log
 /**
  * Puts backed-up documents back as they were before the migration, but only those that still hold
  * exactly what the migration wrote. A document changed since is skipped (--force-restore overwrites
- * it); a document deleted since is never recreated.
- * @returns {Promise<{ items: number, restored: number, skipped: string[], failed: string[] }>}
+ * it). A document missing under its new id is recreated only when the journal shows the migration
+ * itself lost it (state started or rollback-failed); one the app deleted after a done migration is not.
+ * @returns {Promise<{ items: number, restored: number, recreated: number, skipped: string[], failed: string[] }>}
  */
 const restore = async (connection, backupFile, { apply = false, force = false, log = console.log } = {}) => {
   const backup = EJSON.parse(fs.readFileSync(backupFile, 'utf8'), { relaxed: false });
   const dbName = connection.db.databaseName;
   if (backup.database !== dbName) throw new Error(`Backup is for "${backup.database}", not "${dbName}". Nothing changed.`);
-  const outcome = { items: backup.items.length, restored: 0, skipped: [], failed: [] };
+  const journal = readJournal(journalFileFor(backupFile));
+  const outcome = { items: backup.items.length, restored: 0, recreated: 0, skipped: [], failed: [] };
   log(`Restoring ${backup.items.length} documents from ${backupFile}${apply ? '' : ' (dry run: add --apply)'}${force ? ' — FORCE: documents changed since the migration are overwritten' : ''}`);
+  const session = apply && (await supportsTransactions(connection)) ? connection.getClient().startSession() : undefined;
 
-  for (const item of backup.items) {
-    const collection = connection.db.collection(item.collection);
-    const id = `${item.collection} ${String(item.original._id)}`;
-    try {
-      const current = await collection.findOne({ _id: item.newId });
-      if (!current) {
-        outcome.skipped.push(`${id}: deleted since the migration, not recreated`);
-        continue;
+  try {
+    for (const [index, item] of backup.items.entries()) {
+      const collection = connection.db.collection(item.collection);
+      const id = `${item.collection} ${String(item.original._id)}`;
+      const state = journal.get(index)?.state;
+      try {
+        const current = await collection.findOne({ _id: item.newId });
+        if (!current) {
+          if (state !== 'started' && state !== 'rollback-failed') {
+            const why = state === 'rolled-back' ? 'not changed by the migration' : 'deleted since the migration, not recreated';
+            outcome.skipped.push(`${id}: ${why}`);
+            continue;
+          }
+          if (await collection.findOne({ _id: item.original._id }, { projection: { _id: 1 } })) {
+            outcome.skipped.push(`${id}: still present under its original id, nothing to recover`);
+            continue;
+          }
+          // The migration's own loss: put back the newest copy it removed, else the backed-up original
+          if (apply) await insertWithRetry(collection, journal.get(index).removed || item.original);
+          outcome.recreated += 1;
+          continue;
+        }
+        const unchanged = Boolean(item.written) && fingerprint(current) === item.written;
+        if (!unchanged && !force) {
+          outcome.skipped.push(`${id}: changed since the migration (add --force-restore to overwrite)`);
+          continue;
+        }
+        if (!apply) {
+          outcome.restored += 1;
+          continue;
+        }
+        const sameId = canonical(item.newId) === canonical(item.original._id);
+        let result;
+        if (sameId && !force) {
+          // Revert only the fields the migration changed, each still as the migration wrote it
+          const { filter, update } = guardedSet(item.newId, item.fields, current, item.original);
+          result = (await collection.updateOne(filter, update)).matchedCount === 1 ? 'done' : 'skipped';
+        } else if (sameId) {
+          result = (await collection.replaceOne({ _id: item.newId }, item.original)).matchedCount === 1 ? 'done' : 'skipped';
+        } else {
+          result = await swapDocument(collection, current, item.original, { session });
+        }
+        if (result === 'done') outcome.restored += 1;
+        else outcome.skipped.push(`${id}: changed while restoring`);
+      } catch (err) {
+        if (err.rollbackFailed) {
+          const recoveryFile = journalFileFor(backupFile).replace(/\.journal\.jsonl$/, '.restore-recovery.jsonl');
+          appendJournal(recoveryFile, { item: index, state: 'rollback-failed', at: new Date(), removed: err.lostDocument });
+          outcome.failed.push(`${id}: ${describeWriteError(err)}; putting it back also failed. The document is saved in ${recoveryFile}`);
+        } else {
+          outcome.failed.push(`${id}: ${describeWriteError(err)}`);
+        }
       }
-      const unchanged = Boolean(item.written) && fingerprint(current) === item.written;
-      if (!unchanged && !force) {
-        outcome.skipped.push(`${id}: changed since the migration (add --force-restore to overwrite)`);
-        continue;
-      }
-      if (!apply) {
-        outcome.restored += 1;
-        continue;
-      }
-      const sameId = canonical(item.newId) === canonical(item.original._id);
-      let result;
-      if (sameId && !force) {
-        // Revert only the fields the migration changed, each still as the migration wrote it
-        const { filter, update } = guardedSet(item.newId, item.fields, current, item.original);
-        result = (await collection.updateOne(filter, update)).matchedCount === 1 ? 'done' : 'skipped';
-      } else if (sameId) {
-        result = (await collection.replaceOne({ _id: item.newId }, item.original)).matchedCount === 1 ? 'done' : 'skipped';
-      } else {
-        result = await swapDocument(collection, current, item.original);
-      }
-      if (result === 'done') outcome.restored += 1;
-      else outcome.skipped.push(`${id}: changed while restoring`);
-    } catch (err) {
-      outcome.failed.push(failureLine(id, err));
     }
+  } finally {
+    await session?.endSession();
   }
-  log(`${apply ? '✅ Restored' : 'Would restore'} ${outcome.restored} of ${backup.items.length} documents.`);
+  log(`${apply ? '✅ Restored' : 'Would restore'} ${outcome.restored} and ${apply ? 'recreated' : 'recreate'} ${outcome.recreated} of ${backup.items.length} documents.`);
   outcome.skipped.forEach((x) => log(`⚠️  ${x}`));
   outcome.failed.forEach((x) => log(`❌ ${x}`));
   return outcome;
