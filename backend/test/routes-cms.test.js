@@ -288,6 +288,8 @@ describe('contact inbox', () => {
 
     const resolved = await api(app, staff.token).patch(`/api/contact/${id}/status`).send({ status: 'resolved', notes: 'Replied' });
     assert.equal(resolved.status, 200);
+    const read = await api(app, staff.token).get(`/api/contact/${id}`);
+    assert.equal(read.body.data.respondedBy.fullName, staff.user.fullName);
 
     assert.equal((await api(app, staff.token).delete(`/api/contact/${id}`)).status, 200);
     assert.equal(await Contact.countDocuments(), 0);

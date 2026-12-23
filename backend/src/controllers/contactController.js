@@ -63,7 +63,7 @@ exports.getAllContacts = async (req, res) => {
     }
 
     const contacts = await Contact.find(query)
-      .populate('respondedBy', 'name email')
+      .populate('respondedBy', 'fullName email')
       .sort({ createdAt: -1 })
       .limit(limit)
       .skip(skip);
@@ -91,7 +91,7 @@ exports.getAllContacts = async (req, res) => {
 exports.getContactById = async (req, res) => {
   try {
     const contact = await Contact.findById(req.params.id)
-      .populate('respondedBy', 'name email');
+      .populate('respondedBy', 'fullName email');
 
     if (!contact) {
       return res.status(404).json({
