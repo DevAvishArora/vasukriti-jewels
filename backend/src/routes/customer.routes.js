@@ -47,7 +47,7 @@ router.put(
   adminOnly,
   [
     ...validateCustomerId,
-    body('isActive').isBoolean().withMessage('isActive must be a boolean'),
+    body('isActive').isBoolean({ strict: true }).withMessage('isActive must be true or false'),
   ],
   validate,
   updateCustomerStatus

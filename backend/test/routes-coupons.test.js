@@ -112,6 +112,22 @@ describe('admin coupon CRUD', () => {
   });
 });
 
+describe('coupon flags are real booleans', () => {
+  it("refuses isActive given as text ('false', '0', 'true') on create and update, so 'false' never means active", async () => {
+    for (const isActive of ['false', '0', 'true', 1]) {
+      const res = await api(app, admin.token).post('/api/coupons').send(couponForm({ isActive }));
+      assert.equal(res.status, 400, JSON.stringify(isActive));
+    }
+    assert.equal(await Coupon.countDocuments(), 0);
+    const id = (await api(app, admin.token).post('/api/coupons').send(couponForm({ isActive: true }))).body.data._id;
+    const res = await api(app, admin.token).put(`/api/coupons/${id}`).send({ isActive: 'false' });
+    assert.equal(res.status, 400);
+    assert.equal((await Coupon.findById(id)).isActive, true);
+    const off = await api(app, admin.token).put(`/api/coupons/${id}`).send({ isActive: false });
+    assert.equal(off.body.data.isActive, false);
+  });
+});
+
 describe('POST /coupons/validate', () => {
   it('prices a valid code for a logged-in customer', async () => {
     await api(app, admin.token).post('/api/coupons').send(couponForm({ maxDiscountAmount: 50 }));

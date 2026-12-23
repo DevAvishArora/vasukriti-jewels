@@ -78,6 +78,12 @@ describe('customers', () => {
     await api(app, admin.token).put(`/api/customers/${buyer.user._id}/status`).send({ isActive: true });
     assert.equal((await api(app, buyer.token).get('/api/auth/me')).status, 200);
     assert.equal((await api(app, admin.token).put(`/api/customers/${buyer.user._id}/status`).send({ isActive: 'maybe' })).status, 400);
+    // Text is refused, so 'false' can never be read as a truthy value
+    for (const isActive of ['false', 'true', '0', 0]) {
+      const res = await api(app, admin.token).put(`/api/customers/${buyer.user._id}/status`).send({ isActive });
+      assert.equal(res.status, 400, JSON.stringify(isActive));
+    }
+    assert.equal((await User.findById(buyer.user._id)).isActive, true);
   });
 
   it('DELETE deactivates (keeps the record) and cannot touch a staff account', async () => {

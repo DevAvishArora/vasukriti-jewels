@@ -64,7 +64,7 @@ const couponFields = ({ create }) => {
       .toInt(),
     body('validFrom').optional({ values: 'falsy' }).isISO8601().withMessage('Valid from must be a date'),
     required(body('validUntil')).isISO8601().withMessage('Valid until must be a date'),
-    body('isActive').optional().isBoolean().withMessage('isActive must be true or false'),
+    body('isActive').optional().isBoolean({ strict: true }).withMessage('isActive must be true or false'),
   ];
 };
 
