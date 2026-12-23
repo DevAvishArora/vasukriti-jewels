@@ -39,6 +39,16 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ['lucide-react', 'framer-motion'],
   },
   
+  // The old standalone policy pages were copies that drifted from /policies/* (the terms one
+  // still spoke of gold-rate pricing). One version of each policy is published.
+  async redirects() {
+    return [
+      { source: '/terms', destination: '/policies/terms', permanent: true },
+      { source: '/privacy', destination: '/policies/privacy', permanent: true },
+      { source: '/shipping', destination: '/policies/shipping', permanent: true },
+    ];
+  },
+
   // Add cache headers
   async headers() {
     return [
