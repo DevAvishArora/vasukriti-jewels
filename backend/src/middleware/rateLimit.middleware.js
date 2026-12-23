@@ -57,10 +57,15 @@ const passwordResetLimiter = limiter({
   message: 'Too many password reset requests, please try again later.',
 });
 
-const resendVerificationLimiter = limiter({
+/**
+ * Verification emails, per user (after protect): one budget shared by resend-verification
+ * and profile updates that change the email, so neither can be used to send mail in bulk.
+ */
+const verificationEmailLimiter = limiter({
   windowMs: HOUR,
   limit: 5,
-  message: 'Too many verification emails requested, please try again later.',
+  message: 'Too many verification emails requested, please try again in an hour.',
+  keyGenerator: (req) => `user:${req.user?._id}`,
 });
 
 // Create order rate limiter
@@ -76,6 +81,6 @@ module.exports = {
   loginLimiter,
   registerLimiter,
   passwordResetLimiter,
-  resendVerificationLimiter,
+  verificationEmailLimiter,
   orderLimiter,
 };

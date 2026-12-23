@@ -11,11 +11,14 @@ const {
   updateProfile,
   getProfile,
   changePassword,
+  isEmailChange,
 } = require('../controllers/userController');
+const { verificationEmailLimiter } = require('../middleware/rateLimit.middleware');
 const { body, param } = require('express-validator');
 const { protect, adminOnly } = require('../middleware/auth.middleware');
 const { validate } = require('../middleware/validate.middleware');
 const { USER_ROLES } = require('../models/User');
+const { assertSafeName } = require('../utils/nameRules');
 
 const validateProfile = [
   body('fullName')
@@ -23,7 +26,8 @@ const validateProfile = [
     .isString()
     .trim()
     .isLength({ min: 2, max: 100 })
-    .withMessage('Full name must be between 2 and 100 characters'),
+    .withMessage('Full name must be between 2 and 100 characters')
+    .custom(assertSafeName),
   // Normalised the same way as at registration, so one mailbox cannot back two accounts
   body('email')
     .optional()
@@ -33,12 +37,23 @@ const validateProfile = [
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
   body('phone').optional({ values: 'null' }).isString().trim().isLength({ max: 20 }),
+  body('currentPassword').optional().isString(),
 ];
+
+// An email change sends a verification email: it draws on the same per-user budget as resend
+const limitEmailChange = (req, res, next) =>
+  isEmailChange(req) ? verificationEmailLimiter(req, res, next) : next();
 
 const validateUserId = [param('id').isMongoId().withMessage('Invalid user ID')];
 
 const validateCreateUser = [
-  body('fullName').isString().trim().notEmpty().withMessage('Full name is required'),
+  body('fullName')
+    .isString()
+    .trim()
+    .notEmpty()
+    .withMessage('Full name is required')
+    .isLength({ max: 100 })
+    .custom(assertSafeName),
   body('email').isString().trim().isEmail().withMessage('Please provide a valid email').normalizeEmail(),
   body('password')
     .isString()
@@ -59,7 +74,7 @@ router.use(protect);
 // Profile routes (for authenticated users, must be before admin middleware)
 router.route('/profile')
   .get(getProfile)
-  .put(validateProfile, validate, updateProfile);
+  .put(validateProfile, validate, limitEmailChange, updateProfile);
 
 // Change password route
 router.put('/change-password', changePassword);

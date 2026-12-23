@@ -10,7 +10,6 @@ const {
   loginIpLimiter,
   registerLimiter,
   passwordResetLimiter,
-  resendVerificationLimiter,
 } = require('./middleware/rateLimit.middleware');
 const { invalidateCacheOnWrite } = require('./middleware/cache.middleware');
 const logger = require('./utils/logger');
@@ -57,12 +56,12 @@ app.use(cors({
 }));
 
 // Rate limiting, before the body parsers so that malformed or oversized bodies count too.
-// Login adds a second, per-account limiter after parsing (routes/auth.routes.js).
+// Login adds a second, per-account limiter after parsing (routes/auth.routes.js); verification
+// emails are limited per user after authentication (auth and user routes).
 app.use('/api', apiLimiter);
 app.post('/api/auth/register', registerLimiter);
 app.post('/api/auth/login', loginIpLimiter);
 app.post(['/api/auth/forgot-password', '/api/auth/reset-password'], passwordResetLimiter);
-app.post('/api/auth/resend-verification', resendVerificationLimiter);
 
 // Razorpay signs the exact bytes it sends, so the webhook keeps its raw body.
 // express.json() below then skips this request because its body is already read.

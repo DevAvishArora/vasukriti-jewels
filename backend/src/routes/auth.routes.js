@@ -11,8 +11,9 @@ const {
   resendVerificationEmail,
 } = require('../controllers/authController');
 const { protect } = require('../middleware/auth.middleware');
-const { loginLimiter } = require('../middleware/rateLimit.middleware');
+const { loginLimiter, verificationEmailLimiter } = require('../middleware/rateLimit.middleware');
 const { validate } = require('../middleware/validate.middleware');
+const { assertSafeName } = require('../utils/nameRules');
 
 const router = express.Router();
 
@@ -22,8 +23,9 @@ const validateRegister = [
     .trim()
     .notEmpty()
     .withMessage('Full name is required')
-    .isLength({ min: 2 })
-    .withMessage('Full name must be at least 2 characters'),
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Full name must be between 2 and 100 characters')
+    .custom(assertSafeName),
   body('email')
     .trim()
     .notEmpty()
@@ -92,6 +94,6 @@ router.post('/refresh-token', validateRefreshToken, validate, refreshToken);
 router.post('/forgot-password', validateForgotPassword, validate, forgotPassword);
 router.post('/reset-password', validateResetPassword, validate, resetPassword);
 router.get('/verify-email/:token', verifyEmail);
-router.post('/resend-verification', protect, resendVerificationEmail);
+router.post('/resend-verification', protect, verificationEmailLimiter, resendVerificationEmail);
 
 module.exports = router;

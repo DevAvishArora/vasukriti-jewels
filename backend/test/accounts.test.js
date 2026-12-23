@@ -128,9 +128,17 @@ describe('BE-35 and BE-22 profile', () => {
     assert.equal(same.status, 200);
     assert.equal(same.body.data.user.isVerified, true);
 
+    const noPassword = await api(app, token).put('/api/users/profile').send({ email: 'other@example.com' });
+    assert.equal(noPassword.status, 400);
+    const wrongPassword = await api(app, token)
+      .put('/api/users/profile')
+      .send({ email: 'other@example.com', currentPassword: 'not-it' });
+    assert.equal(wrongPassword.status, 401);
+    assert.equal((await User.findById(user._id)).email, user.email);
+
     const changed = await api(app, token)
       .put('/api/users/profile')
-      .send({ email: '  New.Address@Example.com ' });
+      .send({ email: '  New.Address@Example.com ', currentPassword: 'Passw0rd!' });
     assert.equal(changed.status, 200);
     assert.equal(changed.body.data.user.email, 'new.address@example.com');
     assert.equal(changed.body.data.user.isVerified, false);
@@ -262,5 +270,60 @@ describe('BE-27 page content', () => {
     assert.equal(adminList.status, 200);
     assert.equal(about.status, 200);
     assert.equal(about.body.data.lastUpdatedBy, undefined);
+  });
+});
+
+describe('Security review: names in emails and verification email budget', () => {
+  it('refuses markup and links in full names at signup and in the profile', async () => {
+    const markup = await register({ email: 'markup@example.com', fullName: '<a href=x>Win</a>' });
+    const link = await register({ email: 'link@example.com', fullName: 'Claim prize at evil.com/now' });
+    const plain = await register({ email: 'plain@example.com', fullName: "Anne-Marie D'Souza" });
+    assert.equal(markup.status, 400);
+    assert.equal(link.status, 400);
+    assert.equal(plain.status, 201);
+
+    const profile = await api(app, plain.body.data.token)
+      .put('/api/users/profile')
+      .send({ fullName: 'Visit https://phish.example' });
+    assert.equal(profile.status, 400);
+  });
+
+  it('HTML-escapes user values in email templates', () => {
+    const templates = require('../src/utils/emailTemplates');
+    const html = templates.emailVerificationTemplate('https://shop.example/verify?token=a&b=1', '<script>x</script>');
+    assert.ok(!html.includes('<script>x</script>'));
+    assert.ok(html.includes('&lt;script&gt;x&lt;/script&gt;'));
+  });
+
+  it('shares one per-user budget of 5 verification emails between resend and email changes', async () => {
+    const { token } = await createUser({ isVerified: false });
+    const userApi = api(app, token);
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await userApi.post('/api/auth/resend-verification')).status, 200);
+    }
+    for (let i = 0; i < 2; i++) {
+      const res = await userApi
+        .put('/api/users/profile')
+        .send({ email: `changed${i}@example.com`, currentPassword: 'Passw0rd!' });
+      assert.equal(res.status, 200);
+    }
+    const blocked = await userApi
+      .put('/api/users/profile')
+      .send({ email: 'changed9@example.com', currentPassword: 'Passw0rd!' });
+    assert.equal(blocked.status, 429);
+    assert.equal((await userApi.post('/api/auth/resend-verification')).status, 429);
+    // Profile edits that keep the email are not limited
+    assert.equal((await userApi.put('/api/users/profile').send({ fullName: 'Still Fine' })).status, 200);
+  });
+
+  it('keeps customer status changes admin-only', async () => {
+    const staff = await createUser({ role: 'staff' });
+    const admin = await createUser({ role: 'admin' });
+    const { user: customer } = await createUser();
+
+    const asStaff = await api(app, staff.token).put(`/api/customers/${customer._id}/status`).send({ isActive: false });
+    const asAdmin = await api(app, admin.token).put(`/api/customers/${customer._id}/status`).send({ isActive: false });
+    assert.equal(asStaff.status, 403);
+    assert.equal(asAdmin.status, 200);
   });
 });

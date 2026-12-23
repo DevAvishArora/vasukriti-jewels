@@ -394,6 +394,17 @@ exports.getProfile = async (req, res, next) => {
 };
 
 /**
+ * True when a profile update asks for a different email than the account has.
+ * Accounts made before normalisation may hold the un-normalised form of the same address.
+ */
+const isEmailChange = (req) => {
+  const { email } = req.body || {};
+  if (email === undefined || !req.user) return false;
+  return email !== req.user.email && email !== normalizeEmail(req.user.email || '');
+};
+exports.isEmailChange = isEmailChange;
+
+/**
  * @desc    Update current user profile
  * @route   PUT /api/users/profile
  * @access  Private
@@ -401,17 +412,28 @@ exports.getProfile = async (req, res, next) => {
 exports.updateProfile = async (req, res, next) => {
   try {
     // email arrives trimmed and normalised by the route's validator, like at registration
-    const { fullName, email, phone } = req.body;
+    const { fullName, email, phone, currentPassword } = req.body;
 
     const update = {};
     if (fullName !== undefined) update.fullName = fullName;
     if (phone !== undefined) update.phone = phone;
 
     let verificationToken = null;
-    // Accounts made before normalisation may hold the un-normalised form of the same address
-    const emailChanged =
-      email !== undefined && email !== req.user.email && email !== normalizeEmail(req.user.email || '');
+    const emailChanged = isEmailChange(req);
     if (emailChanged) {
+      // Changing the login email needs the current password, so a stolen session cannot take the account over
+      if (typeof currentPassword !== 'string' || !currentPassword) {
+        return res.status(400).json({
+          success: false,
+          message: 'Enter your current password to change your email',
+          errors: [{ field: 'currentPassword', message: 'Current password is required to change email' }],
+        });
+      }
+      const withPassword = await User.findById(req.user._id).select('+password');
+      if (!withPassword || !(await withPassword.matchPassword(currentPassword))) {
+        return res.status(401).json({ success: false, message: 'Current password is incorrect' });
+      }
+
       const emailExists = await User.findOne({ email, _id: { $ne: req.user._id } });
       if (emailExists) {
         return res.status(400).json({

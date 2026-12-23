@@ -1,3 +1,15 @@
+/**
+ * HTML-escapes a value before it goes into an email. Names, addresses and tracking details
+ * come from users, so they must never be able to add markup or links to our emails.
+ */
+const esc = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 const orderConfirmationTemplate = (order) => {
   const itemsHtml = order.items
     .map(
@@ -5,10 +17,10 @@ const orderConfirmationTemplate = (order) => {
     <tr>
       <td style="padding: 12px; border-bottom: 1px solid #eee;">
         <div style="display: flex; align-items: center; gap: 12px;">
-          <img src="${item.product.image}" alt="${item.product.name}" style="width: 60px; height: 60px; object-fit: cover; border-radius: 4px;">
+          <img src="${esc(item.product.image)}" alt="${esc(item.product.name)}" style="width: 60px; height: 60px; object-fit: cover; border-radius: 4px;">
           <div>
-            <div style="font-weight: 600; color: #1f2937;">${item.product.name}</div>
-            <div style="font-size: 14px; color: #6b7280;">Quantity: ${item.quantity}</div>
+            <div style="font-weight: 600; color: #1f2937;">${esc(item.product.name)}</div>
+            <div style="font-size: 14px; color: #6b7280;">Quantity: ${esc(item.quantity)}</div>
           </div>
         </div>
       </td>
@@ -52,7 +64,7 @@ const orderConfirmationTemplate = (order) => {
               <!-- Order Info -->
               <div style="background-color: #fef3c7; border-left: 4px solid #d97706; padding: 16px; margin-bottom: 24px; border-radius: 4px;">
                 <p style="margin: 0 0 8px 0; color: #92400e; font-size: 14px; font-weight: 600;">Order Number</p>
-                <p style="margin: 0; color: #92400e; font-size: 20px; font-weight: 700;">#${order.orderNumber}</p>
+                <p style="margin: 0; color: #92400e; font-size: 20px; font-weight: 700;">#${esc(order.orderNumber)}</p>
               </div>
 
               <!-- Items -->
@@ -90,15 +102,15 @@ const orderConfirmationTemplate = (order) => {
               <!-- Shipping Address -->
               <h3 style="margin: 0 0 16px 0; color: #1f2937; font-size: 18px;">Shipping Address</h3>
               <div style="background-color: #f9fafb; padding: 16px; border-radius: 4px; margin-bottom: 24px;">
-                <p style="margin: 0 0 4px 0; color: #1f2937; font-weight: 600;">${order.shippingAddress.fullName}</p>
-                <p style="margin: 0 0 4px 0; color: #6b7280;">${order.shippingAddress.address}</p>
-                <p style="margin: 0 0 4px 0; color: #6b7280;">${order.shippingAddress.city}, ${order.shippingAddress.state} ${order.shippingAddress.postalCode}</p>
-                <p style="margin: 0; color: #6b7280;">Phone: ${order.shippingAddress.phone}</p>
+                <p style="margin: 0 0 4px 0; color: #1f2937; font-weight: 600;">${esc(order.shippingAddress.fullName)}</p>
+                <p style="margin: 0 0 4px 0; color: #6b7280;">${esc(order.shippingAddress.address)}</p>
+                <p style="margin: 0 0 4px 0; color: #6b7280;">${esc(order.shippingAddress.city)}, ${esc(order.shippingAddress.state)} ${esc(order.shippingAddress.postalCode)}</p>
+                <p style="margin: 0; color: #6b7280;">Phone: ${esc(order.shippingAddress.phone)}</p>
               </div>
 
               <!-- CTA Button -->
               <div style="text-align: center; margin-top: 32px;">
-                <a href="${process.env.FRONTEND_URL}/account/orders/${order._id}" style="display: inline-block; background: linear-gradient(135deg, #d97706 0%, #e11d48 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px;">
+                <a href="${esc(process.env.FRONTEND_URL)}/account/orders/${esc(order._id)}" style="display: inline-block; background: linear-gradient(135deg, #d97706 0%, #e11d48 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px;">
                   Track Your Order
                 </a>
               </div>
@@ -158,7 +170,7 @@ const shippingUpdateTemplate = (order, trackingInfo) => {
               <!-- Order Info -->
               <div style="background-color: #d1fae5; border-left: 4px solid #059669; padding: 16px; margin-bottom: 24px; border-radius: 4px;">
                 <p style="margin: 0 0 8px 0; color: #065f46; font-size: 14px; font-weight: 600;">Order Number</p>
-                <p style="margin: 0; color: #065f46; font-size: 20px; font-weight: 700;">#${order.orderNumber}</p>
+                <p style="margin: 0; color: #065f46; font-size: 20px; font-weight: 700;">#${esc(order.orderNumber)}</p>
               </div>
 
               <!-- Tracking Info -->
@@ -167,8 +179,8 @@ const shippingUpdateTemplate = (order, trackingInfo) => {
                   ? `
               <div style="background-color: #f0fdfa; padding: 20px; border-radius: 8px; margin-bottom: 24px; border: 1px solid #99f6e4;">
                 <h3 style="margin: 0 0 12px 0; color: #1f2937; font-size: 16px;">Tracking Information</h3>
-                <p style="margin: 0 0 8px 0; color: #6b7280;">Carrier: <strong style="color: #1f2937;">${trackingInfo.carrier}</strong></p>
-                <p style="margin: 0; color: #6b7280;">Tracking Number: <strong style="color: #1f2937;">${trackingInfo.trackingNumber}</strong></p>
+                <p style="margin: 0 0 8px 0; color: #6b7280;">Carrier: <strong style="color: #1f2937;">${esc(trackingInfo.carrier)}</strong></p>
+                <p style="margin: 0; color: #6b7280;">Tracking Number: <strong style="color: #1f2937;">${esc(trackingInfo.trackingNumber)}</strong></p>
               </div>
               `
                   : ''
@@ -177,12 +189,12 @@ const shippingUpdateTemplate = (order, trackingInfo) => {
               <!-- Estimated Delivery -->
               <div style="text-align: center; background-color: #fef3c7; padding: 20px; border-radius: 8px; margin-bottom: 24px;">
                 <p style="margin: 0 0 8px 0; color: #92400e; font-size: 14px; font-weight: 600;">Estimated Delivery</p>
-                <p style="margin: 0; color: #92400e; font-size: 24px; font-weight: 700;">${order.estimatedDelivery || '3-5 Business Days'}</p>
+                <p style="margin: 0; color: #92400e; font-size: 24px; font-weight: 700;">${esc(order.estimatedDelivery || '3-5 Business Days')}</p>
               </div>
 
               <!-- CTA Button -->
               <div style="text-align: center; margin-top: 32px;">
-                <a href="${process.env.FRONTEND_URL}/account/orders/${order._id}" style="display: inline-block; background: linear-gradient(135deg, #059669 0%, #0891b2 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px;">
+                <a href="${esc(process.env.FRONTEND_URL)}/account/orders/${esc(order._id)}" style="display: inline-block; background: linear-gradient(135deg, #059669 0%, #0891b2 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px;">
                   Track Your Order
                 </a>
               </div>
@@ -236,7 +248,7 @@ const passwordResetTemplate = (resetUrl, userName) => {
             <td style="padding: 40px 30px;">
               <h2 style="margin: 0 0 16px 0; color: #1f2937; font-size: 24px;">Reset Your Password</h2>
               <p style="margin: 0 0 24px 0; color: #6b7280; font-size: 16px; line-height: 1.6;">
-                Hi ${userName},
+                Hi ${esc(userName)},
               </p>
               <p style="margin: 0 0 24px 0; color: #6b7280; font-size: 16px; line-height: 1.6;">
                 We received a request to reset your password. Click the button below to create a new password. This link will expire in 1 hour.
@@ -244,7 +256,7 @@ const passwordResetTemplate = (resetUrl, userName) => {
 
               <!-- CTA Button -->
               <div style="text-align: center; margin: 32px 0;">
-                <a href="${resetUrl}" style="display: inline-block; background: linear-gradient(135deg, #7c3aed 0%, #db2777 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px;">
+                <a href="${esc(resetUrl)}" style="display: inline-block; background: linear-gradient(135deg, #7c3aed 0%, #db2777 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px;">
                   Reset Password
                 </a>
               </div>
@@ -307,7 +319,7 @@ const welcomeEmailTemplate = (userName) => {
           <!-- Content -->
           <tr>
             <td style="padding: 40px 30px;">
-              <h2 style="margin: 0 0 16px 0; color: #1f2937; font-size: 24px;">Hello ${userName}!</h2>
+              <h2 style="margin: 0 0 16px 0; color: #1f2937; font-size: 24px;">Hello ${esc(userName)}!</h2>
               <p style="margin: 0 0 16px 0; color: #6b7280; font-size: 16px; line-height: 1.6;">
                 Thank you for joining Vasukriti! We're thrilled to have you as part of our community.
               </p>
@@ -329,10 +341,10 @@ const welcomeEmailTemplate = (userName) => {
 
               <!-- CTA Buttons -->
               <div style="text-align: center; margin: 32px 0;">
-                <a href="${process.env.FRONTEND_URL}/shop" style="display: inline-block; background: linear-gradient(135deg, #d97706 0%, #e11d48 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px; margin: 0 8px 8px 8px;">
+                <a href="${esc(process.env.FRONTEND_URL)}/shop" style="display: inline-block; background: linear-gradient(135deg, #d97706 0%, #e11d48 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px; margin: 0 8px 8px 8px;">
                   Start Shopping
                 </a>
-                <a href="${process.env.FRONTEND_URL}/account" style="display: inline-block; background-color: #ffffff; color: #d97706; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px; border: 2px solid #d97706; margin: 0 8px 8px 8px;">
+                <a href="${esc(process.env.FRONTEND_URL)}/account" style="display: inline-block; background-color: #ffffff; color: #d97706; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px; border: 2px solid #d97706; margin: 0 8px 8px 8px;">
                   View My Account
                 </a>
               </div>
@@ -390,7 +402,7 @@ const emailVerificationTemplate = (verificationUrl, userName) => {
             <td style="padding: 40px 30px;">
               <h2 style="margin: 0 0 16px 0; color: #1f2937; font-size: 24px;">Verify Your Email Address</h2>
               <p style="margin: 0 0 24px 0; color: #6b7280; font-size: 16px; line-height: 1.6;">
-                Hi ${userName},
+                Hi ${esc(userName)},
               </p>
               <p style="margin: 0 0 24px 0; color: #6b7280; font-size: 16px; line-height: 1.6;">
                 Thank you for registering with Vasukriti! To complete your registration and start shopping, please verify your email address by clicking the button below. This link will expire in 24 hours.
@@ -398,7 +410,7 @@ const emailVerificationTemplate = (verificationUrl, userName) => {
 
               <!-- CTA Button -->
               <div style="text-align: center; margin: 32px 0;">
-                <a href="${verificationUrl}" style="display: inline-block; background: linear-gradient(135deg, #d97706 0%, #e11d48 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px;">
+                <a href="${esc(verificationUrl)}" style="display: inline-block; background: linear-gradient(135deg, #d97706 0%, #e11d48 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px;">
                   Verify Email Address
                 </a>
               </div>
@@ -442,4 +454,5 @@ module.exports = {
   passwordResetTemplate,
   welcomeEmailTemplate,
   emailVerificationTemplate,
+  escapeHtml: esc,
 };

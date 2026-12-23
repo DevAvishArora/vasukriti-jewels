@@ -41,8 +41,10 @@ router.get('/:id/orders', validateCustomerId, validate, getCustomerOrders);
 // @route   PUT /api/customers/:id/status
 // @desc    Update customer status (active/inactive)
 // @access  Private/Admin
+// Admin-only: staff may look at customers but not enable or disable their accounts
 router.put(
   '/:id/status',
+  adminOnly,
   [
     ...validateCustomerId,
     body('isActive').isBoolean().withMessage('isActive must be a boolean'),
