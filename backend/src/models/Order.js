@@ -108,6 +108,11 @@ const orderSchema = new mongoose.Schema(
       confirmedBy: String,
     },
     paidAt: Date,
+    // A payment that arrived after the order was cancelled: recorded, not applied, for an admin to refund
+    refundRequired: {
+      type: Boolean,
+      default: false,
+    },
     orderStatus: {
       type: String,
       enum: ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'],
@@ -123,6 +128,16 @@ const orderSchema = new mongoose.Schema(
       default: 0,
     },
     couponCode: String,
+    // The coupon this order used up, so cancelling or expiring the order can give the use back
+    coupon: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Coupon',
+    },
+    // Set once the coupon use has been given back, so it is never given back twice
+    couponReleased: {
+      type: Boolean,
+      default: false,
+    },
     shippingCharge: {
       type: Number,
       default: 0,
@@ -150,6 +165,8 @@ const orderSchema = new mongoose.Schema(
 
 // Indexes (orderNumber is indexed by its unique: true)
 orderSchema.index({ 'paymentDetails.razorpayOrderId': 1 }, { sparse: true });
+// Finds unpaid online orders to expire
+orderSchema.index({ paymentMethod: 1, paymentStatus: 1, orderStatus: 1, createdAt: 1 });
 orderSchema.index({ user: 1, createdAt: -1 });
 orderSchema.index({ orderStatus: 1 });
 orderSchema.index({ paymentStatus: 1 });

@@ -2,12 +2,31 @@ require('dotenv').config();
 const app = require('./src/app');
 const connectDB = require('./src/config/database');
 const logger = require('./src/utils/logger');
+const { expireUnpaidOrders } = require('./src/controllers/orderController');
 
 const PORT = process.env.PORT || 5000;
 const isProduction = process.env.NODE_ENV === 'production';
 
 let server;
 let isDBConnected = false;
+let expiryTimer = null;
+
+// Every 5 minutes, cancel online orders left unpaid for ORDER_PAYMENT_TTL_MINUTES (default 30)
+// and give back their stock and coupon use. Runs only while the database is connected.
+const startUnpaidOrderExpiry = () => {
+  if (expiryTimer) return;
+  const ttlMinutes = Number(process.env.ORDER_PAYMENT_TTL_MINUTES) || 30;
+  expiryTimer = setInterval(async () => {
+    if (!isDBConnected) return;
+    try {
+      const expired = await expireUnpaidOrders({ ttlMinutes });
+      if (expired > 0) logger.info(`Expired ${expired} unpaid online order(s)`);
+    } catch (error) {
+      logger.error(`Unpaid order expiry failed: ${error.message}`);
+    }
+  }, 5 * 60 * 1000);
+  expiryTimer.unref();
+};
 
 // Initialize server
 const startServer = async () => {
@@ -25,6 +44,7 @@ const startServer = async () => {
     try {
       await connectDB();
       isDBConnected = true;
+      startUnpaidOrderExpiry();
       console.log('🎉 Server is ready to accept requests');
     } catch (error) {
       logger.error(`Initial database connection failed: ${error.message}`);
@@ -38,6 +58,7 @@ const startServer = async () => {
   try {
     await connectDB();
     isDBConnected = true;
+    startUnpaidOrderExpiry();
   } catch (error) {
     console.error('❌ Exiting: cannot start development server without database:', error.message);
     process.exit(1);
@@ -62,6 +83,7 @@ const retryConnectionInBackground = () => {
       console.log(`\n🔄 Background reconnection attempt ${attempt}...`);
       await connectDB(1, 5000);
       isDBConnected = true;
+      startUnpaidOrderExpiry();
       console.log('✅ Database connected successfully in background!');
       logger.info(`Database reconnected after ${attempt} background attempt(s)`);
     } catch (error) {

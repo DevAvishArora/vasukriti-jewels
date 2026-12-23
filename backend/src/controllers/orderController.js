@@ -98,6 +98,78 @@ const createWithUniqueOrderNumber = async (data) => {
   }
 };
 
+/**
+ * Gives back what a cancelled order held: its stock, and its coupon use once.
+ * Call it only from the request that won the move to 'cancelled', so stock is restored once;
+ * the coupon is guarded by couponReleased as well, so it is never released twice.
+ */
+const releaseCancelledOrder = async (order) => {
+  await restoreStock(order.items.map((item) => ({ product: item.product, quantity: item.quantity })));
+  if (!order.coupon) return;
+  const claimed = await Order.updateOne(
+    { _id: order._id, coupon: order.coupon, couponReleased: { $ne: true } },
+    { $set: { couponReleased: true } }
+  );
+  if (claimed.modifiedCount === 1) {
+    await releaseCoupon(order.coupon).catch((error) =>
+      logger.error(`Coupon use for order ${order.orderNumber} could not be released: ${error.message}`)
+    );
+  }
+};
+
+/**
+ * Moves an order to 'cancelled' only if it is still in status `from`, in one operation.
+ * @returns {Promise<object|null>} the cancelled order, or null when another request changed it first
+ */
+const cancelOrderIfStatus = async (orderId, from, note, extraFilter = {}) => {
+  const now = new Date();
+  const cancelled = await Order.findOneAndUpdate(
+    { _id: orderId, orderStatus: from, ...extraFilter },
+    {
+      $set: { orderStatus: 'cancelled', cancelledAt: now, cancellationReason: note },
+      $push: { statusHistory: { status: 'cancelled', timestamp: now, note } },
+    },
+    { returnDocument: 'after' }
+  );
+  if (cancelled) await releaseCancelledOrder(cancelled);
+  return cancelled;
+};
+
+const DEFAULT_UNPAID_ORDER_TTL_MINUTES = 30;
+
+/**
+ * Cancels online-payment orders still unpaid after `ttlMinutes`, giving back their stock and
+ * coupon use, so abandoned checkouts do not hold either for ever. A payment that still arrives
+ * later is recorded on the order with refundRequired (see paymentController).
+ * @returns {Promise<number>} how many orders were cancelled
+ */
+const expireUnpaidOrders = async ({ ttlMinutes = DEFAULT_UNPAID_ORDER_TTL_MINUTES, now = new Date() } = {}) => {
+  const cutoff = new Date(now.getTime() - ttlMinutes * 60 * 1000);
+  const stale = await Order.find({
+    paymentMethod: 'razorpay',
+    paymentStatus: 'pending',
+    orderStatus: 'pending',
+    createdAt: { $lt: cutoff },
+  })
+    .select('_id orderNumber')
+    .lean();
+
+  let expired = 0;
+  for (const order of stale) {
+    const cancelled = await cancelOrderIfStatus(
+      order._id,
+      'pending',
+      `Payment not completed within ${ttlMinutes} minutes`,
+      { paymentStatus: 'pending' }
+    );
+    if (cancelled) {
+      expired += 1;
+      logger.info(`Order ${order.orderNumber} expired unpaid; stock and coupon released`);
+    }
+  }
+  return expired;
+};
+
 // @desc    Get all orders (Admin)
 // @route   GET /api/orders
 // @access  Private/Admin
@@ -363,6 +435,7 @@ const createOrder = async (req, res, next) => {
         shippingAddress,
         paymentMethod,
         couponCode: coupon ? coupon.code : undefined,
+        coupon: coupon ? coupon._id : undefined,
         subtotal,
         discount,
         shippingCharge,
@@ -476,7 +549,7 @@ const updateOrderStatus = async (req, res, next) => {
     }
 
     if (status === 'cancelled') {
-      await restoreStock(updated.items.map((item) => ({ product: item.product, quantity: item.quantity })));
+      await releaseCancelledOrder(updated);
     }
 
     // Send shipping update email when order is shipped or delivered
@@ -629,6 +702,7 @@ const getOrderStats = async (req, res, next) => {
 
 module.exports = {
   ORDER_TRANSITIONS,
+  expireUnpaidOrders,
   getOrders,
   getOrder,
   getMyOrders,

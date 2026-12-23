@@ -265,6 +265,60 @@ describe('BE-05 coupons at checkout', () => {
     assert.equal(await stockOf(product), 4); // the refused order gave its stock back
   });
 
+  it('gives the coupon use back once when the order is cancelled (even twice)', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const buyer = await createUser();
+    const product = await createProduct({ stock: 5 });
+    await coupon({ usageLimit: 1 });
+    const body = orderBody([{ product: product._id.toString(), quantity: 1 }], { couponCode: 'SAVE10' });
+
+    const first = await api(app, buyer.token).post('/api/orders').send(body);
+    assert.equal(first.status, 201);
+    assert.equal((await Coupon.findOne({ code: 'SAVE10' })).usedCount, 1);
+
+    const cancel = () =>
+      api(app, admin.token).put(`/api/orders/${first.body.data.order._id}/status`).send({ status: 'cancelled' });
+    await Promise.all([cancel(), cancel()]);
+    await cancel();
+    assert.equal((await Coupon.findOne({ code: 'SAVE10' })).usedCount, 0);
+
+    const again = await api(app, buyer.token).post('/api/orders').send(body);
+    assert.equal(again.status, 201);
+    assert.equal((await Coupon.findOne({ code: 'SAVE10' })).usedCount, 1);
+  });
+
+  it('expires unpaid online orders once, giving back stock and coupon', async () => {
+    const { expireUnpaidOrders } = require('../src/controllers/orderController');
+    const buyer = await createUser();
+    const product = await createProduct({ stock: 2 });
+    await coupon({ usageLimit: 1 });
+    const placed = await api(app, buyer.token)
+      .post('/api/orders')
+      .send(
+        orderBody([{ product: product._id.toString(), quantity: 1 }], {
+          couponCode: 'SAVE10',
+          paymentMethod: 'razorpay',
+        })
+      );
+    assert.equal(placed.status, 201);
+    assert.equal(await stockOf(product), 1);
+
+    // Not yet stale: nothing happens
+    assert.equal(await expireUnpaidOrders({ ttlMinutes: 30 }), 0);
+
+    const later = new Date(Date.now() + 31 * 60 * 1000);
+    const [firstRun, secondRun] = await Promise.all([
+      expireUnpaidOrders({ ttlMinutes: 30, now: later }),
+      expireUnpaidOrders({ ttlMinutes: 30, now: later }),
+    ]);
+    assert.equal(firstRun + secondRun, 1);
+    assert.equal(await stockOf(product), 2);
+    assert.equal((await Coupon.findOne({ code: 'SAVE10' })).usedCount, 0);
+    const expired = await Order.findById(placed.body.data.order._id).lean();
+    assert.equal(expired.orderStatus, 'cancelled');
+    assert.equal(expired.couponReleased, true);
+  });
+
   it('POST /coupons/validate answers 400 for a non-string code (BE-06)', async () => {
     const { token } = await createUser();
     await coupon();
