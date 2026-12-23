@@ -34,12 +34,15 @@ export default function CartPage() {
   const { addItem: addToWishlist, isInWishlist } = useWishlistStore();
   const { rules } = useStoreSettings();
   const [couponInput, setCouponInput] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [checkedCoupon, setCheckedCoupon] = useState<AppliedCoupon | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [isCheckingCoupon, setIsCheckingCoupon] = useState(false);
 
   // Derived from the items on every render, so it follows every change
   const subtotal = cartSubtotal(items);
+  // A coupon counts only while it is the stored code, the shopper is logged in and the cart is not empty
+  const couponApplies = !!storedCouponCode && isAuthenticated && subtotal > 0;
+  const appliedCoupon = couponApplies && checkedCoupon?.code === storedCouponCode ? checkedCoupon : null;
   const discount = appliedCoupon?.discountAmount ?? 0;
   // The same rules the server prices the order with (GET /settings/public)
   const { shippingCharge: shipping, tax, totalAmount: total } = priceOrder({ subtotal, discount }, rules);
@@ -54,26 +57,23 @@ export default function CartPage() {
 
   // A coupon depends on the subtotal (minimum order, percentage): check it again when the cart changes
   useEffect(() => {
-    if (!storedCouponCode || !isAuthenticated || subtotal <= 0) {
-      setAppliedCoupon(null);
-      return;
-    }
+    if (!couponApplies || !storedCouponCode) return;
     let active = true;
     checkCoupon(storedCouponCode, subtotal)
       .then((coupon) => {
         if (!active) return;
-        setAppliedCoupon(coupon);
+        setCheckedCoupon(coupon);
         setCouponError(null);
       })
       .catch((error) => {
         if (!active) return;
-        setAppliedCoupon(null);
+        setCheckedCoupon(null);
         setCouponError(errorMessage(error, 'This coupon cannot be used'));
       });
     return () => {
       active = false;
     };
-  }, [storedCouponCode, subtotal, isAuthenticated]);
+  }, [storedCouponCode, subtotal, couponApplies]);
 
   const handleQuantityChange = (productId: string, newQuantity: number) => {
     if (newQuantity >= 1) {
@@ -120,7 +120,7 @@ export default function CartPage() {
     setCouponError(null);
     try {
       const coupon = await checkCoupon(code, subtotal);
-      setAppliedCoupon(coupon);
+      setCheckedCoupon(coupon);
       setStoredCouponCode(coupon.code);
       setCouponInput('');
       toast.success('Coupon applied', { description: `You save ${formatRupees(coupon.discountAmount)}` });
@@ -132,7 +132,7 @@ export default function CartPage() {
   };
 
   const handleRemoveCoupon = () => {
-    setAppliedCoupon(null);
+    setCheckedCoupon(null);
     setStoredCouponCode(null);
     setCouponError(null);
   };

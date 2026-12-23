@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { motion } from 'framer-motion';
@@ -34,7 +34,7 @@ export default function ProfilePage() {
     handleSubmit,
     formState: { errors },
     reset,
-    watch,
+    control,
     setError,
   } = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
@@ -55,7 +55,7 @@ export default function ProfilePage() {
     }
   }, [user, reset]);
 
-  const emailValue = watch('email');
+  const emailValue = useWatch({ control, name: 'email' });
   const emailChanging =
     isEditing && !!user && !!emailValue && emailValue.trim().toLowerCase() !== user.email.toLowerCase();
 

@@ -95,7 +95,7 @@ function ThankYouContent() {
                   transition={{ delay: 0.6 }}
                   className="text-gray-600 mb-8"
                 >
-                  We've sent an order confirmation email with details of your order.
+                  We&apos;ve sent an order confirmation email with details of your order.
                   <br />
                   You can track your order status in your account.
                 </motion.p>
