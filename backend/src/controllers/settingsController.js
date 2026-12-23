@@ -111,7 +111,8 @@ exports.getPublicSettings = async (req, res, next) => {
 exports.updateSettingsSection = async (req, res, next) => {
   try {
     const { section } = req.params;
-    const updates = req.body;
+    // The route wraps the body as { [section]: value } to validate it like PUT
+    const updates = req.body[section];
 
     const validSections = [
       'siteName',

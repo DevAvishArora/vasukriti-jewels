@@ -70,6 +70,15 @@ router.use(adminOnly);
 
 router.route('/').get(getSettings).put(validateContactSettings, validate, updateSettings);
 router.post('/reset', resetSettings);
-router.patch('/:section', updateSettingsSection);
+/**
+ * PATCH /:section sends one section's value as the body. It is checked with the same rules as
+ * PUT by viewing it as { [section]: body }, so a section update cannot store what PUT refuses
+ * (a javascript: social link, a non-text address field).
+ */
+const asSectionOfSettings = (req, res, next) => {
+  req.body = { [req.params.section]: req.body };
+  next();
+};
+router.patch('/:section', asSectionOfSettings, validateContactSettings, validate, updateSettingsSection);
 
 module.exports = router;
