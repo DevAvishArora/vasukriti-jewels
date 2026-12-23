@@ -1,7 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { loginUrlFor } from '@/lib/redirect';
+
+/** Roles that may open the admin panel; the API lets 'staff' do everything except these pages. */
+const PANEL_ROLES = new Set(['admin', 'staff']);
+const ADMIN_ONLY_PATHS = ['/admin/users', '/admin/settings'];
 import { useAuthStore } from '@/store/auth-store';
 import { Sidebar } from '@/components/admin/sidebar';
 import { Menu } from 'lucide-react';
@@ -13,6 +18,7 @@ export default function AdminLayout({
   children: React.ReactNode;
 }>) {
   const router = useRouter();
+  const pathname = usePathname();
   const [isReady, setIsReady] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   
@@ -27,15 +33,18 @@ export default function AdminLayout({
       
       // Now check auth
       const currentAuth = useAuthStore.getState();
+      const role = currentAuth.user?.role ?? '';
       if (!currentAuth.isAuthenticated) {
-        router.replace('/login');
-      } else if (currentAuth.user?.role !== 'admin') {
+        router.replace(loginUrlFor(pathname));
+      } else if (!PANEL_ROLES.has(role)) {
         router.replace('/');
+      } else if (role !== 'admin' && ADMIN_ONLY_PATHS.some((path) => pathname.startsWith(path))) {
+        router.replace('/admin');
       }
     }, 100);
 
     return () => clearTimeout(timer);
-  }, [router]);
+  }, [router, pathname]);
 
   // Show loading while hydrating
   if (!isReady) {
@@ -50,7 +59,12 @@ export default function AdminLayout({
   }
 
   // After hydration, check if user should be here
-  if (!isAuthenticated || user?.role !== 'admin') {
+  const role = user?.role ?? '';
+  if (
+    !isAuthenticated ||
+    !PANEL_ROLES.has(role) ||
+    (role !== 'admin' && ADMIN_ONLY_PATHS.some((path) => pathname.startsWith(path)))
+  ) {
     return null; // Router will handle redirect
   }
 

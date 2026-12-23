@@ -1,5 +1,6 @@
 'use client';
 
+import { IMAGE_ACCEPT } from '@/lib/image-upload';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -629,7 +630,6 @@ export default function StaticContentManagement() {
       const formData = new FormData();
       formData.append('image', file);
 
-      console.log('Uploading image:', file.name);
       
       const response = await axiosInstance.post('/upload/image', formData, {
         headers: {
@@ -637,7 +637,6 @@ export default function StaticContentManagement() {
         },
       });
 
-      console.log('Upload response:', response.data);
 
       const section = editingContent.sections[index];
       
@@ -911,7 +910,7 @@ export default function StaticContentManagement() {
                       <div className="relative">
                         <input
                           type="file"
-                          accept="image/*"
+                          accept={IMAGE_ACCEPT}
                           onChange={(e) => {
                             const file = e.target.files?.[0];
                             if (file) handleImageUpload(index, file);
@@ -1026,7 +1025,7 @@ export default function StaticContentManagement() {
                       <div>
                         <input
                           type="file"
-                          accept="image/*"
+                          accept={IMAGE_ACCEPT}
                           onChange={(e) => {
                             const file = e.target.files?.[0];
                             if (file) handleImageUpload(index, file, 'image');

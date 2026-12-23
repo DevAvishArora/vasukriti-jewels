@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import axiosInstance from '@/lib/axios-instance';
+import { errorMessage, errorStatus } from '@/lib/api-error';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -102,7 +104,7 @@ export default function OrderDetailsPage() {
       setOrder(response.data.data.order);
       setNewStatus(response.data.data.order.orderStatus);
     } catch (error) {
-      console.error('Error fetching order:', error);
+      toast.error(errorMessage(error, 'The order could not be loaded'));
     } finally {
       setLoading(false);
     }
@@ -119,9 +121,12 @@ export default function OrderDetailsPage() {
       });
       await fetchOrder();
       setStatusNote('');
+      toast.success(`Order marked ${newStatus}`);
     } catch (error) {
-      console.error('Error updating status:', error);
-      alert('Failed to update order status');
+      // 400: the move is not allowed (for example from cancelled); 409: someone else changed the
+      // order first. Both carry a message for the admin; on 409 the order is reloaded.
+      toast.error(errorMessage(error, 'Failed to update order status'), { duration: 8000 });
+      if (errorStatus(error) === 409) await fetchOrder();
     } finally {
       setUpdating(false);
     }
@@ -139,8 +144,7 @@ export default function OrderDetailsPage() {
       await fetchOrder();
       setTrackingInfo({ trackingNumber: '', courier: '', estimatedDelivery: '' });
     } catch (error) {
-      console.error('Error adding tracking:', error);
-      alert('Failed to add tracking information');
+      toast.error(errorMessage(error, 'Failed to add tracking information'));
     } finally {
       setUpdating(false);
     }
@@ -241,10 +245,6 @@ export default function OrderDetailsPage() {
                   <span>₹{order.subtotal.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span>Tax (GST 18%)</span>
-                  <span>₹{order.tax.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-sm">
                   <span>Shipping</span>
                   <span>₹{order.shippingCharge.toLocaleString()}</span>
                 </div>
@@ -258,6 +258,9 @@ export default function OrderDetailsPage() {
                   <span>Total</span>
                   <span>₹{order.totalAmount.toLocaleString()}</span>
                 </div>
+                <p className="text-xs text-gray-500">
+                  {order.tax > 0 ? `Includes ₹${order.tax.toLocaleString('en-IN')} GST` : 'Prices include GST'}
+                </p>
               </div>
             </CardContent>
           </Card>

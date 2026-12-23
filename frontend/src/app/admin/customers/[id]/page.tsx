@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import axiosInstance from '@/lib/axios-instance';
+import { useAuthStore } from '@/store/auth-store';
+import { errorMessage } from '@/lib/api-error';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -84,6 +87,8 @@ export default function CustomerDetailPage() {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+  // Enabling or disabling a customer's account is admin-only in the API (staff get 403)
+  const isAdmin = useAuthStore((state) => state.user?.role === 'admin');
 
   useEffect(() => {
     fetchCustomer();
@@ -111,7 +116,7 @@ export default function CustomerDetailPage() {
       });
       fetchCustomer();
     } catch (error) {
-      console.error('Error updating customer status:', error);
+      toast.error(errorMessage(error, 'The customer status could not be changed'));
     } finally {
       setUpdating(false);
     }
@@ -198,6 +203,7 @@ export default function CustomerDetailPage() {
               </div>
             </div>
           </div>
+          {isAdmin && (
           <Button
             onClick={toggleCustomerStatus}
             disabled={updating}
@@ -214,6 +220,7 @@ export default function CustomerDetailPage() {
               'Activate'
             )}
           </Button>
+          )}
         </div>
       </div>
 

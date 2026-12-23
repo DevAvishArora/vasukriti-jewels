@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import axiosInstance from '@/lib/axios-instance';
+import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -37,7 +38,7 @@ interface Product {
   name: string;
   description: string;
   price: number;
-  discountPrice?: number;
+  discount?: number;
   category: string | { _id: string; name: string };
   materials: string;
   purity?: string;
@@ -65,7 +66,7 @@ export default function EditProductPage() {
     name: '',
     description: '',
     price: '',
-    discountPrice: '',
+    discount: '',
     category: '',
     material: '',
     purity: '',
@@ -108,7 +109,7 @@ export default function EditProductPage() {
         name: product.name,
         description: product.description,
         price: product.price.toString(),
-        discountPrice: product.discountPrice?.toString() || '',
+        discount: product.discount ? product.discount.toString() : '',
         category: categoryId,
         material: product.materials || '',
         purity: product.purity || '',
@@ -140,7 +141,8 @@ export default function EditProductPage() {
         name: formData.name,
         description: formData.description,
         price: Number(formData.price),
-        discountPrice: formData.discountPrice ? Number(formData.discountPrice) : undefined,
+        // A percentage off the price (the API's `discount` field), 0 for none
+        discount: formData.discount ? Number(formData.discount) : 0,
         category: formData.category,
         materials: formData.material,
         purity: formData.purity || undefined,
@@ -162,10 +164,9 @@ export default function EditProductPage() {
         router.push('/admin/products');
       }, 1500);
     } catch (error: unknown) {
-      console.error('Error updating product:', error);
-      if (error instanceof Error) {
-        setError(error.message || 'Failed to update product');
-      }
+      // A 400 lists every field the API refused
+      const details = Object.entries(fieldErrors(error)).map(([field, message]) => `${field}: ${message}`);
+      setError(details.length > 0 ? details.join('. ') : errorMessage(error, 'Failed to update product'));
     } finally {
       setLoading(false);
     }
@@ -305,13 +306,16 @@ export default function EditProductPage() {
               </div>
 
               <div>
-                <Label htmlFor="discountPrice">Discount Price (₹)</Label>
+                <Label htmlFor="discount">Discount (%)</Label>
                 <Input
-                  id="discountPrice"
+                  id="discount"
                   type="number"
-                  value={formData.discountPrice}
-                  onChange={(e) => setFormData({ ...formData, discountPrice: e.target.value })}
-                  placeholder="e.g., 42000"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={formData.discount}
+                  onChange={(e) => setFormData({ ...formData, discount: e.target.value })}
+                  placeholder="e.g., 10"
                 />
               </div>
 

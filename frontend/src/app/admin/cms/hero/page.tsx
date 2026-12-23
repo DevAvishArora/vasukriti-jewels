@@ -1,5 +1,6 @@
 'use client';
 
+import { IMAGE_ACCEPT } from '@/lib/image-upload';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -492,7 +493,7 @@ export default function HeroPage() {
                   <div className="border-2 border-dashed rounded-lg p-8 text-center">
                     <input
                       type="file"
-                      accept="image/*"
+                      accept={IMAGE_ACCEPT}
                       onChange={handleImageUpload}
                       className="hidden"
                       id="hero-image-upload"

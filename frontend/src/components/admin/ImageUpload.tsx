@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input';
 import axiosInstance from '@/lib/axios-instance';
 import Image from 'next/image';
 import { toast } from 'sonner';
+import { IMAGE_ACCEPT, IMAGE_TYPES_LABEL, isAllowedImage } from '@/lib/image-upload';
+import { errorMessage } from '@/lib/api-error';
 
 interface ImageData {
   url: string;
@@ -47,12 +49,12 @@ export function ImageUpload({
     }
 
     const filesToUpload = Array.from(files).slice(0, remainingSlots);
-    const invalidFiles = filesToUpload.filter(
-      (file) => !file.type.startsWith('image/')
-    );
+    const invalidFiles = filesToUpload.filter((file) => !isAllowedImage(file));
 
     if (invalidFiles.length > 0) {
-      toast.error('Please select only image files');
+      toast.error(`Only ${IMAGE_TYPES_LABEL} images can be uploaded`, {
+        description: invalidFiles.map((file) => file.name).join(', '),
+      });
       return;
     }
 
@@ -69,8 +71,6 @@ export function ImageUpload({
         const formData = new FormData();
         formData.append('image', file);
         formData.append('folder', folder);
-
-        console.log('Uploading file:', file.name, file.type, file.size);
 
         const response = await axiosInstance.post('/upload/image', formData, {
           headers: {
@@ -93,8 +93,7 @@ export function ImageUpload({
         `${uploadedImages.length} image${uploadedImages.length > 1 ? 's' : ''} uploaded successfully`
       );
     } catch (error) {
-      console.error('Upload error:', error);
-      toast.error('Failed to upload images. Please try again.');
+      toast.error(errorMessage(error, 'Failed to upload images. Please try again.'));
     } finally {
       setUploading(false);
       if (fileInputRef.current) {
@@ -181,7 +180,7 @@ export function ImageUpload({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept={IMAGE_ACCEPT}
             multiple
             onChange={(e) => handleFileSelect(e.target.files)}
             className="hidden"

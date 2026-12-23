@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import axiosInstance from '@/lib/axios';
+import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -65,10 +66,9 @@ export default function CreateCouponPage() {
       await axiosInstance.post('/coupons', payload);
       router.push('/admin/coupons');
     } catch (error: unknown) {
-      if (error instanceof Error) {
-        console.error('Error creating coupon:', error.message);
-        alert('Failed to create coupon: ' + error.message);
-      }
+      // Field errors from a 400 (errors: [{ field, message }]), else the server's message
+      const details = Object.entries(fieldErrors(error)).map(([field, message]) => `${field}: ${message}`);
+      alert(`Failed to create coupon: ${details.length > 0 ? details.join('. ') : errorMessage(error)}`);
     } finally {
       setLoading(false);
     }

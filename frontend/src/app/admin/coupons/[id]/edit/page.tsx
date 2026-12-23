@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import axiosInstance from '@/lib/axios';
+import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -108,10 +109,9 @@ export default function EditCouponPage() {
       await axiosInstance.put(`/coupons/${couponId}`, payload);
       router.push('/admin/coupons');
     } catch (error: unknown) {
-      if (error instanceof Error) {
-        console.error('Error updating coupon:', error.message);
-        alert('Failed to update coupon: ' + error.message);
-      }
+      // Field errors from a 400 (errors: [{ field, message }]), else the server's message
+      const details = Object.entries(fieldErrors(error)).map(([field, message]) => `${field}: ${message}`);
+      alert(`Failed to update coupon: ${details.length > 0 ? details.join('. ') : errorMessage(error)}`);
     } finally {
       setLoading(false);
     }

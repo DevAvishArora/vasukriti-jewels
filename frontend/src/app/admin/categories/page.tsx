@@ -13,6 +13,8 @@ import { Badge } from '@/components/ui/badge';
 import { Plus, Search, Edit, Trash2, FolderTree, Loader2 } from 'lucide-react';
 import Image from 'next/image';
 import { ImageUpload } from '@/components/admin/ImageUpload';
+import { errorMessage, fieldErrors } from '@/lib/api-error';
+import { toast } from 'sonner';
 
 interface Category {
   _id: string;
@@ -46,10 +48,12 @@ export default function CategoriesPage() {
 
   const fetchCategories = async () => {
     try {
-      const response = await axiosInstance.get('/categories');
+      // Inactive (deleted) categories too, so they can be re-activated. The API returns every
+      // category in one list; limit=100 is sent for when it pages
+      const response = await axiosInstance.get('/categories?includeInactive=true&limit=100');
       setCategories(response.data.data.categories);
     } catch (error) {
-      console.error('Error fetching categories:', error);
+      toast.error(errorMessage(error, 'Categories could not be loaded'));
     } finally {
       setLoading(false);
     }
@@ -80,10 +84,9 @@ export default function CategoriesPage() {
       setEditingCategoryId(null);
       fetchCategories();
     } catch (error: unknown) {
-      console.error('Error saving category:', error);
-      if (error instanceof Error) {
-        setError(error.message || 'Failed to save category');
-      }
+      const byField = fieldErrors(error);
+      const details = Object.values(byField);
+      setError(details.length > 0 ? details.join('. ') : errorMessage(error, 'Failed to save category'));
     } finally {
       setFormLoading(false);
     }
@@ -101,14 +104,24 @@ export default function CategoriesPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this category?')) return;
+    if (!confirm('Deactivate this category? It can be re-activated here.')) return;
 
     try {
       await axiosInstance.delete(`/categories/${id}`);
+      toast.success('Category deactivated');
       fetchCategories();
     } catch (error) {
-      console.error('Error deleting category:', error);
-      alert('Failed to delete category. It may have associated products.');
+      toast.error(errorMessage(error, 'Failed to deactivate the category. It may have products.'));
+    }
+  };
+
+  const handleReactivate = async (id: string) => {
+    try {
+      await axiosInstance.put(`/categories/${id}`, { isActive: true });
+      toast.success('Category re-activated');
+      fetchCategories();
+    } catch (error) {
+      toast.error(errorMessage(error, 'The category could not be re-activated'));
     }
   };
 
@@ -343,16 +356,30 @@ export default function CategoriesPage() {
                           >
                             <Edit className="h-4 w-4" />
                           </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDelete(category._id);
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4 text-red-600" />
-                          </Button>
+                          {category.isActive ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Deactivate ${category.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDelete(category._id);
+                              }}
+                            >
+                              <Trash2 className="h-4 w-4 text-red-600" />
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleReactivate(category._id);
+                              }}
+                            >
+                              Re-activate
+                            </Button>
+                          )}
                         </div>
                       ),
                     },

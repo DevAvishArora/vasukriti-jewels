@@ -1,5 +1,6 @@
 'use client';
 
+import { IMAGE_ACCEPT } from '@/lib/image-upload';
 import { useState, useEffect } from 'react';
 import { Save, Loader2, Upload, ArrowLeft } from 'lucide-react';
 import axiosInstance from '@/lib/axios';
@@ -47,8 +48,6 @@ export default function BrandStoryEditor() {
         
         if (data.ctaText) setCtaText(data.ctaText);
         if (data.ctaLink) setCtaLink(data.ctaLink);
-        console.log('Loaded brand story data:', data);
-        console.log('Features:', features);
       } catch (error) {
         console.error('Error fetching brand story:', error);
         toast.error('Failed to load data', {
@@ -194,7 +193,7 @@ export default function BrandStoryEditor() {
               <input
                 type="file"
                 id="image-upload"
-                accept="image/*"
+                accept={IMAGE_ACCEPT}
                 onChange={handleImageUpload}
                 className="hidden"
                 disabled={uploading}

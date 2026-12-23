@@ -9,7 +9,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Edit, Trash2, Package, Upload } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Package, Upload, RotateCcw } from 'lucide-react';
+import { toast } from 'sonner';
+import { errorMessage } from '@/lib/api-error';
 import { ResponsiveTable, type Column } from '@/components/ui/responsive-table';
 
 interface Product {
@@ -20,7 +22,7 @@ interface Product {
   stock: number;
   category: {
     name: string;
-  };
+  } | null;
   images: Array<{ url: string; alt: string }>;
   isActive: boolean;
 }
@@ -30,36 +32,67 @@ export default function ProductsListPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalProducts, setTotalProducts] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
 
+  // Every product, inactive (deleted) ones included, 100 per page, searched by the API
   useEffect(() => {
-    fetchProducts();
-  }, []);
+    let active = true;
+    const params = new URLSearchParams({
+      includeInactive: 'true',
+      limit: '100',
+      page: String(page),
+      sort: '-createdAt',
+    });
+    if (searchQuery.trim()) params.set('search', searchQuery.trim());
+    const timer = setTimeout(async () => {
+      try {
+        setLoading(true);
+        const response = await axiosInstance.get(`/products?${params}`);
+        if (!active) return;
+        const data = response.data.data;
+        setProducts(data.products || []);
+        setTotalPages(data.pagination?.totalPages || 1);
+        setTotalProducts(data.pagination?.totalProducts ?? data.products?.length ?? 0);
+      } catch (error) {
+        if (active) toast.error(errorMessage(error, 'Products could not be loaded'));
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [page, searchQuery, reloadKey]);
 
-  const fetchProducts = async () => {
-    try {
-      const response = await axiosInstance.get('/products');
-      setProducts(response.data.data.products);
-    } catch (error) {
-      console.error('Error fetching products:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const fetchProducts = () => setReloadKey((key) => key + 1);
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this product?')) return;
+    if (!confirm('Deactivate this product? It will be hidden from the shop and can be re-activated here.')) return;
 
     try {
       await axiosInstance.delete(`/products/${id}`);
+      toast.success('Product deactivated');
       fetchProducts();
     } catch (error) {
-      console.error('Error deleting product:', error);
+      toast.error(errorMessage(error, 'The product could not be deactivated'));
     }
   };
 
-  const filteredProducts = products.filter((product) =>
-    product.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const handleReactivate = async (id: string) => {
+    try {
+      await axiosInstance.put(`/products/${id}`, { isActive: true });
+      toast.success('Product re-activated');
+      fetchProducts();
+    } catch (error) {
+      toast.error(errorMessage(error, 'The product could not be re-activated'));
+    }
+  };
+
+  const filteredProducts = products;
 
   // Define columns for the responsive table
   const columns: Column<Product>[] = [
@@ -139,16 +172,31 @@ export default function ProductsListPage() {
           >
             <Edit className="h-4 w-4" />
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleDelete(product._id);
-            }}
-          >
-            <Trash2 className="h-4 w-4 text-red-600" />
-          </Button>
+          {product.isActive ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Deactivate ${product.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDelete(product._id);
+              }}
+            >
+              <Trash2 className="h-4 w-4 text-red-600" />
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleReactivate(product._id);
+              }}
+            >
+              <RotateCcw className="h-4 w-4 mr-1" />
+              Re-activate
+            </Button>
+          )}
         </div>
       ),
     },
@@ -184,13 +232,16 @@ export default function ProductsListPage() {
       <Card>
         <CardHeader className="px-4 sm:px-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <CardTitle>All Products ({filteredProducts.length})</CardTitle>
+            <CardTitle>All Products ({totalProducts})</CardTitle>
             <div className="relative w-full sm:w-64">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
               <Input
                 placeholder="Search products..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
                 className="pl-10"
               />
             </div>
@@ -206,6 +257,19 @@ export default function ProductsListPage() {
             emptyMessage="No products found"
             mobileCardView={true}
           />
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center gap-4 py-4 text-sm">
+              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                Previous
+              </Button>
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+                Next
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

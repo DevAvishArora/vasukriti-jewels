@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import axiosInstance from '@/lib/axios-instance';
+import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -34,7 +35,7 @@ export default function NewProductPage() {
     name: '',
     description: '',
     price: '',
-    discountPrice: '',
+    discount: '',
     category: '',
     material: '',
     purity: '',
@@ -70,7 +71,8 @@ export default function NewProductPage() {
         name: formData.name,
         description: formData.description,
         price: Number(formData.price),
-        discountPrice: formData.discountPrice ? Number(formData.discountPrice) : undefined,
+        // A percentage off the price (the API's `discount` field), 0 for none
+        discount: formData.discount ? Number(formData.discount) : 0,
         category: formData.category,
         materials: formData.material,
         purity: formData.purity,
@@ -86,10 +88,9 @@ export default function NewProductPage() {
       await axiosInstance.post('/products', productData);
       router.push('/admin/products');
     } catch (error: unknown) {
-      console.error('Error creating product:', error);
-      if (error instanceof Error) {
-        setError(error.message || 'Failed to create product');
-      }
+      // A 400 lists every field the API refused
+      const details = Object.entries(fieldErrors(error)).map(([field, message]) => `${field}: ${message}`);
+      setError(details.length > 0 ? details.join('. ') : errorMessage(error, 'Failed to create product'));
     } finally {
       setLoading(false);
     }
@@ -201,13 +202,16 @@ export default function NewProductPage() {
               </div>
 
               <div>
-                <Label htmlFor="discountPrice">Discount Price (₹)</Label>
+                <Label htmlFor="discount">Discount (%)</Label>
                 <Input
-                  id="discountPrice"
+                  id="discount"
                   type="number"
-                  value={formData.discountPrice}
-                  onChange={(e) => setFormData({ ...formData, discountPrice: e.target.value })}
-                  placeholder="e.g., 42000"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={formData.discount}
+                  onChange={(e) => setFormData({ ...formData, discount: e.target.value })}
+                  placeholder="e.g., 10"
                 />
               </div>
 
