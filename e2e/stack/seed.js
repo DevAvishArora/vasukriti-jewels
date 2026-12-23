@@ -219,7 +219,11 @@ const seed = async ({ adminPassword, staffPassword, customerPassword }) => {
     { product: products['ER-DF']._id, user: admin._id, rating: 2, title: 'Pending review text', comment: 'This review is waiting for moderation.', status: 'pending' },
   ]);
 
+  // Products that tests create for themselves go here, so the counts above never move
+  const scratch = await Category.create({ name: 'Gift Sets', slug: 'gift-sets', description: 'Made by the tests', displayOrder: 9, isActive: true });
+
   return {
+    scratchCategory: String(scratch._id),
     categories: Object.fromEntries(Object.entries(categories).map(([k, v]) => [k, String(v._id)])),
     products: Object.fromEntries(Object.entries(products).map(([k, v]) => [k, { id: String(v._id), slug: v.slug, name: v.name, price: v.price, stock: v.stock }])),
   };
