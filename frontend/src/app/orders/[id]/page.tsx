@@ -25,6 +25,22 @@ import type { Order } from '@/types';
 import { useRequireAuth } from '@/hooks/use-require-auth';
 import { errorMessage, errorStatus } from '@/lib/api-error';
 import { formatRupees, gstIncludedLine } from '@/lib/pricing';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+
+const longDate = (date: Date | string) =>
+  new Date(date).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
+
+/** The days after ordering the shop promises delivery in (admin Settings, default 3 to 7). */
+function deliveryWindow(orderedAt: string, days?: { min?: number; max?: number }) {
+  const min = typeof days?.min === 'number' ? days.min : 3;
+  const max = typeof days?.max === 'number' ? Math.max(days.max, min) : Math.max(7, min);
+  const at = (n: number) => {
+    const date = new Date(orderedAt);
+    date.setDate(date.getDate() + n);
+    return date;
+  };
+  return min === max ? longDate(at(min)) : `${longDate(at(min))} to ${longDate(at(max))}`;
+}
 
 export default function OrderConfirmationPage() {
   const params = useParams();
@@ -33,6 +49,7 @@ export default function OrderConfirmationPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const { ready } = useRequireAuth();
+  const { settings } = useStoreSettings();
 
   useEffect(() => {
     const loadOrder = async () => {
@@ -116,9 +133,11 @@ export default function OrderConfirmationPage() {
   const isCancelled = order.orderStatus === 'cancelled';
   const awaitingPayment = order.paymentMethod === 'razorpay' && order.paymentStatus === 'pending' && !isCancelled;
 
-  const estimatedDays = 5;
-  const estimatedDate = new Date();
-  estimatedDate.setDate(estimatedDate.getDate() + estimatedDays);
+  const isDelivered = order.orderStatus === 'delivered';
+  // A date the admin set wins; otherwise the window from Settings, counted from the order date
+  const deliveryEstimate = order.estimatedDelivery
+    ? longDate(order.estimatedDelivery)
+    : deliveryWindow(order.createdAt, settings?.shipping?.estimatedDeliveryDays);
 
   return (
     <ClientLayout>
@@ -206,28 +225,29 @@ export default function OrderConfirmationPage() {
                   </p>
                 </div>
 
-                <div>
-                  <h2 className="text-xs font-light uppercase tracking-wider text-gray-600 mb-2 flex items-center gap-1">
-                    <Calendar className="h-4 w-4" strokeWidth={1.5} />
-                    Estimated Delivery
-                  </h2>
-                  <p className="text-lg font-light text-[#7e1219]">
-                    {order.estimatedDelivery
-                      ? new Date(order.estimatedDelivery).toLocaleDateString(
-                          'en-IN',
-                          {
-                            year: 'numeric',
-                            month: 'long',
-                            day: 'numeric',
-                          }
-                        )
-                      : estimatedDate.toLocaleDateString('en-IN', {
-                          year: 'numeric',
-                          month: 'long',
-                          day: 'numeric',
-                        })}
-                  </p>
-                </div>
+                {isDelivered ? (
+                  <div>
+                    <h2 className="text-xs font-light uppercase tracking-wider text-gray-600 mb-2 flex items-center gap-1">
+                      <Calendar className="h-4 w-4" strokeWidth={1.5} />
+                      Delivered
+                    </h2>
+                    <p className="text-lg font-light text-[#7e1219]" data-testid="order-delivery">
+                      {order.deliveredAt ? longDate(order.deliveredAt) : 'Delivered'}
+                    </p>
+                  </div>
+                ) : (
+                  !isCancelled && (
+                    <div>
+                      <h2 className="text-xs font-light uppercase tracking-wider text-gray-600 mb-2 flex items-center gap-1">
+                        <Calendar className="h-4 w-4" strokeWidth={1.5} />
+                        Estimated Delivery
+                      </h2>
+                      <p className="text-lg font-light text-[#7e1219]" data-testid="order-delivery">
+                        {deliveryEstimate}
+                      </p>
+                    </div>
+                  )
+                )}
 
                 <div>
                   <h2 className="text-xs font-light uppercase tracking-wider text-gray-600 mb-2">
