@@ -1,0 +1,186 @@
+# CI: the gate every change to development, staging and main must pass.
+#
+# What it gates (any failure fails the run; nothing here is allowed to fail open):
+#   backend   npm ci, then the API test suite (node --test, in-memory MongoDB)
+#   frontend  npm ci, TypeScript (tsc --noEmit), unit tests, the lint gate (fails when ESLint
+#             errors rise above frontend/lint-baseline.json), and a production next build
+#   e2e       the Playwright suite on a phone and a desktop project: the real backend on an
+#             in-memory MongoDB and the built frontend, with Razorpay, Cloudinary and mail
+#             stubbed; no deployed backend is ever called. The report and traces are uploaded
+#             when it fails.
+#   deploy-*  only on a push to main (production) or staging, and only after all three jobs
+#             pass: triggers the Render deploy hook. Vercel deploys the frontend on its own.
+
+name: CI
+
+on:
+  push:
+    branches: [development, staging, main]
+  pull_request:
+    branches: [development, staging, main]
+
+# Zero trust: the jobs only read the repository
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '22'
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Cache the MongoDB binary used by mongodb-memory-server
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
+
+      - run: npm ci
+
+      - name: API tests
+        run: npm test
+
+  frontend:
+    name: Frontend checks and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Lint (fails when errors rise above lint-baseline.json)
+        run: npm run lint:gate
+
+      - name: Production build
+        run: npm run build
+        env:
+          # A build that can only ever talk to a local backend: CI never reaches a deployed one
+          NEXT_PUBLIC_API_URL: http://localhost:5055/api
+
+  e2e:
+    name: End-to-end (phone and desktop)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+            e2e/package-lock.json
+
+      - name: Cache the MongoDB binary used by mongodb-memory-server
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+
+      - name: Install backend, frontend and e2e dependencies
+        run: |
+          npm ci --prefix backend
+          npm ci --prefix frontend
+          npm ci --prefix e2e
+
+      - name: Install Chromium with its system dependencies
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Chromium's system dependencies (browser restored from cache)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: e2e
+        run: npx playwright install-deps chromium
+
+      - name: Playwright (global setup starts the stack and builds the frontend)
+        working-directory: e2e
+        run: npx playwright test
+
+      - name: Upload the Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.run_id }}
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+
+  deploy-production:
+    name: Deploy backend (production)
+    needs: [backend, frontend, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger the Render deploy hook
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_PROD }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_PROD is not set; Render's own auto-deploy is relied on"
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK" > /dev/null
+
+  deploy-staging:
+    name: Deploy backend (staging)
+    needs: [backend, frontend, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger the Render deploy hook
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_STAGING }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_STAGING is not set; Render's own auto-deploy is relied on"
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK" > /dev/null
