@@ -278,6 +278,73 @@ const getOrder = async (req, res, next) => {
   }
 };
 
+/**
+ * Prices a cart exactly as an order would be charged, without writing anything: the lines are
+ * merged per product, priced from the database, the coupon is checked against the server-side
+ * subtotal, and shipping and tax come from the admin Settings. createOrder and quoteOrder both
+ * use it, so the checkout can show the amount the order will be charged.
+ * Throws an error with a `status` (400 or 404) and, for a coupon problem, `field: 'couponCode'`.
+ */
+const priceCart = async ({ items, couponCode }) => {
+  // One line per product, so two lines of the same piece cannot each pass the stock check
+  const lines = mergeOrderLines(items);
+
+  const products = await Product.find({ _id: { $in: lines.map((line) => line.product) } }).lean();
+  const productsById = new Map(products.map((product) => [product._id.toString(), product]));
+
+  // Price every line from the database; prices sent by the client are ignored
+  let subtotal = 0;
+  const orderItems = [];
+  for (const line of lines) {
+    const product = productsById.get(line.product);
+    if (!product) {
+      throw httpError(404, `Product not found: ${line.product}`);
+    }
+    if (!product.isActive) {
+      throw httpError(400, `${product.name} is no longer available`);
+    }
+    if (product.stock < line.quantity) {
+      throw httpError(400, `Only ${Math.max(0, product.stock)} left of ${product.name}`);
+    }
+
+    // Calculate final price (after discount)
+    const finalPrice = roundMoney(
+      product.discount > 0 ? product.price - (product.price * product.discount) / 100 : product.price
+    );
+    const itemSubtotal = roundMoney(finalPrice * line.quantity);
+    subtotal = roundMoney(subtotal + itemSubtotal);
+    line.name = product.name;
+
+    orderItems.push({
+      product: product._id,
+      name: product.name,
+      image: product.images?.[0]?.url || '',
+      price: finalPrice,
+      quantity: line.quantity,
+      subtotal: itemSubtotal,
+    });
+  }
+
+  // Coupon: same rules as POST /coupons/validate, applied to the server-side subtotal
+  let coupon = null;
+  let discount = 0;
+  if (couponCode !== undefined && couponCode !== null && couponCode !== '') {
+    try {
+      const result = await evaluateCoupon(couponCode, subtotal);
+      coupon = result.coupon;
+      discount = result.discountAmount;
+    } catch (error) {
+      if (error.name !== 'CouponError') throw error;
+      // An unusable coupon is a bad request here, whatever validate would answer
+      throw Object.assign(httpError(400, error.message), { field: 'couponCode' });
+    }
+  }
+
+  const rules = await loadPricingRules();
+  const { shippingCharge, tax, totalAmount } = priceOrder({ subtotal, discount }, rules);
+  return { lines, orderItems, subtotal, coupon, discount, rules, shippingCharge, tax, totalAmount };
+};
+
 // @desc    Get user's orders
 // @route   GET /api/orders/my-orders
 // @access  Private
@@ -344,71 +411,8 @@ const createOrder = async (req, res, next) => {
       });
     }
 
-    // One line per product, so two lines of the same piece cannot each pass the stock check
-    const lines = mergeOrderLines(items);
-
-    const products = await Product.find({ _id: { $in: lines.map((line) => line.product) } }).lean();
-    const productsById = new Map(products.map((product) => [product._id.toString(), product]));
-
-    // Price every line from the database; prices sent by the client are ignored
-    let subtotal = 0;
-    const orderItems = [];
-    for (const line of lines) {
-      const product = productsById.get(line.product);
-      if (!product) {
-        return res.status(404).json({
-          success: false,
-          message: `Product not found: ${line.product}`,
-        });
-      }
-      if (!product.isActive) {
-        return res.status(400).json({
-          success: false,
-          message: `${product.name} is no longer available`,
-        });
-      }
-      if (product.stock < line.quantity) {
-        return res.status(400).json({
-          success: false,
-          message: `Only ${Math.max(0, product.stock)} left of ${product.name}`,
-        });
-      }
-
-      // Calculate final price (after discount)
-      const finalPrice = roundMoney(
-        product.discount > 0 ? product.price - (product.price * product.discount) / 100 : product.price
-      );
-      const itemSubtotal = roundMoney(finalPrice * line.quantity);
-      subtotal = roundMoney(subtotal + itemSubtotal);
-      line.name = product.name;
-
-      orderItems.push({
-        product: product._id,
-        name: product.name,
-        image: product.images?.[0]?.url || '',
-        price: finalPrice,
-        quantity: line.quantity,
-        subtotal: itemSubtotal,
-      });
-    }
-
-    // Coupon: same rules as POST /coupons/validate, applied to the server-side subtotal
-    let coupon = null;
-    let discount = 0;
-    if (couponCode !== undefined && couponCode !== null && couponCode !== '') {
-      try {
-        const result = await evaluateCoupon(couponCode, subtotal);
-        coupon = result.coupon;
-        discount = result.discountAmount;
-      } catch (error) {
-        if (error.name !== 'CouponError') throw error;
-        // An unusable coupon is a bad request here, whatever validate would answer
-        return res.status(400).json({ success: false, message: error.message });
-      }
-    }
-
-    const rules = await loadPricingRules();
-    const { shippingCharge, tax, totalAmount } = priceOrder({ subtotal, discount }, rules);
+    const { lines, orderItems, subtotal, coupon, discount, rules, shippingCharge, tax, totalAmount } =
+      await priceCart({ items, couponCode });
 
     if (paymentMethod === 'cod') {
       const refusal = codRefusal(totalAmount, rules);
@@ -479,6 +483,50 @@ const createOrder = async (req, res, next) => {
       return res.status(error.status).json({ success: false, message: error.message });
     }
     logger.error('Error creating order:', error);
+    next(error);
+  }
+};
+
+// @desc    Price a cart without placing an order: what POST /orders would charge
+// @route   POST /api/orders/quote
+// @access  Private
+// Request:  { items: [{ product, quantity }], couponCode?, paymentMethod? }
+// Response: 200 { success, data: { items, subtotal, discount, couponCode, shippingCharge, tax,
+//           totalAmount, cod: { available, reason } } }
+// Errors:   400 (stock, inactive product, unusable coupon: errors[0].field 'couponCode'), 404 (no such product)
+const quoteOrder = async (req, res, next) => {
+  try {
+    const { items, couponCode } = req.body;
+    const { orderItems, subtotal, coupon, discount, rules, shippingCharge, tax, totalAmount } =
+      await priceCart({ items, couponCode });
+    const refusal = codRefusal(totalAmount, rules);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        items: orderItems.map(({ product, name, price, quantity, subtotal: lineTotal }) => ({
+          product,
+          name,
+          price,
+          quantity,
+          subtotal: lineTotal,
+        })),
+        subtotal,
+        discount,
+        couponCode: coupon ? coupon.code : null,
+        shippingCharge,
+        tax,
+        totalAmount,
+        cod: { available: refusal === null, reason: refusal },
+      },
+    });
+  } catch (error) {
+    if (error.status) {
+      const body = { success: false, message: error.message };
+      if (error.field) body.errors = [{ field: error.field, message: error.message }];
+      return res.status(error.status).json(body);
+    }
+    logger.error('Error quoting order:', error);
     next(error);
   }
 };
@@ -707,6 +755,7 @@ module.exports = {
   getOrder,
   getMyOrders,
   createOrder,
+  quoteOrder,
   updateOrderStatus,
   updatePaymentStatus,
   addTrackingInfo,
