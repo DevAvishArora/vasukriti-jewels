@@ -14,6 +14,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { cartSubtotal, useCartStore } from '@/store/cart-store';
 import { categoryName } from '@/lib/product';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+import { freeShippingLine } from '@/lib/pricing';
 
 interface CartDrawerProps {
   readonly open: boolean;
@@ -27,6 +29,8 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
 
   // Derived from the items on every render, so it follows every add, remove and quantity change
   const subtotal = cartSubtotal(items);
+  const { rules } = useStoreSettings();
+  const shippingLine = freeShippingLine(rules);
 
   const handleQuantityChange = (productId: string, newQuantity: number) => {
     if (newQuantity >= 1) {
@@ -130,6 +134,8 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                       <div className="mt-2 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <button
+                            type="button"
+                            aria-label={`Decrease quantity of ${item.product.name}`}
                             onClick={() =>
                               handleQuantityChange(
                                 item.product._id,
@@ -147,6 +153,8 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                           </span>
 
                           <button
+                            type="button"
+                            aria-label={`Increase quantity of ${item.product.name}`}
                             onClick={() =>
                               handleQuantityChange(
                                 item.product._id,
@@ -197,7 +205,8 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
               </div>
 
               <p className="text-xs text-gray-400 text-center font-light">
-                Shipping and taxes calculated at checkout
+                {/* Prices include GST (owner decision): nothing is added on top but shipping */}
+                Prices include GST.{shippingLine ? ` ${shippingLine}.` : ' Shipping is calculated at checkout.'}
               </p>
 
               {/* Action Buttons */}
