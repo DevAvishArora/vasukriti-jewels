@@ -3,7 +3,7 @@ export interface User {
   fullName: string;
   email: string;
   phone?: string;
-  role: 'customer' | 'admin';
+  role: 'customer' | 'admin' | 'staff';
   avatar?: string;
   isVerified: boolean;
   addresses?: Address[];

@@ -3,7 +3,16 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
-  
+
+  // lib/api-config.ts picks the backend from these. Vercel always sets VERCEL_ENV and
+  // VERCEL_GIT_COMMIT_REF at build time; copying them here means the choice does not depend on the
+  // project's "expose system environment variables" switch.
+  env: {
+    NEXT_PUBLIC_VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.VERCEL_ENV || '',
+    NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF:
+      process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF || process.env.VERCEL_GIT_COMMIT_REF || '',
+  },
+
   // Optimize images
   images: {
     remotePatterns: [

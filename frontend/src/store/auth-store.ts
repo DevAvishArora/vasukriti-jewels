@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import axiosInstance from '@/lib/axios-instance';
+import axiosInstance, { AUTH_EXPIRED_EVENT } from '@/lib/axios-instance';
 import type { User, AuthState, LoginCredentials, RegisterData } from '@/types';
 
 interface AuthStore extends AuthState {
@@ -77,6 +77,7 @@ export const useAuthStore = create<AuthStore>()(
       },
 
       logout: () => {
+        // Only the session keys: the cart and wishlist stay
         localStorage.removeItem('token');
         localStorage.removeItem('refreshToken');
         set({
@@ -104,8 +105,10 @@ export const useAuthStore = create<AuthStore>()(
             token,
             isAuthenticated: true,
           });
-        } catch {
-          // Clear auth state on error
+        } catch (error) {
+          // A network error or a server fault is not a logout: keep the session and try again later
+          const status = (error as { response?: { status?: number } }).response?.status;
+          if (status !== 401 && status !== 403) return;
           localStorage.removeItem('token');
           localStorage.removeItem('refreshToken');
           set({
@@ -132,3 +135,11 @@ export const useAuthStore = create<AuthStore>()(
     }
   )
 );
+
+// The API client ends the session when a token refresh fails; mirror that in the store
+if (globalThis.window !== undefined) {
+  globalThis.window.addEventListener(AUTH_EXPIRED_EVENT, () => {
+    useAuthStore.setState({ user: null, token: null, refreshToken: null, isAuthenticated: false });
+  });
+}
+
