@@ -17,11 +17,12 @@ interface Product {
   images: string[];
   price: number;
   discountPrice?: number;
+  // null when the product's category was deleted or never linked
   category: {
     _id: string;
     name: string;
     slug: string;
-  };
+  } | null;
   rating: number;
   reviewCount: number;
 }

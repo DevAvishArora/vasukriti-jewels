@@ -16,9 +16,10 @@ interface Product {
   slug: string;
   image: string;
   price: number;
+  // null when the product's category was deleted or never linked
   category: {
     name: string;
-  };
+  } | null;
 }
 
 interface SearchAutocompleteProps {
@@ -300,7 +301,9 @@ export function SearchAutocomplete({ onClose }: SearchAutocompleteProps) {
                         <p className="text-sm font-medium text-gray-900 truncate">
                           {product.name}
                         </p>
-                        <p className="text-xs text-gray-500">{product.category.name}</p>
+                        {product.category?.name && (
+                          <p className="text-xs text-gray-500">{product.category.name}</p>
+                        )}
                       </div>
                       <div className="text-sm font-semibold text-amber-600">
                         ₹{product.price.toLocaleString()}

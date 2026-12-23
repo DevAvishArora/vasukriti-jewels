@@ -2,23 +2,21 @@
 
 import { ClientLayout } from '@/components/client/client-layout';
 import { motion } from 'framer-motion';
-import { Truck, PackageCheck, RotateCcw, Clock, MapPin, Shield } from 'lucide-react';
+import { Truck, RotateCcw, Clock, MapPin, Shield } from 'lucide-react';
+import { ShippingChargesText } from '@/components/client/shipping-charges-text';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+import { freeShippingLine } from '@/lib/pricing';
 
 export default function ShippingPage() {
+  // Shipping costs come from the store settings, the same rules the checkout charges
+  const { rules } = useStoreSettings();
   const shippingMethods = [
     {
       icon: Truck,
       title: 'Standard Delivery',
       time: '5-7 Business Days',
-      cost: 'Free on orders above ₹5,000',
+      cost: freeShippingLine(rules) ?? 'Shown at checkout',
       description: 'Reliable delivery to your doorstep with tracking',
-    },
-    {
-      icon: PackageCheck,
-      title: 'Express Delivery',
-      time: '2-3 Business Days',
-      cost: '₹500 (Select locations)',
-      description: 'Faster delivery for urgent orders',
     },
   ];
 
@@ -128,10 +126,9 @@ export default function ShippingPage() {
             <div>
               <h3 className="text-xl font-light text-gray-900 mb-3">Shipping Charges</h3>
               <ul className="list-disc pl-6 space-y-2">
-                <li>Free shipping on orders above ₹5,000</li>
-                <li>Standard delivery: ₹150 for orders below ₹5,000</li>
-                <li>Express delivery: ₹500 (where available)</li>
-                <li>International shipping: Calculated at checkout based on destination</li>
+                <li>
+                  <ShippingChargesText />
+                </li>
               </ul>
             </div>
           </div>
@@ -153,7 +150,7 @@ export default function ShippingPage() {
               <div>
                 <h3 className="text-xl font-light text-gray-900 mb-3">30-Day Return Window</h3>
                 <p>
-                  We accept returns within 30 days of delivery for most products. The item must be in original condition with all tags, certificates, and packaging intact.
+                  We accept returns within 30 days of delivery for most products. The item must be in original condition with all tags and packaging intact.
                 </p>
               </div>
 
@@ -172,7 +169,7 @@ export default function ShippingPage() {
                 <ul className="list-disc pl-6 space-y-2">
                   <li>Customized or personalized jewelry</li>
                   <li>Items worn or showing signs of use</li>
-                  <li>Products without original packaging or certificates</li>
+                  <li>Products without original packaging</li>
                   <li>Sale or clearance items (unless defective)</li>
                 </ul>
               </div>
@@ -230,14 +227,6 @@ export default function ShippingPage() {
               </h3>
               <p className="text-sm font-light opacity-90">
                 Free quality inspection and maintenance recommendations
-              </p>
-            </div>
-            <div>
-              <h3 className="text-lg font-light uppercase tracking-wider mb-2">
-                Certificate Reissue
-              </h3>
-              <p className="text-sm font-light opacity-90">
-                Lost your certificate? We&apos;ll help you get a duplicate
               </p>
             </div>
           </div>

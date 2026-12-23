@@ -104,20 +104,10 @@ export default function TermsPage() {
               </p>
             </section>
 
-            {/* Authenticity and Certification */}
-            <section>
-              <h2 className="text-2xl font-light tracking-wide text-gray-900 mb-4">
-                7. Authenticity and Certification
-              </h2>
-              <p>
-                All our jewelry is certified for authenticity and purity. We provide appropriate certification (BIS for gold, IGI/GIA for diamonds) with applicable products. Custom orders include detailed authenticity documentation.
-              </p>
-            </section>
-
             {/* Intellectual Property */}
             <section>
               <h2 className="text-2xl font-light tracking-wide text-gray-900 mb-4">
-                8. Intellectual Property
+                7. Intellectual Property
               </h2>
               <p>
                 All content on this website, including text, graphics, logos, images, and software, is the property of Vasukriti and is protected by copyright and other intellectual property laws. You may not reproduce, distribute, or create derivative works without our express written permission.
@@ -127,7 +117,7 @@ export default function TermsPage() {
             {/* Limitation of Liability */}
             <section>
               <h2 className="text-2xl font-light tracking-wide text-gray-900 mb-4">
-                9. Limitation of Liability
+                8. Limitation of Liability
               </h2>
               <p>
                 To the maximum extent permitted by law, Vasukriti shall not be liable for any indirect, incidental, special, consequential, or punitive damages arising out of your use of our website or products. Our total liability shall not exceed the amount paid by you for the specific product or service.
@@ -137,7 +127,7 @@ export default function TermsPage() {
             {/* Dispute Resolution */}
             <section>
               <h2 className="text-2xl font-light tracking-wide text-gray-900 mb-4">
-                10. Dispute Resolution
+                9. Dispute Resolution
               </h2>
               <p>
                 Any disputes arising out of or relating to these Terms shall be resolved through good faith negotiations. If a resolution cannot be reached, disputes shall be subject to the exclusive jurisdiction of courts in Mumbai, India.
@@ -147,7 +137,7 @@ export default function TermsPage() {
             {/* Modifications */}
             <section>
               <h2 className="text-2xl font-light tracking-wide text-gray-900 mb-4">
-                11. Modifications to Terms
+                10. Modifications to Terms
               </h2>
               <p>
                 We reserve the right to modify these Terms at any time. Changes will be effective immediately upon posting to the website. Your continued use of the website after any changes constitutes acceptance of the modified Terms.
@@ -157,7 +147,7 @@ export default function TermsPage() {
             {/* Contact Information */}
             <section>
               <h2 className="text-2xl font-light tracking-wide text-gray-900 mb-4">
-                12. Contact Us
+                11. Contact Us
               </h2>
               <p>
                 If you have any questions about these Terms and Conditions, please contact us:

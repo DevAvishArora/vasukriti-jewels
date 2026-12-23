@@ -1,39 +1,39 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { CheckCircle2, Package, Home, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ClientLayout } from '@/components/client/client-layout';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+import { freeShippingLine } from '@/lib/pricing';
 
 function ThankYouContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
-  const [orderNumber, setOrderNumber] = useState<string>('');
-  const [orderId, setOrderId] = useState<string>('');
+  const { rules } = useStoreSettings();
+  const orderId = searchParams.get('orderId') ?? '';
+  const orderNumber = searchParams.get('orderNumber') ?? '';
+  const paymentPending = searchParams.get('payment') === 'pending';
+  const shippingLine = freeShippingLine(rules);
 
-  useEffect(() => {
-    const id = searchParams.get('orderId');
-    const orderNum = searchParams.get('orderNumber');
-    
-    if (id) {
-      setOrderId(id);
-    }
-    
-    if (orderNum) {
-      setOrderNumber(orderNum);
-    }
-
-    // Redirect to home after 10 seconds
-    const timeout = setTimeout(() => {
-      router.push('/');
-    }, 10000);
-
-    return () => clearTimeout(timeout);
-  }, [searchParams, router]);
+  // Reached without an order (a bookmark, a typed URL): do not claim an order was placed
+  if (!orderId) {
+    return (
+      <ClientLayout>
+        <div className="max-w-2xl mx-auto px-4 py-24 text-center space-y-4">
+          <h1 className="text-2xl font-light text-gray-900">No order to show</h1>
+          <p className="text-gray-600">Your orders are listed in your account.</p>
+          <div className="flex gap-4 justify-center">
+            <Link href="/account/orders" className="underline">My Orders</Link>
+            <Link href="/shop" className="underline">Continue Shopping</Link>
+          </div>
+        </div>
+      </ClientLayout>
+    );
+  }
 
   return (
     <ClientLayout>
@@ -72,7 +72,9 @@ function ThankYouContent() {
                   transition={{ delay: 0.4 }}
                   className="text-lg text-gray-600 mb-6"
                 >
-                  Your order has been successfully placed
+                  {paymentPending
+                    ? 'Your order is placed. We are confirming your payment, which can take a few minutes.'
+                    : 'Your order has been successfully placed'}
                 </motion.p>
 
                 {orderNumber && (
@@ -148,16 +150,13 @@ function ThankYouContent() {
                   className="mt-10 pt-8 border-t border-gray-200"
                 >
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
-                    <div>
-                      <div className="text-2xl mb-2">🚚</div>
-                      <p className="font-semibold text-gray-900">Free Shipping</p>
-                      <p className="text-gray-600">On orders above ₹10,000</p>
-                    </div>
-                    <div>
-                      <div className="text-2xl mb-2">✨</div>
-                      <p className="font-semibold text-gray-900">Premium Quality</p>
-                      <p className="text-gray-600">Certified jewelry</p>
-                    </div>
+                    {shippingLine && (
+                      <div>
+                        <div className="text-2xl mb-2">🚚</div>
+                        <p className="font-semibold text-gray-900">Shipping</p>
+                        <p className="text-gray-600">{shippingLine}</p>
+                      </div>
+                    )}
                     <div>
                       <div className="text-2xl mb-2">🔒</div>
                       <p className="font-semibold text-gray-900">Secure Payment</p>
@@ -166,15 +165,6 @@ function ThankYouContent() {
                   </div>
                 </motion.div>
 
-                {/* Auto-redirect message */}
-                <motion.p
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 1 }}
-                  className="text-xs text-gray-500 mt-6"
-                >
-                  You will be redirected to the homepage in 10 seconds...
-                </motion.p>
               </CardContent>
             </Card>
           </motion.div>

@@ -220,21 +220,6 @@ export function Testimonials() {
           </div>
         </div>
 
-        {/* Trust Badge */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.4, delay: 0.4 }}
-          className="text-center"
-        >
-          <div className="inline-flex items-center gap-2 px-6 py-3 bg-white border-2" style={{ borderColor: '#7e1219' }}>
-            <Star className="h-4 w-4" fill="#7e1219" stroke="#7e1219" strokeWidth={1} />
-            <span className="text-xs font-light uppercase tracking-wider" style={{ color: '#7e1219' }}>
-              Rated 4.9/5 from 2,500+ reviews
-            </span>
-          </div>
-        </motion.div>
       </div>
     </section>
   );

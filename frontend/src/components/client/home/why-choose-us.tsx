@@ -30,8 +30,6 @@ interface Feature {
 
 export function WhyChooseUs() {
   const [features, setFeatures] = useState<Feature[]>([
-    { _id: '1', title: 'Certified Jewelry', description: 'BIS Hallmarked & Certified', icon: 'shield', order: 1 },
-    { _id: '2', title: 'Free Shipping', description: 'On all orders across India', icon: 'truck', order: 2 },
     { _id: '3', title: 'Lifetime Warranty', description: 'Manufacturing defects covered', icon: 'award', order: 3 },
     { _id: '4', title: 'Easy Returns', description: '15-day return policy', icon: 'refresh', order: 4 },
   ]);

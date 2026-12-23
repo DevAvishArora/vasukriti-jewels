@@ -14,11 +14,12 @@ interface SearchProduct {
   slug: string;
   images: Array<{ url: string }>;
   price: number;
-  discountPrice?: number;
+  finalPrice?: number;
+  // null when the product's category was deleted or never linked
   category: {
     name: string;
     slug: string;
-  };
+  } | null;
 }
 
 interface SearchDialogProps {
@@ -167,12 +168,14 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
                       <h4 className="text-sm font-light text-gray-900 truncate">
                         {product.name}
                       </h4>
-                      <p className="text-xs text-gray-500 font-light uppercase tracking-wider mt-1">
-                        {product.category.name}
-                      </p>
+                      {product.category?.name && (
+                        <p className="text-xs text-gray-500 font-light uppercase tracking-wider mt-1">
+                          {product.category.name}
+                        </p>
+                      )}
                     </div>
                     <div className="text-sm font-light text-gray-900">
-                      ₹{product.discountPrice || product.price}
+                      ₹{(product.finalPrice || product.price).toLocaleString('en-IN')}
                     </div>
                   </Link>
                 ))}

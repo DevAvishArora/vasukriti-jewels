@@ -278,12 +278,6 @@ export default function DynamicAboutContent({ content }: DynamicAboutContentProp
               </p>
             </FadeIn>
           )}
-          <FadeIn delay={0.5}>
-            <div className="flex items-center gap-2 text-[#7e1219]">
-              <Sparkles className="h-5 w-5" strokeWidth={1.5} />
-              <span className="font-light">Established 2003</span>
-            </div>
-          </FadeIn>
         </div>
       </section>
 

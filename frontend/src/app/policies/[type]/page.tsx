@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ChevronLeft, FileText, Truck, RotateCcw, Shield, FileCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ClientLayout } from '@/components/client/client-layout';
+import { ShippingChargesText } from '@/components/client/shipping-charges-text';
 
 const policies = {
   shipping: {
@@ -21,7 +22,9 @@ const policies = {
       },
       {
         heading: 'Shipping Charges',
-        text: 'Free shipping on all orders above ₹10,000. Orders below ₹10,000 incur a flat shipping fee of ₹150. Express delivery costs an additional ₹500. International shipping charges vary based on destination.',
+        // Rendered from the store settings (see ShippingChargesText), never a hard-coded amount
+        text: '',
+        fromSettings: true,
       },
       {
         heading: 'Order Tracking',
@@ -29,7 +32,7 @@ const policies = {
       },
       {
         heading: 'Packaging',
-        text: 'All jewelry items are carefully packaged in elegant gift boxes with authenticity certificates. We ensure secure packaging to prevent any damage during transit. Insurance coverage is included for all shipments.',
+        text: 'All jewelry items are carefully packaged in elegant gift boxes. We ensure secure packaging to prevent any damage during transit. Insurance coverage is included for all shipments.',
       },
       {
         heading: 'Delivery Issues',
@@ -44,7 +47,7 @@ const policies = {
     content: [
       {
         heading: 'Return Window',
-        text: 'We offer a 7-day return policy from the date of delivery. To be eligible for a return, the product must be unused, in its original packaging, with all tags, certificates, and accessories intact.',
+        text: 'We offer a 7-day return policy from the date of delivery. To be eligible for a return, the product must be unused, in its original packaging, with all tags and accessories intact.',
       },
       {
         heading: 'Non-Returnable Items',
@@ -146,12 +149,12 @@ const policies = {
 
 type PolicyType = keyof typeof policies;
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { type: string };
-}): Promise<Metadata> {
-  const policy = policies[params.type as PolicyType];
+// Next 15+ passes params as a Promise
+type PolicyPageProps = { params: Promise<{ type: string }> };
+
+export async function generateMetadata({ params }: PolicyPageProps): Promise<Metadata> {
+  const { type } = await params;
+  const policy = policies[type as PolicyType];
   
   if (!policy) {
     return {
@@ -165,8 +168,9 @@ export async function generateMetadata({
   };
 }
 
-export default function PolicyPage({ params }: { params: { type: string } }) {
-  const policy = policies[params.type as PolicyType];
+export default async function PolicyPage({ params }: PolicyPageProps) {
+  const { type } = await params;
+  const policy = policies[type as PolicyType];
 
   if (!policy) {
     notFound();
@@ -214,7 +218,7 @@ export default function PolicyPage({ params }: { params: { type: string } }) {
                     {section.heading}
                   </h2>
                   <p className="text-gray-600 leading-relaxed whitespace-pre-line">
-                    {section.text}
+                    {'fromSettings' in section && section.fromSettings ? <ShippingChargesText /> : section.text}
                   </p>
                 </div>
               ))}
@@ -255,7 +259,7 @@ export default function PolicyPage({ params }: { params: { type: string } }) {
             </h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {Object.entries(policies)
-                .filter(([key]) => key !== params.type)
+                .filter(([key]) => key !== type)
                 .map(([key, value]) => {
                   const PolicyIcon = value.icon;
                   return (

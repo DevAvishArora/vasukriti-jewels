@@ -100,9 +100,9 @@ export default function EditProductPage() {
       const product: Product = response.data.data.product;
       
       // Extract category ID if it's populated
-      const categoryId = typeof product.category === 'string' 
-        ? product.category 
-        : product.category._id;
+      const categoryId = typeof product.category === 'string'
+        ? product.category
+        : product.category?._id ?? '';
 
       setFormData({
         name: product.name,

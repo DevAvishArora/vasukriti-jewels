@@ -26,11 +26,6 @@ const features = [
     description: 'Every piece meticulously crafted by master artisans',
   },
   {
-    icon: Shield,
-    title: 'BIS Hallmarked',
-    description: 'Certified purity and quality guaranteed',
-  },
-  {
     icon: Award,
     title: 'Heritage Design',
     description: 'Traditional craftsmanship meets modern elegance',
@@ -65,11 +60,10 @@ export function BrandStory() {
   const displayData = data || {
     image: '/images/brand-story.png',
     heading: 'Crafting Timeless Elegance',
-    paragraph1: 'For over three decades, Vasukriti has been synonymous with exceptional craftsmanship and timeless design. Each piece tells a story of heritage, artistry, and unwavering commitment to quality.',
+    paragraph1: 'Handcrafted jewellery inspired by tradition, designed for today.',
     paragraph2: 'Our master artisans blend traditional Indian jewelry-making techniques with contemporary aesthetics, creating pieces that transcend generations.',
     features: [
       { icon: 'Gem', title: 'Handcrafted Excellence', description: 'Every piece meticulously crafted by master artisans' },
-      { icon: 'Shield', title: 'BIS Hallmarked', description: 'Certified purity and quality guaranteed' },
       { icon: 'Award', title: 'Heritage Design', description: 'Traditional craftsmanship meets modern elegance' },
     ],
     ctaText: 'Discover Our Story',

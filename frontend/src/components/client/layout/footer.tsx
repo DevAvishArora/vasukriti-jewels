@@ -15,7 +15,7 @@ export function Footer() {
               VASUKRITI
             </Link>
             <p className="text-sm text-neutral-300 leading-relaxed">
-              Crafting timeless elegance with premium handcrafted jewelry since 2014.
+              Handcrafted jewellery inspired by tradition, designed for today.
             </p>
           </div>
 
