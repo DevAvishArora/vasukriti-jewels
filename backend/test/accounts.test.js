@@ -65,8 +65,8 @@ describe('BE-12 registration speed and AUTO_VERIFY_EMAIL', () => {
     assert.equal(res.status, 201);
     assert.ok(elapsed < 2000, `register took ${elapsed} ms`);
     assert.equal(res.body.data.user.isVerified, false);
-    // Both sends were started in the background
-    await new Promise((resolve) => setImmediate(resolve));
+    // Both sends were started in the background (each first reads the contact details from Settings)
+    for (let i = 0; i < 50 && sendAttempts < 2; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(sendAttempts, 2);
   });
 

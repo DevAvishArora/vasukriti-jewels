@@ -7,6 +7,23 @@ const {
   welcomeEmailTemplate,
   emailVerificationTemplate,
 } = require('./emailTemplates');
+const Settings = require('../models/Settings');
+
+/**
+ * The shop's contact email and phone from admin Settings, for the "Contact us" line of an email.
+ * When they cannot be read the email goes out without that line (logged), never with a made-up
+ * address.
+ * @returns {Promise<{ email: string, phone: string }>}
+ */
+const contactDetails = async () => {
+  try {
+    const settings = await Settings.findOne().select('contactEmail contactPhone').lean();
+    return { email: settings?.contactEmail || '', phone: settings?.contactPhone || '' };
+  } catch (error) {
+    logger.warn(`Email sent without contact details: settings could not be read (${error.message})`);
+    return { email: '', phone: '' };
+  }
+};
 
 /**
  * Send order confirmation email
@@ -19,7 +36,7 @@ const sendOrderConfirmation = async (order, user) => {
       from: `"Vasukriti" <${process.env.EMAIL_USER}>`,
       to: user.email,
       subject: `Order Confirmation - #${order.orderNumber}`,
-      html: orderConfirmationTemplate(order),
+      html: orderConfirmationTemplate(order, await contactDetails()),
     };
 
     const info = await transporter.sendMail(mailOptions);
@@ -43,7 +60,7 @@ const sendShippingUpdate = async (order, user, trackingInfo = null) => {
       from: `"Vasukriti" <${process.env.EMAIL_USER}>`,
       to: user.email,
       subject: `Your Order Has Been Shipped - #${order.orderNumber}`,
-      html: shippingUpdateTemplate(order, trackingInfo),
+      html: shippingUpdateTemplate(order, trackingInfo, await contactDetails()),
     };
 
     const info = await transporter.sendMail(mailOptions);
@@ -67,7 +84,7 @@ const sendPasswordReset = async (user, resetToken, resetUrl) => {
       from: `"Vasukriti" <${process.env.EMAIL_USER}>`,
       to: user.email,
       subject: 'Password Reset Request - Vasukriti',
-      html: passwordResetTemplate(resetUrl, user.name),
+      html: passwordResetTemplate(resetUrl, user.name, await contactDetails()),
     };
 
     const info = await transporter.sendMail(mailOptions);
@@ -89,7 +106,7 @@ const sendWelcomeEmail = async (user) => {
       from: `"Vasukriti" <${process.env.EMAIL_USER}>`,
       to: user.email,
       subject: 'Welcome to Vasukriti! ',
-      html: welcomeEmailTemplate(user.name),
+      html: welcomeEmailTemplate(user.name, await contactDetails()),
     };
 
     const info = await transporter.sendMail(mailOptions);
@@ -113,7 +130,7 @@ const sendVerificationEmail = async (user, verificationToken, verificationUrl) =
       from: `"Vasukriti" <${process.env.EMAIL_USER}>`,
       to: user.email,
       subject: 'Verify Your Email - Vasukriti',
-      html: emailVerificationTemplate(verificationUrl, user.name),
+      html: emailVerificationTemplate(verificationUrl, user.name, await contactDetails()),
     };
 
     const info = await transporter.sendMail(mailOptions);

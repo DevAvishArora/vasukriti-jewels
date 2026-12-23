@@ -161,8 +161,9 @@ const uiContent = {
     siteName: 'Vasukriti Jewels',
     siteDescription: 'Exquisite handcrafted jewelry - Where tradition meets contemporary design',
     siteKeywords: 'jewelry, gold jewelry, diamond jewelry, handcrafted jewelry, vasukriti',
-    contactEmail: 'info@vasukritijewels.com',
-    contactPhone: '+91 XXXXX XXXXX',
+    // Contact details are entered by the owner in admin Settings; never seeded with placeholders
+    contactEmail: '',
+    contactPhone: '',
     socialMedia: {
       facebook: '',
       instagram: '',
@@ -183,10 +184,6 @@ const uiContent = {
       freeShippingThreshold: 5000,
       standardShippingFee: 100,
       estimatedDeliveryDays: '7-10 business days',
-    },
-    returnPolicy: {
-      returnWindowDays: 7,
-      description: 'Items can be returned within 7 days of delivery in original condition',
     },
   },
 };

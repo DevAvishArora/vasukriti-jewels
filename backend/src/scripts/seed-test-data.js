@@ -183,12 +183,13 @@ const testData = {
     siteName: 'Vasukriti Jewels (TEST)',
     siteDescription: 'Test environment for jewelry e-commerce',
     siteKeywords: 'test, jewelry, demo',
-    contactEmail: 'test@vasukritijewels.com',
-    contactPhone: '+91 XXXXX XXXXX',
+    // Contact details are entered in admin Settings; never seeded with placeholders
+    contactEmail: '',
+    contactPhone: '',
     socialMedia: {
-      facebook: 'https://facebook.com/test',
-      instagram: 'https://instagram.com/test',
-      twitter: 'https://twitter.com/test',
+      facebook: '',
+      instagram: '',
+      twitter: '',
       pinterest: '',
       youtube: '',
     },
@@ -196,10 +197,6 @@ const testData = {
       freeShippingThreshold: 5000,
       standardShippingFee: 100,
       estimatedDeliveryDays: '7-10 business days',
-    },
-    returnPolicy: {
-      returnWindowDays: 7,
-      description: 'Test return policy',
     },
   },
 };

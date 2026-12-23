@@ -10,7 +10,31 @@ const esc = (value) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-const orderConfirmationTemplate = (order) => {
+/**
+ * The "Questions? Contact us" line, from the contact details in admin Settings. A detail that is
+ * empty is left out, and with neither an email nor a phone the line is left out entirely.
+ * @param {{ email?: string, phone?: string }} contact
+ * @param {string} color link colour of the template
+ * @param {string} lead the words before "Contact us"
+ */
+const contactLine = (contact, color, lead = 'Questions?') => {
+  const email = String(contact?.email ?? '').trim();
+  const phone = String(contact?.phone ?? '').trim();
+  const links = [];
+  if (email) {
+    links.push(`<a href="mailto:${esc(email)}" style="color: ${color}; text-decoration: none;">${esc(email)}</a>`);
+  }
+  if (phone) {
+    const dial = phone.replace(/[^\d+]/g, '');
+    links.push(`<a href="tel:${esc(dial)}" style="color: ${color}; text-decoration: none;">${esc(phone)}</a>`);
+  }
+  if (links.length === 0) return '';
+  return `<p style="margin: 0 0 8px 0; color: #6b7280; font-size: 14px;">
+                ${lead} Contact us at ${links.join(' or ')}
+              </p>`;
+};
+
+const orderConfirmationTemplate = (order, contact = {}) => {
   const itemsHtml = order.items
     .map(
       (item) => `
@@ -120,9 +144,7 @@ const orderConfirmationTemplate = (order) => {
           <!-- Footer -->
           <tr>
             <td style="background-color: #f9fafb; padding: 30px; text-align: center; border-top: 1px solid #e5e7eb;">
-              <p style="margin: 0 0 8px 0; color: #6b7280; font-size: 14px;">
-                Questions? Contact us at <a href="mailto:support@vasukritijewels.com" style="color: #d97706; text-decoration: none;">support@vasukritijewels.com</a>
-              </p>
+              ${contactLine(contact, '#d97706')}
               <p style="margin: 0; color: #9ca3af; font-size: 12px;">
                 © ${new Date().getFullYear()} Vasukriti. All rights reserved.
               </p>
@@ -137,7 +159,7 @@ const orderConfirmationTemplate = (order) => {
   `;
 };
 
-const shippingUpdateTemplate = (order, trackingInfo) => {
+const shippingUpdateTemplate = (order, trackingInfo, contact = {}) => {
   return `
 <!DOCTYPE html>
 <html>
@@ -204,9 +226,7 @@ const shippingUpdateTemplate = (order, trackingInfo) => {
           <!-- Footer -->
           <tr>
             <td style="background-color: #f9fafb; padding: 30px; text-align: center; border-top: 1px solid #e5e7eb;">
-              <p style="margin: 0 0 8px 0; color: #6b7280; font-size: 14px;">
-                Questions? Contact us at <a href="mailto:support@vasukritijewels.com" style="color: #059669; text-decoration: none;">support@vasukritijewels.com</a>
-              </p>
+              ${contactLine(contact, '#059669')}
               <p style="margin: 0; color: #9ca3af; font-size: 12px;">
                 © ${new Date().getFullYear()} Vasukriti. All rights reserved.
               </p>
@@ -221,7 +241,7 @@ const shippingUpdateTemplate = (order, trackingInfo) => {
   `;
 };
 
-const passwordResetTemplate = (resetUrl, userName) => {
+const passwordResetTemplate = (resetUrl, userName, contact = {}) => {
   return `
 <!DOCTYPE html>
 <html>
@@ -277,9 +297,7 @@ const passwordResetTemplate = (resetUrl, userName) => {
           <!-- Footer -->
           <tr>
             <td style="background-color: #f9fafb; padding: 30px; text-align: center; border-top: 1px solid #e5e7eb;">
-              <p style="margin: 0 0 8px 0; color: #6b7280; font-size: 14px;">
-                Questions? Contact us at <a href="mailto:support@vasukritijewels.com" style="color: #7c3aed; text-decoration: none;">support@vasukritijewels.com</a>
-              </p>
+              ${contactLine(contact, '#7c3aed')}
               <p style="margin: 0; color: #9ca3af; font-size: 12px;">
                 © ${new Date().getFullYear()} Vasukriti. All rights reserved.
               </p>
@@ -294,7 +312,7 @@ const passwordResetTemplate = (resetUrl, userName) => {
   `;
 };
 
-const welcomeEmailTemplate = (userName) => {
+const welcomeEmailTemplate = (userName, contact = {}) => {
   return `
 <!DOCTYPE html>
 <html>
@@ -358,9 +376,7 @@ const welcomeEmailTemplate = (userName) => {
           <!-- Footer -->
           <tr>
             <td style="background-color: #f9fafb; padding: 30px; text-align: center; border-top: 1px solid #e5e7eb;">
-              <p style="margin: 0 0 8px 0; color: #6b7280; font-size: 14px;">
-                Need help? Contact us at <a href="mailto:support@vasukritijewels.com" style="color: #d97706; text-decoration: none;">support@vasukritijewels.com</a>
-              </p>
+              ${contactLine(contact, '#d97706', 'Need help?')}
               <p style="margin: 0; color: #9ca3af; font-size: 12px;">
                 © ${new Date().getFullYear()} Vasukriti. All rights reserved.
               </p>
@@ -375,7 +391,7 @@ const welcomeEmailTemplate = (userName) => {
   `;
 };
 
-const emailVerificationTemplate = (verificationUrl, userName) => {
+const emailVerificationTemplate = (verificationUrl, userName, contact = {}) => {
   return `
 <!DOCTYPE html>
 <html>
@@ -431,9 +447,7 @@ const emailVerificationTemplate = (verificationUrl, userName) => {
           <!-- Footer -->
           <tr>
             <td style="background-color: #f9fafb; padding: 30px; text-align: center; border-top: 1px solid #e5e7eb;">
-              <p style="margin: 0 0 8px 0; color: #6b7280; font-size: 14px;">
-                Questions? Contact us at <a href="mailto:support@vasukritijewels.com" style="color: #d97706; text-decoration: none;">support@vasukritijewels.com</a>
-              </p>
+              ${contactLine(contact, '#d97706')}
               <p style="margin: 0; color: #9ca3af; font-size: 12px;">
                 © ${new Date().getFullYear()} Vasukriti. All rights reserved.
               </p>
@@ -449,6 +463,7 @@ const emailVerificationTemplate = (verificationUrl, userName) => {
 };
 
 module.exports = {
+  contactLine,
   orderConfirmationTemplate,
   shippingUpdateTemplate,
   passwordResetTemplate,

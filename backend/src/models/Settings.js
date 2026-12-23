@@ -2,10 +2,11 @@ const mongoose = require('mongoose');
 
 const settingsSchema = new mongoose.Schema(
   {
-    // Site Information
+    // Site Information. Contact fields start empty: the owner enters the real ones in admin
+    // Settings, and the storefront shows nothing for a field that is empty.
     siteName: {
       type: String,
-      default: 'Vasukriti',
+      default: 'Vasukriti Jewels',
     },
     siteDescription: {
       type: String,
@@ -13,18 +14,20 @@ const settingsSchema = new mongoose.Schema(
     },
     contactEmail: {
       type: String,
-      default: 'contact@vasukritijewels.com',
+      trim: true,
+      default: '',
     },
     contactPhone: {
       type: String,
-      default: '+91 98765 43210',
+      trim: true,
+      default: '',
     },
     address: {
-      street: String,
-      city: String,
-      state: String,
-      zipCode: String,
-      country: { type: String, default: 'India' },
+      street: { type: String, trim: true, default: '' },
+      city: { type: String, trim: true, default: '' },
+      state: { type: String, trim: true, default: '' },
+      zipCode: { type: String, trim: true, default: '' },
+      country: { type: String, trim: true, default: '' },
     },
 
     // Business Settings
@@ -184,11 +187,11 @@ const settingsSchema = new mongoose.Schema(
 
     // Social Media Links
     socialMedia: {
-      facebook: String,
-      instagram: String,
-      twitter: String,
-      youtube: String,
-      pinterest: String,
+      facebook: { type: String, trim: true, default: '' },
+      instagram: { type: String, trim: true, default: '' },
+      twitter: { type: String, trim: true, default: '' },
+      youtube: { type: String, trim: true, default: '' },
+      pinterest: { type: String, trim: true, default: '' },
     },
 
     // SEO Settings
