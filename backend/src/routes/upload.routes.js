@@ -10,13 +10,13 @@ const {
 
 // @route   POST /api/upload/image
 // @desc    Upload single image
-// @access  Private
-router.post('/image', protect, uploadMiddleware.single('image'), uploadImage);
+// @access  Private/Admin (checked before the file is read)
+router.post('/image', protect, admin, uploadMiddleware.single('image'), uploadImage);
 
 // @route   POST /api/upload/images
 // @desc    Upload multiple images
-// @access  Private
-router.post('/images', protect, uploadMiddleware.array('images', 10), uploadImages);
+// @access  Private/Admin (checked before the files are read)
+router.post('/images', protect, admin, uploadMiddleware.array('images', 10), uploadImages);
 
 // @route   DELETE /api/upload/image/:publicId
 // @desc    Delete image from Cloudinary

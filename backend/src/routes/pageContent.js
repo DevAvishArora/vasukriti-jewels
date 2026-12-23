@@ -4,18 +4,18 @@ const PageContent = require('../models/PageContent');
 const { protect, admin } = require('../middleware/auth.middleware');
 
 // @route   GET /api/page-content
-// @desc    Get all page content (public)
-// @access  Public
-router.get('/', async (req, res) => {
+// @desc    Get all page content, drafts included
+// @access  Admin only (the public site reads one active page at a time, below)
+router.get('/', protect, admin, async (req, res) => {
   try {
     const { page, isActive } = req.query;
     
     const query = {};
-    if (page) query.page = page;
+    if (typeof page === 'string' && page) query.page = page;
     if (isActive !== undefined) query.isActive = isActive === 'true';
     
     const content = await PageContent.find(query)
-      .populate('lastUpdatedBy', 'name email')
+      .populate('lastUpdatedBy', 'fullName email')
       .sort({ page: 1 });
     
     res.json({
@@ -28,20 +28,19 @@ router.get('/', async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch page content',
-      error: error.message,
     });
   }
 });
 
 // @route   GET /api/page-content/:page
-// @desc    Get specific page content by page name
-// @access  Public
+// @desc    Get one active page's content
+// @access  Public (published pages only; the editor is never included)
 router.get('/:page', async (req, res) => {
   try {
     const content = await PageContent.findOne({ 
       page: req.params.page,
       isActive: true 
-    }).populate('lastUpdatedBy', 'name email');
+    }).select('-lastUpdatedBy');
     
     if (!content) {
       return res.status(404).json({
@@ -59,7 +58,6 @@ router.get('/:page', async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch page content',
-      error: error.message,
     });
   }
 });
@@ -132,7 +130,7 @@ router.put('/:page', protect, admin, async (req, res) => {
     await content.save();
     
     const updatedContent = await PageContent.findById(content._id)
-      .populate('lastUpdatedBy', 'name email');
+      .populate('lastUpdatedBy', 'fullName email');
     
     res.json({
       success: true,

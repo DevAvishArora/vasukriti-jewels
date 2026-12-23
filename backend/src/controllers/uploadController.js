@@ -1,6 +1,51 @@
 const cloudinary = require('../config/cloudinary');
 const multer = require('multer');
 const streamifier = require('streamifier');
+const logger = require('../utils/logger');
+
+/**
+ * Raster image types the shop accepts. SVG is refused: it can carry script and would be served
+ * from the shop's CDN. The client's mimetype is only a first filter; detectImageType checks the bytes.
+ */
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+
+/** Cloudinary folders the admin panel uploads into; anything else is refused. */
+const ALLOWED_FOLDERS = new Set([
+  'vasukriti-jewels',
+  'products',
+  'categories',
+  'hero',
+  'brand-story',
+  'cms',
+  'static',
+]);
+const DEFAULT_FOLDER = 'vasukriti-jewels';
+
+/**
+ * Identifies an image from its first bytes (magic numbers).
+ * @param {Buffer} buffer
+ * @returns {string|null} the image MIME type, or null when the bytes are not an allowed image
+ */
+const detectImageType = (buffer) => {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
+  if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return 'image/png';
+  }
+  const ascii = buffer.subarray(0, 12).toString('latin1');
+  if (ascii.startsWith('GIF87a') || ascii.startsWith('GIF89a')) return 'image/gif';
+  if (ascii.startsWith('RIFF') && ascii.slice(8, 12) === 'WEBP') return 'image/webp';
+  if (ascii.slice(4, 8) === 'ftyp' && ['avif', 'avis'].includes(ascii.slice(8, 12))) return 'image/avif';
+  return null;
+};
+
+const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
+
+/** The upload folder from the request body, or null when it is not on the allow-list. */
+const resolveFolder = (folder) => {
+  if (folder === undefined || folder === '') return DEFAULT_FOLDER;
+  return typeof folder === 'string' && ALLOWED_FOLDERS.has(folder) ? folder : null;
+};
 
 // Configure multer for memory storage
 const storage = multer.memoryStorage();
@@ -8,28 +53,52 @@ const upload = multer({
   storage,
   limits: {
     fileSize: 5 * 1024 * 1024, // 5MB limit
+    files: 10,
   },
   fileFilter: (req, file, cb) => {
-    // Allow only images
-    if (file.mimetype.startsWith('image/')) {
+    if (ALLOWED_MIME_TYPES.has(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('Only image files are allowed'), false);
+      cb(badRequest('Only JPEG, PNG, WebP, GIF or AVIF images are allowed'), false);
     }
   },
 });
 
+/** Checks every uploaded file's bytes really are an allowed image. Returns an error message or null. */
+const rejectNonImages = (files) => {
+  for (const file of files) {
+    if (!detectImageType(file.buffer)) {
+      return `${file.originalname || 'File'} is not a valid JPEG, PNG, WebP, GIF or AVIF image`;
+    }
+  }
+  return null;
+};
+
+const uploadBuffer = (buffer, folder) =>
+  new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      { folder, resource_type: 'image' },
+      (error, result) => {
+        if (error) return reject(error);
+        return resolve({
+          url: result.secure_url,
+          publicId: result.public_id,
+          width: result.width,
+          height: result.height,
+          format: result.format,
+        });
+      }
+    );
+    streamifier.createReadStream(buffer).pipe(uploadStream);
+  });
+
 /**
  * Upload single image to Cloudinary
  * @route POST /api/upload/image
- * @access Private
+ * @access Private/Admin
  */
 exports.uploadImage = async (req, res) => {
   try {
-    console.log('Upload request received');
-    console.log('File:', req.file);
-    console.log('Body:', req.body);
-    
     if (!req.file) {
       return res.status(400).json({
         success: false,
@@ -37,43 +106,22 @@ exports.uploadImage = async (req, res) => {
       });
     }
 
-    // Upload to Cloudinary using stream
-    const uploadStream = cloudinary.uploader.upload_stream(
-      {
-        folder: req.body.folder || 'vasukriti-jewels',
-        resource_type: 'image',
-      },
-      (error, result) => {
-        if (error) {
-          console.error('Cloudinary upload error:', error);
-          return res.status(500).json({
-            success: false,
-            message: 'Failed to upload image',
-            error: error.message,
-          });
-        }
+    const folder = resolveFolder(req.body?.folder);
+    if (!folder) {
+      return res.status(400).json({ success: false, message: 'Invalid upload folder' });
+    }
+    const invalid = rejectNonImages([req.file]);
+    if (invalid) {
+      return res.status(400).json({ success: false, message: invalid });
+    }
 
-        res.status(200).json({
-          success: true,
-          data: {
-            url: result.secure_url,
-            publicId: result.public_id,
-            width: result.width,
-            height: result.height,
-            format: result.format,
-          },
-        });
-      }
-    );
-
-    // Convert buffer to stream and pipe to Cloudinary
-    streamifier.createReadStream(req.file.buffer).pipe(uploadStream);
+    const data = await uploadBuffer(req.file.buffer, folder);
+    res.status(200).json({ success: true, data });
   } catch (error) {
-    console.error('Upload error:', error);
+    logger.error(`Cloudinary upload error: ${error.message}`);
     res.status(500).json({
       success: false,
       message: 'Failed to upload image',
-      error: error.message,
     });
   }
 };
@@ -81,7 +129,7 @@ exports.uploadImage = async (req, res) => {
 /**
  * Upload multiple images to Cloudinary
  * @route POST /api/upload/images
- * @access Private
+ * @access Private/Admin
  */
 exports.uploadImages = async (req, res) => {
   try {
@@ -92,44 +140,26 @@ exports.uploadImages = async (req, res) => {
       });
     }
 
-    const uploadPromises = req.files.map((file) => {
-      return new Promise((resolve, reject) => {
-        const uploadStream = cloudinary.uploader.upload_stream(
-          {
-            folder: req.body.folder || 'vasukriti-jewels',
-            resource_type: 'image',
-          },
-          (error, result) => {
-            if (error) {
-              reject(error);
-            } else {
-              resolve({
-                url: result.secure_url,
-                publicId: result.public_id,
-                width: result.width,
-                height: result.height,
-                format: result.format,
-              });
-            }
-          }
-        );
+    const folder = resolveFolder(req.body?.folder);
+    if (!folder) {
+      return res.status(400).json({ success: false, message: 'Invalid upload folder' });
+    }
+    const invalid = rejectNonImages(req.files);
+    if (invalid) {
+      return res.status(400).json({ success: false, message: invalid });
+    }
 
-        streamifier.createReadStream(file.buffer).pipe(uploadStream);
-      });
-    });
-
-    const results = await Promise.all(uploadPromises);
+    const results = await Promise.all(req.files.map((file) => uploadBuffer(file.buffer, folder)));
 
     res.status(200).json({
       success: true,
       data: results,
     });
   } catch (error) {
-    console.error('Upload error:', error);
+    logger.error(`Cloudinary upload error: ${error.message}`);
     res.status(500).json({
       success: false,
       message: 'Failed to upload images',
-      error: error.message,
     });
   }
 };
@@ -165,14 +195,14 @@ exports.deleteImage = async (req, res) => {
       });
     }
   } catch (error) {
-    console.error('Delete error:', error);
+    logger.error(`Cloudinary delete error: ${error.message}`);
     res.status(500).json({
       success: false,
       message: 'Failed to delete image',
-      error: error.message,
     });
   }
 };
 
 // Export multer middleware
 exports.uploadMiddleware = upload;
+exports.detectImageType = detectImageType;

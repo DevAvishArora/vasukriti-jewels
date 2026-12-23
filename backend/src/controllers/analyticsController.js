@@ -2,6 +2,7 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const User = require('../models/User');
 const logger = require('../utils/logger');
+const { REVENUE_MATCH } = require('../utils/revenue');
 
 // @desc    Get dashboard overview statistics
 // @route   GET /api/analytics/dashboard
@@ -16,7 +17,7 @@ const getDashboardStats = async (req, res, next) => {
     const revenueStats = await Order.aggregate([
       {
         $match: {
-          paymentStatus: 'paid',
+          ...REVENUE_MATCH,
           createdAt: { $gte: startDate },
         },
       },
@@ -37,7 +38,7 @@ const getDashboardStats = async (req, res, next) => {
     const prevRevenueStats = await Order.aggregate([
       {
         $match: {
-          paymentStatus: 'paid',
+          ...REVENUE_MATCH,
           createdAt: { $gte: prevStartDate, $lt: startDate },
         },
       },
@@ -67,7 +68,7 @@ const getDashboardStats = async (req, res, next) => {
     const topProducts = await Order.aggregate([
       {
         $match: {
-          paymentStatus: 'paid',
+          ...REVENUE_MATCH,
           createdAt: { $gte: startDate },
         },
       },
@@ -112,10 +113,10 @@ const getDashboardStats = async (req, res, next) => {
 
     // Low stock products
     const lowStockProducts = await Product.find({
-      stockQuantity: { $lt: 10, $gt: 0 },
+      stock: { $lt: 10, $gt: 0 },
       isActive: true,
     })
-      .select('name stockQuantity images')
+      .select('name stock images')
       .limit(5);
 
     // Calculate growth percentages
@@ -192,7 +193,7 @@ const getRevenueChart = async (req, res, next) => {
     const revenueData = await Order.aggregate([
       {
         $match: {
-          paymentStatus: 'paid',
+          ...REVENUE_MATCH,
           createdAt: { $gte: startDate },
         },
       },
@@ -227,7 +228,7 @@ const getSalesByCategory = async (req, res, next) => {
     const salesByCategory = await Order.aggregate([
       {
         $match: {
-          paymentStatus: 'paid',
+          ...REVENUE_MATCH,
           createdAt: { $gte: startDate },
         },
       },
@@ -280,7 +281,7 @@ const getCustomerInsights = async (req, res, next) => {
   try {
     // Customer lifetime value distribution
     const customerValueDistribution = await Order.aggregate([
-      { $match: { paymentStatus: 'paid' } },
+      { $match: REVENUE_MATCH },
       {
         $group: {
           _id: '$user',
@@ -303,7 +304,7 @@ const getCustomerInsights = async (req, res, next) => {
 
     // Customer retention (repeat purchase rate)
     const repeatCustomers = await Order.aggregate([
-      { $match: { paymentStatus: 'paid' } },
+      { $match: REVENUE_MATCH },
       {
         $group: {
           _id: '$user',
@@ -328,7 +329,7 @@ const getCustomerInsights = async (req, res, next) => {
 
     // Average time between orders
     const customerOrderFrequency = await Order.aggregate([
-      { $match: { paymentStatus: 'paid' } },
+      { $match: REVENUE_MATCH },
       { $sort: { user: 1, createdAt: 1 } },
       {
         $group: {
@@ -371,7 +372,7 @@ const getProductPerformance = async (req, res, next) => {
     const bestPerformers = await Order.aggregate([
       {
         $match: {
-          paymentStatus: 'paid',
+          ...REVENUE_MATCH,
           createdAt: { $gte: startDate },
         },
       },

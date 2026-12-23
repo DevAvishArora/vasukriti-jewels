@@ -1,29 +1,26 @@
 const User = require('../models/User');
 const Order = require('../models/Order');
 const logger = require('../utils/logger');
+const { REVENUE_MATCH, REVENUE_EXPR } = require('../utils/revenue');
+const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
 
 // @desc    Get all customers with filtering and pagination
 // @route   GET /api/customers
 // @access  Private/Admin
 const getCustomers = async (req, res, next) => {
   try {
-    const {
-      page = 1,
-      limit = 20,
-      search,
-      isActive,
-      isVerified,
-      sort = '-createdAt',
-    } = req.query;
+    const { search, isActive, isVerified, sort = '-createdAt' } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 20 });
 
     // Build query - only get customers (not admins)
     const query = { role: 'customer' };
 
     // Search by name or email
-    if (search) {
+    const pattern = escapeRegex(search);
+    if (pattern) {
       query.$or = [
-        { fullName: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
+        { fullName: { $regex: pattern, $options: 'i' } },
+        { email: { $regex: pattern, $options: 'i' } },
       ];
     }
 
@@ -39,9 +36,9 @@ const getCustomers = async (req, res, next) => {
     // Execute query with pagination
     const customers = await User.find(query)
       .select('-password -verificationToken -resetPasswordToken')
-      .sort(sort)
-      .limit(Number.parseInt(limit, 10))
-      .skip((Number.parseInt(page, 10) - 1) * Number.parseInt(limit, 10));
+      .sort(['createdAt', '-createdAt', 'fullName', '-fullName', 'email', '-email'].includes(sort) ? sort : '-createdAt')
+      .limit(limit)
+      .skip(skip);
 
     // Get total count for pagination
     const total = await User.countDocuments(query);
@@ -51,7 +48,7 @@ const getCustomers = async (req, res, next) => {
       customers.map(async (customer) => {
         const orderCount = await Order.countDocuments({ user: customer._id });
         const totalSpent = await Order.aggregate([
-          { $match: { user: customer._id, paymentStatus: 'paid' } },
+          { $match: { user: customer._id, ...REVENUE_MATCH } },
           { $group: { _id: null, total: { $sum: '$totalAmount' } } },
         ]);
 
@@ -68,10 +65,10 @@ const getCustomers = async (req, res, next) => {
       data: {
         customers: customersWithStats,
         pagination: {
-          page: Number.parseInt(page, 10),
-          limit: Number.parseInt(limit, 10),
+          page,
+          limit,
           total,
-          pages: Math.ceil(total / Number.parseInt(limit, 10)),
+          pages: Math.ceil(total / limit),
         },
       },
     });
@@ -106,7 +103,7 @@ const getCustomer = async (req, res, next) => {
           _id: null,
           totalOrders: { $sum: 1 },
           totalSpent: {
-            $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+            $sum: { $cond: [REVENUE_EXPR, '$totalAmount', 0] },
           },
           completedOrders: {
             $sum: { $cond: [{ $eq: ['$orderStatus', 'delivered'] }, 1, 0] },
@@ -115,7 +112,7 @@ const getCustomer = async (req, res, next) => {
             $sum: { $cond: [{ $eq: ['$orderStatus', 'cancelled'] }, 1, 0] },
           },
           averageOrderValue: {
-            $avg: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+            $avg: { $cond: [REVENUE_EXPR, '$totalAmount', '$$REMOVE'] },
           },
         },
       },
@@ -153,7 +150,8 @@ const getCustomer = async (req, res, next) => {
 // @access  Private/Admin
 const getCustomerOrders = async (req, res, next) => {
   try {
-    const { page = 1, limit = 10, status } = req.query;
+    const { status } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10 });
 
     // Verify customer exists
     const customer = await User.findById(req.params.id);
@@ -164,7 +162,7 @@ const getCustomerOrders = async (req, res, next) => {
 
     // Build query
     const query = { user: req.params.id };
-    if (status) {
+    if (typeof status === 'string' && status) {
       query.orderStatus = status;
     }
 
@@ -172,8 +170,8 @@ const getCustomerOrders = async (req, res, next) => {
     const orders = await Order.find(query)
       .populate('items.product', 'name price images')
       .sort('-createdAt')
-      .limit(Number.parseInt(limit, 10))
-      .skip((Number.parseInt(page, 10) - 1) * Number.parseInt(limit, 10));
+      .limit(limit)
+      .skip(skip);
 
     const total = await Order.countDocuments(query);
 
@@ -182,10 +180,10 @@ const getCustomerOrders = async (req, res, next) => {
       data: {
         orders,
         pagination: {
-          page: Number.parseInt(page, 10),
-          limit: Number.parseInt(limit, 10),
+          page,
+          limit,
           total,
-          pages: Math.ceil(total / Number.parseInt(limit, 10)),
+          pages: Math.ceil(total / limit),
         },
       },
     });
@@ -252,7 +250,7 @@ const getCustomerStats = async (req, res, next) => {
 
     // Top customers by total spent
     const topCustomers = await Order.aggregate([
-      { $match: { paymentStatus: 'paid' } },
+      { $match: REVENUE_MATCH },
       {
         $group: {
           _id: '$user',
