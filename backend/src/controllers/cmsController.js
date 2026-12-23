@@ -112,7 +112,7 @@ exports.updatePromotionalBar = async (req, res) => {
     const promotionalBar = await PromotionalBar.findByIdAndUpdate(
       req.params.id,
       { ...req.body, version: req.body.version ? req.body.version + 1 : 1 },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!promotionalBar) {
@@ -173,7 +173,7 @@ exports.publishPromotionalBar = async (req, res) => {
     const promotionalBar = await PromotionalBar.findByIdAndUpdate(
       req.params.id,
       { isActive: true, isDraft: false },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!promotionalBar) {

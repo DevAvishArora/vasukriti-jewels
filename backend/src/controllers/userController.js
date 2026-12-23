@@ -412,7 +412,7 @@ exports.updateProfile = async (req, res, next) => {
         phone,
       },
       {
-        new: true,
+        returnDocument: 'after',
         runValidators: true,
       }
     ).select('-password -refreshToken');

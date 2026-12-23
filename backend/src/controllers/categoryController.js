@@ -158,7 +158,7 @@ const updateCategory = async (req, res, next) => {
       req.params.id,
       req.body,
       {
-        new: true,
+        returnDocument: 'after',
         runValidators: true,
       }
     ).populate('parentCategory', 'name slug');

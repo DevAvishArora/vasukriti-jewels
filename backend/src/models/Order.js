@@ -149,7 +149,7 @@ orderSchema.index({ paymentStatus: 1 });
 orderSchema.index({ createdAt: -1 });
 
 // Generate order number before saving
-orderSchema.pre('save', async function (next) {
+orderSchema.pre('save', async function () {
   if (this.isNew && !this.orderNumber) {
     const date = new Date();
     const year = date.getFullYear().toString().slice(-2);
@@ -168,18 +168,16 @@ orderSchema.pre('save', async function (next) {
       });
     }
   }
-  next();
 });
 
 // Update status history when order status changes
-orderSchema.pre('save', function (next) {
+orderSchema.pre('save', function () {
   if (this.isModified('orderStatus') && !this.isNew) {
     this.statusHistory.push({
       status: this.orderStatus,
       timestamp: new Date(),
     });
   }
-  next();
 });
 
 const Order = mongoose.model('Order', orderSchema);

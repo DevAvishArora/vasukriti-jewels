@@ -41,11 +41,10 @@ const cartSchema = new mongoose.Schema(
 cartSchema.index({ user: 1 });
 
 // Calculate subtotal before saving
-cartSchema.pre('save', function (next) {
+cartSchema.pre('save', function () {
   this.subtotal = this.items.reduce((total, item) => {
     return total + item.price * item.quantity;
   }, 0);
-  next();
 });
 
 const Cart = mongoose.model('Cart', cartSchema);

@@ -200,7 +200,7 @@ const updateProduct = async (req, res, next) => {
       req.params.id,
       updateData,
       {
-        new: true,
+        returnDocument: 'after',
         runValidators: true,
       }
     ).populate('category', 'name slug');

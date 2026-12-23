@@ -100,7 +100,7 @@ exports.updateHeroSection = async (req, res) => {
     const heroSection = await HeroSection.findByIdAndUpdate(
       req.params.id,
       { ...req.body, version: req.body.version ? req.body.version + 1 : 1 },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!heroSection) {
@@ -167,7 +167,7 @@ exports.publishHeroSection = async (req, res) => {
     const heroSection = await HeroSection.findByIdAndUpdate(
       req.params.id,
       { isActive: true, isDraft: false },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!heroSection) {
@@ -247,7 +247,7 @@ exports.upsertStaticContent = async (req, res) => {
     const content = await StaticContent.findOneAndUpdate(
       { sectionKey },
       { ...req.body, sectionKey },
-      { new: true, upsert: true, runValidators: true }
+      { returnDocument: 'after', upsert: true, runValidators: true }
     );
 
     res.status(200).json({
@@ -273,7 +273,7 @@ exports.publishStaticContent = async (req, res) => {
     const content = await StaticContent.findOneAndUpdate(
       { sectionKey },
       { isActive: true, isDraft: false },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!content) {
@@ -414,7 +414,7 @@ exports.updateFAQ = async (req, res) => {
     const faq = await FAQ.findByIdAndUpdate(
       req.params.id,
       req.body,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!faq) {
@@ -496,7 +496,7 @@ exports.publishFAQ = async (req, res) => {
     const faq = await FAQ.findByIdAndUpdate(
       req.params.id,
       { isActive: true, isDraft: false },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!faq) {

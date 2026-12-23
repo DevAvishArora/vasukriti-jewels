@@ -71,7 +71,7 @@ exports.update = async (req, res) => {
     const feature = await WhyChooseUs.findByIdAndUpdate(
       id,
       { title, description, icon, order, isActive },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!feature) {

@@ -183,7 +183,7 @@ productSchema.virtual('isLowStock').get(function () {
 });
 
 // Auto-generate slug from name
-productSchema.pre('save', async function (next) {
+productSchema.pre('save', async function () {
   if (this.isModified('name') || !this.slug) {
     let baseSlug = this.name
       .toLowerCase()
@@ -210,11 +210,10 @@ productSchema.pre('save', async function (next) {
     
     this.slug = slug;
   }
-  next();
 });
 
 // Ensure only one primary image
-productSchema.pre('save', function (next) {
+productSchema.pre('save', function () {
   if (this.images && this.images.length > 0) {
     const primaryImages = this.images.filter((img) => img.isPrimary);
     if (primaryImages.length === 0) {
@@ -233,7 +232,6 @@ productSchema.pre('save', function (next) {
       });
     }
   }
-  next();
 });
 
 const Product = mongoose.model('Product', productSchema);
