@@ -130,6 +130,7 @@ const startFrontend = async (port) => {
 const startStack = async () => {
   const apiPort = Number(process.env.E2E_API_PORT) || (await pickPort(5055));
   const webPort = Number(process.env.E2E_WEB_PORT) || (await pickPort(3055));
+  const mailboxPort = await freePort();
   // localhost, not 127.0.0.1: the backend's CORS list and the cookies use that origin
   const baseUrl = `http://localhost:${webPort}`;
   const apiUrl = `http://localhost:${apiPort}/api`;
@@ -140,7 +141,7 @@ const startStack = async () => {
     E2E_CUSTOMER_PASSWORD: process.env.E2E_CUSTOMER_PASSWORD || newPassword(),
   };
 
-  const backendEnv = { ...process.env, ...secrets, E2E_API_PORT: String(apiPort), E2E_BASE_URL: baseUrl };
+  const backendEnv = { ...process.env, ...secrets, E2E_API_PORT: String(apiPort), E2E_BASE_URL: baseUrl, E2E_MAILBOX_PORT: String(mailboxPort) };
   const startedBackend = Date.now();
   const { child: backend, seeded } = await startBackend(backendEnv);
   process.stdout.write(`[e2e] backend ready on ${apiUrl} in ${Math.round((Date.now() - startedBackend) / 1000)} s\n`);
@@ -183,6 +184,7 @@ const startStack = async () => {
     env: {
       E2E_BASE_URL: baseUrl,
       E2E_API_URL: apiUrl,
+      E2E_MAILBOX_URL: `http://127.0.0.1:${mailboxPort}/mail`,
       E2E_SEED: JSON.stringify(seeded),
       E2E_ADMIN_EMAIL: 'admin@shop.e2e.test',
       E2E_STAFF_EMAIL: 'staff@shop.e2e.test',

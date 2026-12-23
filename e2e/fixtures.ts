@@ -15,6 +15,8 @@ export interface SeededProduct {
   stock: number;
 }
 export interface Seed {
+  /** Category for products a test creates for itself (no image, so it is not on the home page). */
+  scratchCategory: string;
   categories: Record<'bangle-bracelets' | 'bracelets' | 'earrings' | 'necklace' | 'rings', string>;
   products: Record<string, SeededProduct>;
 }
@@ -31,6 +33,36 @@ export const SETTINGS = {
 
 /** A random client address per test, so the API's per-IP rate limits never cross tests. */
 const randomIp = () => `10.${crypto.randomInt(1, 255)}.${crypto.randomInt(0, 255)}.${crypto.randomInt(1, 255)}`;
+
+export interface Mail {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}
+
+/** Mail the shop sent to an address (kept by the stub transport, stack/backend.js), oldest first. */
+export async function mailTo(address: string): Promise<Mail[]> {
+  const res = await fetch(`${process.env.E2E_MAILBOX_URL}?to=${encodeURIComponent(address)}`);
+  return res.json();
+}
+
+/** The first link in the newest mail to an address whose path matches, waiting for it to arrive. */
+export async function linkInMail(address: string, pathPart: string): Promise<URL> {
+  let found: string | undefined;
+  await expect
+    .poll(async () => {
+      const mails = await mailTo(address);
+      for (const mail of mails.reverse()) {
+        const links = [...`${mail.html} ${mail.text}`.matchAll(/https?:\/\/[^\s"'<>]+/g)].map((m) => m[0].replace(/&amp;/g, '&'));
+        found = links.find((l) => l.includes(pathPart));
+        if (found) return true;
+      }
+      return false;
+    }, { message: `no mail to ${address} with a ${pathPart} link` })
+    .toBe(true);
+  return new URL(found as string);
+}
 
 export interface ApiResponse<T = any> {
   status: number;
@@ -166,7 +198,7 @@ export async function createProduct(admin: Api, overrides: Record<string, unknow
   const res = await admin.post('/products', {
     name,
     description: `${name}, made for one test`,
-    category: seed().categories.rings,
+    category: seed().scratchCategory,
     price: 640,
     stock: 1,
     sku: `E2E-${crypto.randomBytes(5).toString('hex')}`,

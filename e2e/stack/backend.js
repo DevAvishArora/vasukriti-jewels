@@ -74,6 +74,21 @@ const installThirdPartyStubs = () => {
   });
 };
 
+/**
+ * The e2e mailbox: GET /mail?to=<address> lists what the shop "sent" there, newest last. It is a
+ * separate server on its own port, never part of the app, and only exists in this test process.
+ */
+const startMailbox = (mailbox) => {
+  const http = require('node:http');
+  http
+    .createServer((req, res) => {
+      const to = new URL(req.url, 'http://x').searchParams.get('to') || '';
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(mailbox.filter((m) => m.to.toLowerCase().includes(to.toLowerCase()))));
+    })
+    .listen(Number(process.env.E2E_MAILBOX_PORT), '127.0.0.1');
+};
+
 const main = async () => {
   const { MongoMemoryServer } = fromBackend('mongodb-memory-server');
   const mongoose = fromBackend('mongoose');
@@ -81,9 +96,14 @@ const main = async () => {
   const mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri(), { dbName: 'vasukriti-e2e' });
 
-  // A transport that never sends: every mail is dropped after a successful-looking answer
+  // A transport that never sends: mail is kept in memory, and tests read it from the mailbox below
   const transporter = require(path.join(BACKEND, 'src/config/email'));
-  transporter.sendMail = async () => ({ messageId: 'e2e-not-sent' });
+  const mailbox = [];
+  transporter.sendMail = async (mail) => {
+    mailbox.push({ to: String(mail.to), subject: mail.subject, html: mail.html || '', text: mail.text || '', at: Date.now() });
+    return { messageId: `e2e-${mailbox.length}` };
+  };
+  startMailbox(mailbox);
 
   installThirdPartyStubs();
 
