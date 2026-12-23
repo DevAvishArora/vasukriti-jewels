@@ -629,7 +629,9 @@ const updateOrderStatus = async (req, res, next) => {
 // @access  Private/Admin
 const updatePaymentStatus = async (req, res, next) => {
   try {
-    const { paymentStatus, paymentDetails } = req.body;
+    // Only the status: paymentDetails holds the Razorpay order, amount and payment ids a payment
+    // is verified against, and only the payment flow (paymentController) writes them
+    const { paymentStatus } = req.body;
 
     const order = await Order.findById(req.params.id);
 
@@ -641,9 +643,6 @@ const updatePaymentStatus = async (req, res, next) => {
     }
 
     order.paymentStatus = paymentStatus;
-    if (paymentDetails) {
-      order.paymentDetails = paymentDetails;
-    }
 
     await order.save();
 

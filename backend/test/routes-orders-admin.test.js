@@ -164,6 +164,17 @@ describe('admin order changes', () => {
     assert.equal((await api(app, staff.token).put(`/api/orders/${order._id}/payment`).send({ paymentStatus: 'paid' })).status, 400);
   });
 
+  it('never lets the payment route rewrite the Razorpay ids an order was verified against', async () => {
+    const { order } = await placeOrder(alice, { paymentMethod: 'razorpay' });
+    await Order.updateOne({ _id: order._id }, { 'paymentDetails.razorpayOrderId': 'order_real', 'paymentDetails.razorpayAmount': 120000 });
+    await api(app, staff.token)
+      .put(`/api/orders/${order._id}/payment`)
+      .send({ paymentStatus: 'pending', paymentDetails: { razorpayOrderId: 'order_forged', razorpayAmount: 1 } });
+    const stored = await Order.findById(order._id).lean();
+    assert.equal(stored.paymentDetails.razorpayOrderId, 'order_real');
+    assert.equal(stored.paymentDetails.razorpayAmount, 120000);
+  });
+
   it('adds tracking, which ships the order, and refuses it for a cancelled or delivered order', async () => {
     const { order } = await placeOrder(alice);
     const res = await api(app, staff.token).put(`/api/orders/${order._id}/tracking`).send({ trackingNumber: 'AWB123', courier: 'Delhivery' });
