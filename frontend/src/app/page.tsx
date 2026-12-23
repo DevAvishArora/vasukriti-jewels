@@ -29,24 +29,17 @@ const Testimonials = dynamic(() => import('@/components/client/home').then(mod =
   loading: () => <div className="h-96 bg-gray-50 animate-pulse" />,
 });
 
-const RibbonCutting = dynamic(() => import('@/components/client/launch/ribbon-cutting'), {
-  ssr: false,
-});
-
 export default function Home() {
   return (
-    <>
-      <RibbonCutting />
-      <ClientLayout>
-        <LuxuryHero />
-        <CategoryCards />
-        <WhyChooseUs />
-        <NewArrivals />
-        <TrendingProducts />
-        <BrandStory />
-        <Newsletter />
-        <Testimonials />
-      </ClientLayout>
-    </>
+    <ClientLayout>
+      <LuxuryHero />
+      <CategoryCards />
+      <WhyChooseUs />
+      <NewArrivals />
+      <TrendingProducts />
+      <BrandStory />
+      <Newsletter />
+      <Testimonials />
+    </ClientLayout>
   );
 }

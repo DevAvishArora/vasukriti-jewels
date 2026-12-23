@@ -237,14 +237,6 @@ export const test = base.extend<Fixtures>({
     await context.route(`${API_URL()}/**`, (route) =>
       route.continue({ headers: { ...route.request().headers(), 'x-forwarded-for': ip } })
     );
-    // The launch overlay plays once per visitor: tests start as returning visitors
-    await context.addInitScript(() => {
-      try {
-        localStorage.setItem('vasukritijewels_launch_seen', 'true');
-      } catch {
-        // storage blocked: nothing to skip
-      }
-    });
     await use(context);
   },
   page: async ({ page, pageErrors }, use) => {

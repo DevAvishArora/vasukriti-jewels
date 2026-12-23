@@ -41,7 +41,6 @@
 2. **Lazy Loading Components**
    - Homepage: Only LuxuryHero + CategoryCards load initially
    - Below-the-fold: WhyChooseUs, NewArrivals, TrendingProducts, BrandStory, Newsletter, Testimonials
-   - RibbonCutting: SSR disabled (client-only)
    - Skeleton loading states for smooth UX
 
 3. **Motion Library Optimization**

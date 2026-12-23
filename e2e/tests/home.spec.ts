@@ -107,12 +107,4 @@ test.describe('home page', () => {
     await expect(page).toHaveURL(/\/products\/charm-link-bracelet$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Charm Link Bracelet' })).toBeVisible();
   });
-
-  test('the launch overlay plays once for a first-time visitor and can be skipped', async ({ page }) => {
-    await page.addInitScript(() => localStorage.removeItem('vasukritijewels_launch_seen'));
-    await page.goto('/');
-    // Whatever the overlay shows, the visitor reaches the shop and it does not come back
-    await expect(page.getByRole('heading', { name: 'New Arrivals' })).toBeVisible({ timeout: 20_000 });
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('vasukritijewels_launch_seen')), { timeout: 20_000 }).toBe('true');
-  });
 });

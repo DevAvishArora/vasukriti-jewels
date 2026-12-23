@@ -62,7 +62,7 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
 
 | Spec | Covers |
 |---|---|
-| `home` | every CMS section, CMS-empty and API-down fallbacks, no removed claims or returns promise, footer contact from Settings, trending flag, promo bar on scroll, launch overlay |
+| `home` | every CMS section, CMS-empty and API-down fallbacks, no removed claims or returns promise, footer contact from Settings, trending flag, promo bar on scroll |
 | `navigation` | mega menu, price bands, phone menu and bottom bar, every category link, footer links |
 | `search` | live results, results page, no match, special characters, case, retired products |
 | `shop` | listing, pagination, single and multi-category filters, sort, price, empty and error states |
