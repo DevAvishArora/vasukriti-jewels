@@ -63,7 +63,7 @@ interface DashboardStats {
   lowStockProducts: Array<{
     _id: string;
     name: string;
-    stockQuantity: number;
+    stock: number;
     images: Array<{ url: string; alt: string }>;
   }>;
 }
@@ -437,7 +437,7 @@ export default function AnalyticsPage() {
                     <div className="flex-1 min-w-0">
                       <p className="font-medium truncate">{product.name}</p>
                       <p className="text-sm text-red-600">
-                        Only {product.stockQuantity} left in stock
+                        Only {product.stock} left in stock
                       </p>
                     </div>
                   </div>
