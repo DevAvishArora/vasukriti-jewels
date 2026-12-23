@@ -57,7 +57,7 @@ const uiContent = {
   promotionalBar: {
     messages: [
       {
-        text: '✨ Welcome to Vasukriti Jewels - Crafting Elegance Since 2020',
+        text: '✨ Welcome to Vasukriti Jewels',
         link: '/about',
         icon: '✨',
       },
@@ -65,11 +65,6 @@ const uiContent = {
         text: '🚚 Free Shipping on Orders Above ₹5,000',
         link: '/shipping-policy',
         icon: '🚚',
-      },
-      {
-        text: '💎 Certified Gold & Diamond Jewelry',
-        link: '/shop',
-        icon: '💎',
       },
       {
         text: '🎁 Special Gift Wrapping Available',

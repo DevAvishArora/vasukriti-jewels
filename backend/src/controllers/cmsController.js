@@ -210,11 +210,10 @@ exports.getBrandStory = async (req, res) => {
     const brandStory = {
       image: settings?.brandStory?.image || '/images/brand-story.png',
       heading: settings?.brandStory?.heading || 'Crafting Timeless Elegance',
-      paragraph1: settings?.brandStory?.paragraph1 || 'For over three decades, Vasukriti has been synonymous with exceptional craftsmanship and timeless design. Each piece tells a story of heritage, artistry, and unwavering commitment to quality.',
+      paragraph1: settings?.brandStory?.paragraph1 || 'Handcrafted jewellery inspired by tradition, designed for today.',
       paragraph2: settings?.brandStory?.paragraph2 || 'Our master artisans blend traditional Indian jewelry-making techniques with contemporary aesthetics, creating pieces that transcend generations.',
       features: settings?.brandStory?.features || [
         { icon: 'Gem', title: 'Handcrafted Excellence', description: 'Every piece meticulously crafted by master artisans' },
-        { icon: 'Shield', title: 'BIS Hallmarked', description: 'Certified purity and quality guaranteed' },
         { icon: 'Award', title: 'Heritage Design', description: 'Traditional craftsmanship meets modern elegance' },
       ],
       ctaText: settings?.brandStory?.ctaText || 'Discover Our Story',
@@ -258,7 +257,6 @@ exports.updateBrandStory = async (req, res) => {
       paragraph2: paragraph2 || '',
       features: features || [
         { icon: 'Gem', title: 'Handcrafted Excellence', description: 'Every piece meticulously crafted by master artisans' },
-        { icon: 'Shield', title: 'BIS Hallmarked', description: 'Certified purity and quality guaranteed' },
         { icon: 'Award', title: 'Heritage Design', description: 'Traditional craftsmanship meets modern elegance' },
       ],
       ctaText: ctaText || 'Discover Our Story',

@@ -87,11 +87,6 @@ const testData = {
         link: '/shipping-policy',
         icon: '🚚',
       },
-      {
-        text: '💎 Certified Gold & Diamond Jewelry',
-        link: '/shop',
-        icon: '💎',
-      },
     ],
     design: {
       type: 'sliding',

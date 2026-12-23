@@ -224,7 +224,7 @@ const settingsSchema = new mongoose.Schema(
       },
       paragraph1: {
         type: String,
-        default: 'For over three decades, Vasukriti has been synonymous with exceptional craftsmanship and timeless design. Each piece tells a story of heritage, artistry, and unwavering commitment to quality.',
+        default: 'Handcrafted jewellery inspired by tradition, designed for today.',
       },
       paragraph2: {
         type: String,

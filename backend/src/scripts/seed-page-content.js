@@ -50,8 +50,6 @@ const defaultContent = [
         type: 'stats',
         content: {
           items: [
-            { label: 'Years of Excellence', value: '10+' },
-            { label: 'Happy Customers', value: '50,000+' },
             { label: 'Unique Designs', value: '5,000+' },
             { label: 'Expert Craftsmen', value: '100+' }
           ]
@@ -69,7 +67,6 @@ const defaultContent = [
           items: [
             'Authentic materials - We use only genuine gold, silver, diamonds, and gemstones',
             'Quality assurance - Every piece undergoes rigorous quality checks',
-            'Certified jewelry - All our diamond and precious stone jewelry comes with certification',
             'Lifetime support - We stand behind our products with comprehensive after-sales service',
             'Ethical sourcing - We are committed to responsible and sustainable practices'
           ]
@@ -165,13 +162,8 @@ const defaultContent = [
               icon: 'shield'
             },
             {
-              title: 'Certified Authenticity',
-              description: 'All our diamond and precious stone jewelry comes with genuine certification from recognized laboratories.',
-              icon: 'certificate'
-            },
-            {
               title: 'Expert Craftsmanship',
-              description: 'Our master artisans bring decades of experience and unmatched skill to every piece they create.',
+              description: 'Our artisans bring skill and care to every piece they create.',
               icon: 'hammer'
             },
             {
@@ -197,7 +189,7 @@ const defaultContent = [
     metadata: {
       seoTitle: 'Why Choose Vasukriti Jewels | Quality & Service',
       seoDescription: 'Discover why thousands of customers trust Vasukriti Jewels for their precious jewelry needs. Quality, authenticity, and exceptional service.',
-      keywords: ['quality jewelry', 'certified jewelry', 'jewelry service', 'authentic jewelry']
+      keywords: ['quality jewelry', 'jewelry service', 'authentic jewelry']
     },
     isActive: true
   },

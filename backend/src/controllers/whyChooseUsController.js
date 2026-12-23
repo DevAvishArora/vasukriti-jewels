@@ -135,7 +135,6 @@ exports.applyTemplate = async (req, res) => {
     switch (template) {
       case 'trust':
         features = [
-          { title: '100% Certified', description: 'BIS Hallmarked & Certified', icon: 'certificate', order: 1 },
           { title: 'Premium Quality', description: 'Finest materials with strict quality control', icon: 'shield', order: 2 },
           { title: 'Lifetime Warranty', description: 'Complete coverage on manufacturing defects', icon: 'award', order: 3 },
           { title: 'Easy Returns', description: '30-day hassle-free return policy', icon: 'refresh', order: 4 },
@@ -144,7 +143,6 @@ exports.applyTemplate = async (req, res) => {
 
       case 'service':
         features = [
-          { title: 'Free Shipping', description: 'Complimentary insured shipping across India', icon: 'truck', order: 1 },
           { title: 'Expert Consultation', description: 'Personalized guidance from jewelry experts', icon: 'heart', order: 2 },
           { title: '24/7 Support', description: 'Always here to help with any questions', icon: 'sparkles', order: 3 },
           { title: 'Gift Wrapping', description: 'Complimentary premium gift packaging', icon: 'gift', order: 4 },
@@ -156,7 +154,6 @@ exports.applyTemplate = async (req, res) => {
           { title: 'Best Prices', description: 'Competitive pricing with best value guarantee', icon: 'diamond', order: 1 },
           { title: 'Unique Designs', description: 'Exclusive designs you won\'t find elsewhere', icon: 'sparkles', order: 2 },
           { title: 'Master Artisans', description: 'Handcrafted by experienced craftsmen', icon: 'hammer', order: 3 },
-          { title: 'Trusted Brand', description: '20+ years of excellence and customer trust', icon: 'star', order: 4 },
         ];
         break;
 
