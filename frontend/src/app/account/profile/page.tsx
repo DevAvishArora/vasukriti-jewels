@@ -11,11 +11,14 @@ import { AccountLayout } from '@/components/client/account/account-layout';
 import { useAuthStore } from '@/store/auth-store';
 import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios-instance';
+import { errorMessage, fieldErrors } from '@/lib/api-error';
 
 const profileSchema = z.object({
   fullName: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Invalid email address'),
   phone: z.string().regex(/^[6-9]\d{9}$/, 'Invalid Indian phone number').optional().or(z.literal('')),
+  // Asked for only when the email changes: the server needs it to change the login email
+  currentPassword: z.string().optional(),
 });
 
 type ProfileFormData = z.infer<typeof profileSchema>;
@@ -31,6 +34,8 @@ export default function ProfilePage() {
     handleSubmit,
     formState: { errors },
     reset,
+    watch,
+    setError,
   } = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
@@ -50,23 +55,37 @@ export default function ProfilePage() {
     }
   }, [user, reset]);
 
+  const emailValue = watch('email');
+  const emailChanging =
+    isEditing && !!user && !!emailValue && emailValue.trim().toLowerCase() !== user.email.toLowerCase();
+
   const onSubmit = async (data: ProfileFormData) => {
+    if (emailChanging && !data.currentPassword) {
+      setError('currentPassword', { message: 'Enter your current password to change your email' });
+      return;
+    }
     setIsLoading(true);
     try {
-      const response = await axiosInstance.put('/users/profile', data);
+      const { currentPassword, ...profile } = data;
+      const response = await axiosInstance.put(
+        '/users/profile',
+        emailChanging ? { ...profile, currentPassword } : profile
+      );
       const updatedUser = response.data.data?.user || response.data.data;
-      
-      updateUser(updatedUser);
-      toast.success('Profile updated successfully');
+
+      // The server answers with the user as saved: a new email is unverified until confirmed
+      updateUser({ ...user, ...updatedUser, id: updatedUser.id ?? updatedUser._id ?? user?.id });
+      toast.success(response.data.message || 'Profile updated successfully');
+      reset({ fullName: updatedUser.fullName, email: updatedUser.email, phone: updatedUser.phone || '', currentPassword: '' });
       setIsEditing(false);
     } catch (error) {
-      console.error('Failed to update profile:', error);
-      let errorMessage = 'Failed to update profile';
-      if (error && typeof error === 'object' && 'response' in error) {
-        const axiosError = error as { response?: { data?: { message?: string } } };
-        errorMessage = axiosError.response?.data?.message || errorMessage;
+      const byField = fieldErrors(error);
+      for (const [field, message] of Object.entries(byField)) {
+        if (field === 'fullName' || field === 'email' || field === 'phone' || field === 'currentPassword') {
+          setError(field, { message });
+        }
       }
-      toast.error(errorMessage);
+      toast.error(errorMessage(error, 'Failed to update profile'));
     } finally {
       setIsLoading(false);
     }
@@ -209,6 +228,28 @@ export default function ProfilePage() {
                   </p>
                 )}
               </div>
+
+              {emailChanging && (
+                <div className="md:col-span-2">
+                  <label htmlFor="currentPassword" className="block text-xs font-light uppercase tracking-wider text-gray-900 mb-2">
+                    <Shield className="inline h-3 w-3 mr-2" strokeWidth={1} />
+                    Current Password (needed to change your email)
+                  </label>
+                  <input
+                    id="currentPassword"
+                    type="password"
+                    autoComplete="current-password"
+                    {...register('currentPassword')}
+                    className="w-full px-4 py-3 border border-gray-200 focus:border-gray-900 bg-white text-sm font-light text-gray-900 focus:outline-none"
+                  />
+                  {errors.currentPassword && (
+                    <p className="text-xs font-light text-red-600 mt-1">{errors.currentPassword.message}</p>
+                  )}
+                  <p className="text-xs font-light text-gray-500 mt-1">
+                    You will need to verify the new address before you can place orders.
+                  </p>
+                </div>
+              )}
 
               {/* Member Since */}
               <div className="md:col-span-2">

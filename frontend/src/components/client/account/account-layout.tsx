@@ -17,9 +17,33 @@ import { useState } from 'react';
 import { ClientLayout } from '@/components/client/client-layout';
 import { useAuthStore } from '@/store/auth-store';
 import { toast } from 'sonner';
+import { Loader2 } from 'lucide-react';
+import { useRequireAuth } from '@/hooks/use-require-auth';
 
 interface AccountLayoutProps {
   readonly children: React.ReactNode;
+  /** Pages a guest may use too (the wishlist is kept in the browser) pass false. */
+  readonly requireAuth?: boolean;
+}
+
+/** Sends a guest to the login page and shows a spinner instead of the account page meanwhile. */
+function GuardedAccountLayout({ children }: { readonly children: React.ReactNode }) {
+  const { ready } = useRequireAuth();
+  if (!ready) {
+    return (
+      <ClientLayout>
+        <div className="flex items-center justify-center py-24" aria-busy="true">
+          <Loader2 className="h-8 w-8 animate-spin" style={{ color: '#7e1219' }} />
+        </div>
+      </ClientLayout>
+    );
+  }
+  return <AccountShell>{children}</AccountShell>;
+}
+
+export function AccountLayout({ children, requireAuth = true }: AccountLayoutProps) {
+  if (requireAuth) return <GuardedAccountLayout>{children}</GuardedAccountLayout>;
+  return <AccountShell>{children}</AccountShell>;
 }
 
 const navItems = [
@@ -50,7 +74,7 @@ const navItems = [
   },
 ];
 
-export function AccountLayout({ children }: AccountLayoutProps) {
+function AccountShell({ children }: { readonly children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuthStore();

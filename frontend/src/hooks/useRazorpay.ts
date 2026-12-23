@@ -1,23 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useAuthStore } from '@/store/auth-store';
+import { useCallback, useState } from 'react';
 import axiosInstance from '@/lib/axios-instance';
-import { toast } from 'sonner';
-
-declare global {
-  interface Window {
-    Razorpay: any;
-  }
-}
-
-interface RazorpayOptions {
-  amount: number;
-  currency?: string;
-  orderId?: string;
-  onSuccess: (response: RazorpaySuccessResponse) => void;
-  onFailure?: (error: any) => void;
-}
+import { errorMessage, errorStatus } from '@/lib/api-error';
 
 interface RazorpaySuccessResponse {
   razorpay_order_id: string;
@@ -25,104 +10,116 @@ interface RazorpaySuccessResponse {
   razorpay_signature: string;
 }
 
-export function useRazorpay() {
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const { user } = useAuthStore();
+interface RazorpayInstance {
+  open: () => void;
+}
 
-  // Load Razorpay script
-  useEffect(() => {
-    if (typeof window !== 'undefined' && !window.Razorpay) {
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
+  }
+}
+
+/** How a payment attempt ended. */
+export type PaymentOutcome =
+  | { status: 'paid' }
+  /** Razorpay authorised the payment but has not captured it yet: the order is completed by webhook. */
+  | { status: 'pending'; message: string }
+  /** The order was cancelled (for example unpaid for too long): the payment is recorded for a refund. */
+  | { status: 'order-cancelled'; message: string }
+  /** The shopper closed the payment window. */
+  | { status: 'dismissed' }
+  | { status: 'failed'; message: string };
+
+export interface PayOptions {
+  /** Our order's _id: the server charges that order's own total, never an amount from here. */
+  orderId: string;
+  orderNumber: string;
+  prefill?: { name?: string; email?: string; contact?: string };
+}
+
+const SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js';
+let scriptPromise: Promise<void> | null = null;
+
+function loadRazorpayScript(): Promise<void> {
+  if (globalThis.window?.Razorpay) return Promise.resolve();
+  if (!scriptPromise) {
+    scriptPromise = new Promise<void>((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.src = SCRIPT_URL;
       script.async = true;
-      script.onload = () => setIsLoaded(true);
+      script.onload = () => resolve();
       script.onerror = () => {
-        console.error('Failed to load Razorpay SDK');
-        toast.error('Payment gateway failed to load');
+        scriptPromise = null;
+        script.remove();
+        reject(new Error('The payment gateway could not be loaded. Check your connection and try again.'));
       };
       document.body.appendChild(script);
-    } else if (window.Razorpay) {
-      setIsLoaded(true);
+    });
+  }
+  return scriptPromise;
+}
+
+/** Asks the server to verify a payment Razorpay reported as successful. */
+async function verifyPayment(orderId: string, response: RazorpaySuccessResponse): Promise<PaymentOutcome> {
+  try {
+    const verify = await axiosInstance.post('/payment/verify', { ...response, orderId });
+    if (verify.status === 202 || verify.data?.data?.paymentStatus === 'pending') {
+      return {
+        status: 'pending',
+        message: verify.data?.message || 'Your payment is being confirmed. This can take a few minutes.',
+      };
+    }
+    return { status: 'paid' };
+  } catch (error) {
+    if (errorStatus(error) === 409) {
+      return {
+        status: 'order-cancelled',
+        message: errorMessage(error, 'This order was cancelled. Your payment will be refunded.'),
+      };
+    }
+    return { status: 'failed', message: errorMessage(error, 'We could not confirm your payment.') };
+  }
+}
+
+/** Opens Razorpay Checkout for one of our orders and resolves with how the attempt ended. */
+export function useRazorpay() {
+  const [isPaying, setIsPaying] = useState(false);
+
+  const pay = useCallback(async ({ orderId, orderNumber, prefill }: PayOptions): Promise<PaymentOutcome> => {
+    setIsPaying(true);
+    try {
+      await loadRazorpayScript();
+      const { data } = await axiosInstance.post('/payment/create-order', { orderId });
+      const { id: razorpayOrderId, amount, currency } = data.data;
+      const Razorpay = globalThis.window.Razorpay;
+      if (!Razorpay) throw new Error('The payment gateway could not be loaded.');
+
+      return await new Promise<PaymentOutcome>((resolve) => {
+        const checkout = new Razorpay({
+          key: data.keyId,
+          amount,
+          currency,
+          name: 'Vasukriti Jewels',
+          description: `Order #${orderNumber}`,
+          order_id: razorpayOrderId,
+          prefill: prefill ?? {},
+          theme: { color: '#7e1219' },
+          modal: {
+            ondismiss: () => resolve({ status: 'dismissed' }),
+          },
+          handler: (response: RazorpaySuccessResponse) => {
+            verifyPayment(orderId, response).then(resolve);
+          },
+        });
+        checkout.open();
+      });
+    } catch (error) {
+      return { status: 'failed', message: errorMessage(error, 'Payment could not be started.') };
+    } finally {
+      setIsPaying(false);
     }
   }, []);
 
-  const createOrder = async (options: RazorpayOptions) => {
-    if (!isLoaded) {
-      toast.error('Payment gateway is not ready yet');
-      return;
-    }
-
-    setIsLoading(true);
-
-    try {
-      // Create Razorpay order on backend
-      const { data } = await axiosInstance.post('/payment/create-order', {
-        amount: options.amount,
-        currency: options.currency || 'INR',
-        receipt: options.orderId || `order_${Date.now()}`,
-      });
-
-      const { id: razorpayOrderId, amount, currency } = data.data;
-      const keyId = data.keyId;
-
-      // Open Razorpay checkout
-      const razorpayOptions = {
-        key: keyId,
-        amount,
-        currency,
-        name: 'Vasukriti',
-        description: 'Order Payment',
-        order_id: razorpayOrderId,
-        prefill: {
-          name: user?.fullName || '',
-          email: user?.email || '',
-          contact: user?.phone || '',
-        },
-        theme: {
-          color: '#d97706', // amber-600
-        },
-        handler: async function (response: RazorpaySuccessResponse) {
-          try {
-            // Verify payment on backend
-            await axiosInstance.post('/payment/verify', {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              orderId: options.orderId,
-            });
-
-            toast.success('Payment successful!');
-            options.onSuccess(response);
-          } catch (error) {
-            console.error('Payment verification failed:', error);
-            toast.error('Payment verification failed');
-            if (options.onFailure) options.onFailure(error);
-          }
-        },
-        modal: {
-          ondismiss: function () {
-            setIsLoading(false);
-            toast.info('Payment cancelled');
-            if (options.onFailure) options.onFailure(new Error('Payment cancelled'));
-          },
-        },
-      };
-
-      const razorpay = new window.Razorpay(razorpayOptions);
-      razorpay.open();
-    } catch (error) {
-      console.error('Failed to create Razorpay order:', error);
-      toast.error('Failed to initiate payment');
-      if (options.onFailure) options.onFailure(error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  return {
-    isLoaded,
-    isLoading,
-    createOrder,
-  };
+  return { pay, isPaying };
 }

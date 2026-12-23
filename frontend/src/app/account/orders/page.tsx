@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import { AccountLayout } from '@/components/client/account/account-layout';
+import { useRequireAuth } from '@/hooks/use-require-auth';
 import axiosInstance from '@/lib/axios-instance';
 import type { Order } from '@/types';
 
@@ -45,7 +46,10 @@ export default function OrdersPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [filteredOrders, setFilteredOrders] = useState<Order[]>([]);
 
+  const { ready } = useRequireAuth();
   useEffect(() => {
+    // Only once logged in: a guest is sent to the login page instead
+    if (!ready) return;
     const loadOrders = async () => {
       try {
         setLoading(true);
@@ -61,7 +65,7 @@ export default function OrdersPage() {
     };
 
     loadOrders();
-  }, []);
+  }, [ready]);
 
   // Filter orders
   useEffect(() => {

@@ -43,7 +43,7 @@ export default function WishlistPage() {
   };
 
   return (
-    <AccountLayout>
+    <AccountLayout requireAuth={false}>
       <div className="space-y-6">
         {/* Header */}
         <div className="bg-white border-2 border-gray-900 p-6">

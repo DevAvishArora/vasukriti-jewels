@@ -6,6 +6,19 @@ import Link from 'next/link';
 import { useAuthStore } from '@/store/auth-store';
 import { Loader2, ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { errorMessage, fieldErrors } from '@/lib/api-error';
+import { redirectTarget, useLocationSearch } from '@/lib/redirect';
+
+// The server accepts Indian mobile numbers (validator's isMobilePhone 'en-IN'), after dropping
+// spaces, dashes and brackets: an optional +91, 91 or 0, then 10 digits starting 6 to 9
+const INDIAN_MOBILE = /^(\+?91|0)?[6-9]\d{9}$/;
+
+const FIELD_LABELS: Record<string, string> = {
+  fullName: 'Full name',
+  email: 'Email',
+  phone: 'Phone',
+  password: 'Password',
+};
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -19,10 +32,13 @@ export default function RegisterPage() {
     phone: '',
   });
   const [error, setError] = useState('');
+  const locationSearch = useLocationSearch();
+  const [errorsByField, setErrorsByField] = useState<Record<string, string>>({});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setErrorsByField({});
 
     // Validation
     if (!formData.fullName || !formData.email || !formData.password || !formData.confirmPassword) {
@@ -45,8 +61,13 @@ export default function RegisterPage() {
       return;
     }
 
-    if (formData.phone && !/^[+]?[\d\s-()]+$/.test(formData.phone)) {
-      setError('Please enter a valid phone number');
+    if (/[<>]/.test(formData.fullName)) {
+      setErrorsByField({ fullName: 'Please use letters only in your name' });
+      return;
+    }
+
+    if (formData.phone && !INDIAN_MOBILE.test(formData.phone.replace(/[\s()-]/g, ''))) {
+      setErrorsByField({ phone: 'Please enter a valid 10-digit Indian mobile number' });
       return;
     }
 
@@ -57,10 +78,15 @@ export default function RegisterPage() {
         password: formData.password,
         phone: formData.phone || undefined,
       });
-      router.push('/'); // Redirect to home after successful registration
+      router.push(redirectTarget('/'));
     } catch (err) {
-      const error = err as { response?: { data?: { message?: string } } };
-      setError(error.response?.data?.message || 'Failed to register. Please try again.');
+      const byField = fieldErrors(err);
+      setErrorsByField(byField);
+      // Field errors show under their fields; anything else (429, 500) shows at the top
+      const unplaced = Object.keys(byField).filter((field) => !FIELD_LABELS[field]);
+      if (Object.keys(byField).length === 0 || unplaced.length > 0) {
+        setError(errorMessage(err, 'Failed to register. Please try again.'));
+      }
     }
   };
 
@@ -125,6 +151,7 @@ export default function RegisterPage() {
               <input
                 id="fullName"
                 name="fullName"
+                aria-invalid={!!errorsByField.fullName}
                 type="text"
                 placeholder="John Doe"
                 value={formData.fullName}
@@ -133,6 +160,9 @@ export default function RegisterPage() {
                 className="w-full px-4 py-3 border border-gray-200 text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 required
               />
+              {errorsByField.fullName && (
+                <p className="text-xs text-red-700" role="alert">{errorsByField.fullName}</p>
+              )}
             </div>
 
             {/* Email Field */}
@@ -143,6 +173,7 @@ export default function RegisterPage() {
               <input
                 id="email"
                 name="email"
+                aria-invalid={!!errorsByField.email}
                 type="email"
                 placeholder="you@example.com"
                 value={formData.email}
@@ -151,6 +182,9 @@ export default function RegisterPage() {
                 className="w-full px-4 py-3 border border-gray-200 text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 required
               />
+              {errorsByField.email && (
+                <p className="text-xs text-red-700" role="alert">{errorsByField.email}</p>
+              )}
             </div>
 
             {/* Phone Field */}
@@ -161,6 +195,7 @@ export default function RegisterPage() {
               <input
                 id="phone"
                 name="phone"
+                aria-invalid={!!errorsByField.phone}
                 type="tel"
                 placeholder="+91 98765 43210"
                 value={formData.phone}
@@ -168,6 +203,9 @@ export default function RegisterPage() {
                 disabled={isLoading}
                 className="w-full px-4 py-3 border border-gray-200 text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               />
+              {errorsByField.phone && (
+                <p className="text-xs text-red-700" role="alert">{errorsByField.phone}</p>
+              )}
               <p className="text-xs font-light text-gray-400">Optional</p>
             </div>
 
@@ -179,6 +217,7 @@ export default function RegisterPage() {
               <input
                 id="password"
                 name="password"
+                aria-invalid={!!errorsByField.password}
                 type="password"
                 placeholder="••••••••"
                 value={formData.password}
@@ -187,6 +226,9 @@ export default function RegisterPage() {
                 className="w-full px-4 py-3 border border-gray-200 text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 required
               />
+              {errorsByField.password && (
+                <p className="text-xs text-red-700" role="alert">{errorsByField.password}</p>
+              )}
               <p className="text-xs font-light text-gray-400">Must be at least 6 characters</p>
             </div>
 
@@ -241,7 +283,7 @@ export default function RegisterPage() {
             <p className="text-sm font-light text-gray-600">
               Already have an account?{' '}
               <Link
-                href="/login"
+                href={`/login${locationSearch}`}
                 className="font-light hover:opacity-60 transition-opacity"
                 style={{ color: '#7e1219' }}
               >

@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useAuthStore } from '@/store/auth-store';
 import { Loader2, ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { errorMessage } from '@/lib/api-error';
+import { redirectTarget, useLocationSearch } from '@/lib/redirect';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,6 +18,7 @@ export default function LoginPage() {
     password: '',
   });
   const [error, setError] = useState('');
+  const locationSearch = useLocationSearch();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,10 +37,10 @@ export default function LoginPage() {
 
     try {
       await login({ email: formData.email, password: formData.password });
-      router.push('/'); // Redirect to home after successful login
+      // Back to where the shopper was sent from (?redirect=/checkout), or home
+      router.push(redirectTarget('/'));
     } catch (err) {
-      const error = err as { response?: { data?: { message?: string } } };
-      setError(error.response?.data?.message || 'Failed to login. Please try again.');
+      setError(errorMessage(err, 'Failed to login. Please try again.'));
     }
   };
 
@@ -172,7 +175,7 @@ export default function LoginPage() {
             <p className="text-sm font-light text-gray-600">
               Don&apos;t have an account?{' '}
               <Link
-                href="/register"
+                href={`/register${locationSearch}`}
                 className="font-light hover:opacity-60 transition-opacity"
                 style={{ color: '#7e1219' }}
               >

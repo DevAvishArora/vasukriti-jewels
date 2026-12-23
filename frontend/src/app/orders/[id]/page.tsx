@@ -22,32 +22,45 @@ import Link from 'next/link';
 import { ClientLayout } from '@/components/client/client-layout';
 import axiosInstance from '@/lib/axios-instance';
 import type { Order } from '@/types';
+import { useRequireAuth } from '@/hooks/use-require-auth';
+import { errorMessage, errorStatus } from '@/lib/api-error';
+import { formatRupees, gstIncludedLine } from '@/lib/pricing';
 
 export default function OrderConfirmationPage() {
   const params = useParams();
   const router = useRouter();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const { ready } = useRequireAuth();
 
   useEffect(() => {
     const loadOrder = async () => {
       try {
         setLoading(true);
+        setLoadError(null);
         const response = await axiosInstance.get(`/orders/${params.id}`);
         const orderData = response.data.data?.order || response.data.data;
         setOrder(orderData);
       } catch (error) {
-        console.error('Failed to fetch order:', error);
-        router.push('/');
+        const status = errorStatus(error);
+        setLoadError(
+          status === 404 || status === 400
+            ? 'We could not find this order.'
+            : status === 403
+              ? 'This order belongs to another account.'
+              : errorMessage(error, 'This order could not be loaded. Please try again.')
+        );
       } finally {
         setLoading(false);
       }
     };
 
-    if (params.id) {
+    // Only once logged in: a guest is sent to the login page, which brings them back here
+    if (params.id && ready) {
       loadOrder();
     }
-  }, [params.id, router]);
+  }, [params.id, ready]);
 
   const getStatusColor = (status: string) => {
     const colors = {
@@ -88,8 +101,20 @@ export default function OrderConfirmationPage() {
   }
 
   if (!order) {
-    return null;
+    return (
+      <ClientLayout>
+        <div className="max-w-3xl mx-auto px-4 py-24 text-center space-y-4">
+          <h1 className="text-2xl font-light text-gray-900">{loadError || 'Order not found'}</h1>
+          <Link href="/account/orders" className="inline-block text-sm underline">
+            Go to My Orders
+          </Link>
+        </div>
+      </ClientLayout>
+    );
   }
+
+  const isCancelled = order.orderStatus === 'cancelled';
+  const awaitingPayment = order.paymentMethod === 'razorpay' && order.paymentStatus === 'pending' && !isCancelled;
 
   const estimatedDays = 5;
   const estimatedDate = new Date();
@@ -107,7 +132,26 @@ export default function OrderConfirmationPage() {
           Back to Orders
         </button>
 
+        {isCancelled && (
+          <div className="bg-red-50 border-2 border-red-600 p-6 mb-8" role="status">
+            <h1 className="text-2xl font-light tracking-wide text-gray-900 mb-1">Order cancelled</h1>
+            <p className="text-gray-600 font-light">
+              {order.cancellationReason || 'This order was cancelled.'}
+              {order.paymentMethod === 'razorpay' &&
+                ' If you paid for it, the payment will be refunded.'}
+            </p>
+          </div>
+        )}
+        {awaitingPayment && (
+          <div className="bg-amber-50 border-2 border-amber-500 p-6 mb-8" role="status">
+            <h1 className="text-2xl font-light tracking-wide text-gray-900 mb-1">Awaiting payment</h1>
+            <p className="text-gray-600 font-light">
+              We have not received the payment for this order yet. If you just paid, it can take a few minutes to confirm.
+            </p>
+          </div>
+        )}
         {/* Success Banner */}
+        {!isCancelled && !awaitingPayment && (
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -127,6 +171,7 @@ export default function OrderConfirmationPage() {
             </div>
           </div>
         </motion.div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Main Content */}
@@ -348,15 +393,13 @@ export default function OrderConfirmationPage() {
                   </span>
                 </div>
 
-                <div className="flex justify-between text-gray-700">
-                  <span>Tax (GST)</span>
-                  <span>₹{order.tax.toLocaleString('en-IN')}</span>
-                </div>
-
                 <div className="flex justify-between text-gray-900 border-t border-gray-200 pt-3">
                   <span className="font-normal">Total</span>
-                  <span className="font-normal text-lg">₹{order.totalAmount.toLocaleString('en-IN')}</span>
+                  <span className="font-normal text-lg" data-testid="order-total">{formatRupees(order.totalAmount)}</span>
                 </div>
+                <p className="text-xs text-gray-500" data-testid="order-gst">
+                  {gstIncludedLine(order.tax)}
+                </p>
               </div>
 
               {/* Action Buttons */}

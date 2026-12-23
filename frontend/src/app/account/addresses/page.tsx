@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MapPin, Plus, Edit2, Trash2, Check } from 'lucide-react';
 import { AccountLayout } from '@/components/client/account/account-layout';
+import { useRequireAuth } from '@/hooks/use-require-auth';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -48,9 +49,11 @@ export default function AddressesPage() {
     },
   });
 
+  const { ready } = useRequireAuth();
   useEffect(() => {
-    loadAddresses();
-  }, []);
+    // Only once logged in: a guest is sent to the login page instead
+    if (ready) loadAddresses();
+  }, [ready]);
 
   const loadAddresses = async () => {
     try {
