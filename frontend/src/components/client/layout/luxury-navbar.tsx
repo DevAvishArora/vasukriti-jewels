@@ -22,12 +22,15 @@ import { navbarVariants } from '@/lib/animations';
 import { MegaMenu } from './mega-menu';
 import { CartDrawer } from '@/components/client/cart/cart-drawer';
 import { SearchDialog } from '@/components/client/search/search-dialog';
+import type { Category } from '@/types';
 
 interface LuxuryNavbarProps {
   onMobileMenuToggle?: () => void;
+  /** The categories the page came with, for the Shop menu; undefined when they load on opening. */
+  categories?: Category[];
 }
 
-export function LuxuryNavbar({ onMobileMenuToggle }: LuxuryNavbarProps) {
+export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, isAuthenticated, logout } = useAuthStore();
@@ -39,6 +42,17 @@ export function LuxuryNavbar({ onMobileMenuToggle }: LuxuryNavbarProps) {
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+
+  // The header stays mounted across pages (it lives in the store layout), so whatever it had
+  // open closes when the page changes, as it did when every page mounted its own header
+  const [shownPath, setShownPath] = useState(pathname);
+  if (pathname !== shownPath) {
+    setShownPath(pathname);
+    setShopMenuOpen(false);
+    setCartDrawerOpen(false);
+    setShowProfileMenu(false);
+    setSearchOpen(false);
+  }
 
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
   const wishlistCount = wishlistItems.length;
@@ -277,7 +291,7 @@ export function LuxuryNavbar({ onMobileMenuToggle }: LuxuryNavbarProps) {
       {/* Mega Menu */}
       <AnimatePresence>
         {shopMenuOpen && (
-          <MegaMenu onClose={() => setShopMenuOpen(false)} />
+          <MegaMenu onClose={() => setShopMenuOpen(false)} initialCategories={categories} />
         )}
       </AnimatePresence>
 
@@ -285,7 +299,9 @@ export function LuxuryNavbar({ onMobileMenuToggle }: LuxuryNavbarProps) {
       <CartDrawer open={cartDrawerOpen} onOpenChange={setCartDrawerOpen} />
 
       {/* Search Dialog */}
-      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      {/* Keyed by page: each page starts the dialog afresh (empty query, recent searches re-read),
+          as it did when every page mounted its own header */}
+      <SearchDialog key={pathname} open={searchOpen} onOpenChange={setSearchOpen} />
     </>
   );
 }

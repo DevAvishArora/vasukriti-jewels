@@ -7,19 +7,24 @@ import { ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import axiosInstance from '@/lib/axios-instance';
 import type { Product } from '@/types';
+import { productPageFrom } from '@/lib/storefront-payloads';
 
-export function TrendingProducts() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+interface TrendingProductsProps {
+  /** The products as the server read them; undefined when it could not, and they load here. */
+  readonly initialProducts?: Product[];
+}
+
+export function TrendingProducts({ initialProducts }: TrendingProductsProps) {
+  const [products, setProducts] = useState<Product[]>(() => initialProducts ?? []);
+  const [loading, setLoading] = useState(initialProducts === undefined);
 
   useEffect(() => {
+    if (initialProducts !== undefined) return;
     const fetchTrendingProducts = async () => {
       try {
+        // The same query the server sends (TRENDING_QUERY in lib/storefront-data.ts)
         const response = await axiosInstance.get('/products?limit=8&sort=-createdAt&isTrending=true');
-        const data = response.data.data;
-        // Handle both array and paginated response
-        const productList = Array.isArray(data) ? data : (data?.products || []);
-        setProducts(productList);
+        setProducts(productPageFrom<Product>(response.data).products);
       } catch (error) {
         console.error('Error fetching trending products:', error);
         setProducts([]);
@@ -29,7 +34,7 @@ export function TrendingProducts() {
     };
 
     fetchTrendingProducts();
-  }, []);
+  }, [initialProducts]);
 
   if (loading) {
     return (

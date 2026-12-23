@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { X, ChevronDown, ChevronUp } from 'lucide-react';
 import axiosInstance from '@/lib/axios-instance';
+import { categoriesFrom } from '@/lib/storefront-payloads';
 import type { Category } from '@/types';
 
 interface FilterState {
@@ -20,27 +21,25 @@ interface ProductFiltersProps {
   readonly onFilterChange: (filters: FilterState) => void;
   readonly onClearFilters: () => void;
   readonly maxPrice: number;
+  /** The categories the page came with; undefined when the server could not read them (they load here). */
+  readonly categories?: Category[];
 }
 
-export function ProductFilters({ filters, onFilterChange, onClearFilters, maxPrice }: ProductFiltersProps) {
+export function ProductFilters({ filters, onFilterChange, onClearFilters, maxPrice, categories: initialCategories }: ProductFiltersProps) {
   // The filters are rendered twice on a phone (hidden sidebar and sheet): ids must not collide
   const idPrefix = useId();
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Category[]>(() => initialCategories ?? []);
   const [expandedSections, setExpandedSections] = useState({
     category: true,
     price: true,
   });
 
   useEffect(() => {
+    if (initialCategories !== undefined) return;
     const fetchCategories = async () => {
       try {
         const response = await axiosInstance.get('/categories');
-        const data = response.data.data;
-        // Handle different API response structures
-        const categoryList = Array.isArray(data) 
-          ? data 
-          : (data?.categories || []);
-        setCategories(categoryList);
+        setCategories(categoriesFrom<Category>(response.data));
       } catch (error) {
         console.error('Error fetching categories:', error);
         setCategories([]); // Ensure it's always an array
@@ -48,7 +47,7 @@ export function ProductFilters({ filters, onFilterChange, onClearFilters, maxPri
     };
 
     fetchCategories();
-  }, []);
+  }, [initialCategories]);
 
   const toggleSection = (section: keyof typeof expandedSections) => {
     setExpandedSections((prev) => ({ ...prev, [section]: !prev[section] }));

@@ -14,7 +14,6 @@ import {
   Shield,
 } from 'lucide-react';
 import { useState } from 'react';
-import { ClientLayout } from '@/components/client/client-layout';
 import { useAuthStore } from '@/store/auth-store';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
@@ -31,11 +30,11 @@ function GuardedAccountLayout({ children }: { readonly children: React.ReactNode
   const { ready } = useRequireAuth();
   if (!ready) {
     return (
-      <ClientLayout>
+      <>
         <div className="flex items-center justify-center py-24" aria-busy="true">
           <Loader2 className="h-8 w-8 animate-spin" style={{ color: '#7e1219' }} />
         </div>
-      </ClientLayout>
+      </>
     );
   }
   return <AccountShell>{children}</AccountShell>;
@@ -87,7 +86,7 @@ function AccountShell({ children }: { readonly children: React.ReactNode }) {
   };
 
   return (
-    <ClientLayout>
+    <>
       <div className="max-w-7xl mx-auto px-4 py-12">
         {/* Page Header */}
         <div className="mb-12">
@@ -260,6 +259,6 @@ function AccountShell({ children }: { readonly children: React.ReactNode }) {
           </div>
         </div>
       </div>
-    </ClientLayout>
+    </>
   );
 }

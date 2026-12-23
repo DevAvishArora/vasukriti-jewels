@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Shield, Truck, Award, RefreshCw, Heart, Sparkles, Star, CheckCircle, Gift, Gem } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import axiosInstance from '@/lib/axios';
+import { whyChooseUsFrom } from '@/lib/storefront-payloads';
 
 const iconMap: { [key: string]: any } = {
   shield: Shield,
@@ -20,7 +21,7 @@ const iconMap: { [key: string]: any } = {
   diamond: Gem,
 };
 
-interface Feature {
+export interface WhyChooseUsFeature {
   _id: string;
   title: string;
   description: string;
@@ -28,28 +29,38 @@ interface Feature {
   order: number;
 }
 
-export function WhyChooseUs() {
-  const [features, setFeatures] = useState<Feature[]>([
-    { _id: '3', title: 'Lifetime Warranty', description: 'Manufacturing defects covered', icon: 'award', order: 3 },
-  ]);
-  const [loading, setLoading] = useState(true);
+/** Shown when the CMS has no features. */
+const DEFAULT_FEATURES: WhyChooseUsFeature[] = [
+  { _id: '3', title: 'Lifetime Warranty', description: 'Manufacturing defects covered', icon: 'award', order: 3 },
+];
+
+interface WhyChooseUsProps {
+  /**
+   * The CMS features as the server read them: null when the CMS has none, undefined when the
+   * server could not read them (they load here).
+   */
+  readonly initialFeatures?: WhyChooseUsFeature[] | null;
+}
+
+export function WhyChooseUs({ initialFeatures }: WhyChooseUsProps) {
+  const [features, setFeatures] = useState<WhyChooseUsFeature[]>(() => initialFeatures ?? DEFAULT_FEATURES);
+  const [loading, setLoading] = useState(initialFeatures === undefined);
 
   useEffect(() => {
-    fetchFeatures();
-  }, []);
-
-  const fetchFeatures = async () => {
-    try {
-      const response = await axiosInstance.get('/why-choose-us');
-      if (response.data.success && response.data.data.length > 0) {
-        setFeatures(response.data.data);
+    if (initialFeatures !== undefined) return;
+    const fetchFeatures = async () => {
+      try {
+        const response = await axiosInstance.get('/why-choose-us');
+        const loaded = whyChooseUsFrom<WhyChooseUsFeature>(response.data);
+        if (loaded) setFeatures(loaded);
+      } catch (error) {
+        console.error('Error fetching why-choose-us features:', error);
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      console.error('Error fetching why-choose-us features:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
+    fetchFeatures();
+  }, [initialFeatures]);
 
   if (loading) {
     return (

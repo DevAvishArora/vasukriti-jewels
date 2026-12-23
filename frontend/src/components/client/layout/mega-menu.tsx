@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import axiosInstance from '@/lib/axios';
+import { categoriesFrom } from '@/lib/storefront-payloads';
 
 interface Category {
   _id: string;
@@ -19,31 +20,33 @@ interface Category {
 
 interface MegaMenuProps {
   onClose: () => void;
+  /** The categories the page came with; undefined when the server could not read them (they load here). */
+  initialCategories?: Category[];
 }
 
-export function MegaMenu({ onClose }: Readonly<MegaMenuProps>) {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+const activeOnly = (list: Category[]) => list.filter((cat) => cat.isActive);
+
+export function MegaMenu({ onClose, initialCategories }: Readonly<MegaMenuProps>) {
+  const [categories, setCategories] = useState<Category[]>(() => activeOnly(initialCategories ?? []));
+  const [loading, setLoading] = useState(initialCategories === undefined);
 
   useEffect(() => {
-    fetchCategories();
-  }, []);
-
-  const fetchCategories = async () => {
-    try {
-      const response = await axiosInstance.get('/categories');
-      if (response.data.success) {
-        const data = response.data.data;
-        const categoryList = Array.isArray(data) ? data : (data?.categories || []);
-        setCategories(categoryList.filter((cat: Category) => cat.isActive));
+    if (initialCategories !== undefined) return;
+    const fetchCategories = async () => {
+      try {
+        const response = await axiosInstance.get('/categories');
+        if (response.data.success) {
+          setCategories(activeOnly(categoriesFrom<Category>(response.data)));
+        }
+      } catch (error) {
+        console.error('Failed to fetch categories:', error);
+        setCategories([]);
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      console.error('Failed to fetch categories:', error);
-      setCategories([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
+    fetchCategories();
+  }, [initialCategories]);
 
   // Bands for the catalogue as it is priced (about ₹200 to ₹1,500 in Dec 2026). The shop caps its
   // price filter at ₹5,000, so the top band ends there

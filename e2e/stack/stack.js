@@ -9,7 +9,10 @@
  *
  * Environment:
  *   E2E_API_PORT / E2E_WEB_PORT  ports to use (default 5055 / 3055, or a free port if taken)
- *   E2E_SKIP_BUILD=1             reuse frontend/.next when it was built for the same API URL
+ *
+ * The frontend is built on every start: its pages are rendered on the server with the backend's
+ * data, and each run seeds new records (new ids), so a build or a Next data cache left by an
+ * earlier run would show records that no longer exist.
  *
  * Run by hand: export E2E_ADMIN_PASSWORD, E2E_STAFF_PASSWORD and E2E_CUSTOMER_PASSWORD, run
  * `node stack/stack.js` (it stays up until Ctrl-C), then run the tests with E2E_REUSE_STACK=1 and
@@ -24,7 +27,6 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '../..');
 const FRONTEND = path.join(ROOT, 'frontend');
 const NEXT_BIN = path.join(FRONTEND, 'node_modules', 'next', 'dist', 'bin', 'next');
-const BUILD_STAMP = path.join(FRONTEND, '.next', 'e2e-api-url');
 const LOG_DIR = path.join(__dirname, '..', 'test-results', 'stack-logs');
 /** Written by `node stack/stack.js` for runs that reuse it (no passwords in it). */
 const STATE_FILE = path.join(__dirname, '..', '.stack-state.json');
@@ -83,9 +85,8 @@ const startBackend = (env) =>
   });
 
 const buildFrontend = (apiUrl) => {
-  if (process.env.E2E_SKIP_BUILD === '1' && fs.existsSync(BUILD_STAMP) && fs.readFileSync(BUILD_STAMP, 'utf8') === apiUrl) {
-    return;
-  }
+  // Next keeps its data cache (cached API reads) across builds; this run's seed makes it wrong
+  fs.rmSync(path.join(FRONTEND, '.next', 'cache', 'fetch-cache'), { recursive: true, force: true });
   const started = Date.now();
   const result = spawnSync(process.execPath, [NEXT_BIN, 'build'], {
     cwd: FRONTEND,
@@ -96,7 +97,6 @@ const buildFrontend = (apiUrl) => {
   fs.mkdirSync(LOG_DIR, { recursive: true });
   fs.writeFileSync(path.join(LOG_DIR, 'next-build.log'), `${result.stdout}\n${result.stderr}`);
   if (result.status !== 0) throw new Error('next build failed (see test-results/stack-logs/next-build.log)');
-  fs.writeFileSync(BUILD_STAMP, apiUrl);
   process.stdout.write(`[e2e] next build took ${Math.round((Date.now() - started) / 1000)} s\n`);
 };
 

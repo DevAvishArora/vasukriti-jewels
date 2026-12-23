@@ -21,7 +21,9 @@ npx playwright show-report        # after a run
    (`stack/seed.js`) and starts the API on a free port (5055 if free) with `NODE_ENV=development`,
    `AUTO_VERIFY_EMAIL=true` and dummy JWT, Razorpay and Cloudinary secrets. No `.env` file is read.
 2. `next build` runs with `NEXT_PUBLIC_API_URL` pointing at that API, then `next start`
-   (3055 if free). Set `E2E_SKIP_BUILD=1` to reuse a build made for the same API URL.
+   (3055 if free). It builds every time: the storefront pages are rendered on the server with the
+   seeded data, and each run seeds new ids, so an earlier build (or Next's data cache, which the
+   stack clears) would show records that no longer exist.
 
 Logs go to `test-results/stack-logs/`. A full run takes about 6 minutes on a laptop.
 

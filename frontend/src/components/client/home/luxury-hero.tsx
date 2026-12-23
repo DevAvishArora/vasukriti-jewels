@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
 import axiosInstance from '@/lib/axios-instance';
+import { heroesFrom } from '@/lib/storefront-payloads';
 
 interface HeroImage {
   url: string;
@@ -29,7 +30,7 @@ interface HeroDesign {
   height: string;
 }
 
-interface HeroSection {
+export interface HeroSection {
   _id: string;
   title: string;
   subtitle: string;
@@ -42,27 +43,31 @@ interface HeroSection {
   order: number;
 }
 
-export function LuxuryHero() {
-  const [heroes, setHeroes] = useState<HeroSection[]>([]);
+interface LuxuryHeroProps {
+  /** The slides as the server read them; undefined when it could not, and they load here. */
+  readonly initialHeroes?: HeroSection[];
+}
+
+export function LuxuryHero({ initialHeroes }: LuxuryHeroProps) {
+  const [heroes, setHeroes] = useState<HeroSection[]>(() => initialHeroes ?? []);
   const [currentSlide, setCurrentSlide] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialHeroes === undefined);
 
   useEffect(() => {
+    if (initialHeroes !== undefined) return;
+    const fetchHeroes = async () => {
+      try {
+        const response = await axiosInstance.get('/cms/hero/active');
+        setHeroes(heroesFrom<HeroSection>(response.data));
+      } catch (error) {
+        console.error('Error fetching hero sections:', error);
+        setHeroes([]);
+      } finally {
+        setLoading(false);
+      }
+    };
     fetchHeroes();
-  }, []);
-
-  const fetchHeroes = async () => {
-    try {
-      const response = await axiosInstance.get('/cms/hero/active');
-      const data = response.data.data || [];
-      setHeroes(data.sort((a: HeroSection, b: HeroSection) => a.order - b.order));
-    } catch (error) {
-      console.error('Error fetching hero sections:', error);
-      setHeroes([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [initialHeroes]);
 
   // Auto-advance slides if multiple heroes
   useEffect(() => {
@@ -138,8 +143,9 @@ export function LuxuryHero() {
 
   return (
     <div className="relative w-full overflow-hidden" style={{ height }}>
-      {/* Background Image with Animation */}
-      <AnimatePresence mode="wait">
+      {/* Background Image with Animation. initial={false}: the first slide is painted as the
+          server sent it (it is the page's largest image); only later slides fade in */}
+      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={`image-${currentSlide}`}
           initial={{ opacity: 0, scale: 1.1 }}
@@ -154,8 +160,9 @@ export function LuxuryHero() {
               alt={currentHero.images[0].alt || currentHero.title}
               fill
               className="object-cover"
-              priority
-              quality={85}
+              // Only the first slide is the page's LCP image: preload it, load the rest lazily
+              preload={currentSlide === 0}
+              fetchPriority={currentSlide === 0 ? 'high' : undefined}
               sizes="100vw"
             />
           )}
@@ -174,7 +181,7 @@ export function LuxuryHero() {
       <div className="relative z-10 h-full flex items-center">
         <div className="container mx-auto px-6 lg:px-12">
           <div className={`max-w-3xl ${textAlign === 'center' ? 'mx-auto' : textAlign === 'right' ? 'ml-auto' : ''}`}>
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={`content-${currentSlide}`}
                 initial={variants.initial}

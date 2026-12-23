@@ -60,20 +60,19 @@ test.describe('home page', () => {
     await expect(page.getByRole('contentinfo')).toContainText(`© ${new Date().getFullYear()} Vasukriti`);
   });
 
-  test('renders with every CMS section empty', async ({ page, pageErrors }) => {
-    const empty = (data: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
-    await page.route(`${API_URL()}/cms/hero/active`, (r) => r.fulfill(empty([])));
-    await page.route(`${API_URL()}/cms/promotional-bar/active`, (r) => r.fulfill(empty(null)));
-    await page.route(`${API_URL()}/why-choose-us`, (r) => r.fulfill(empty([])));
-    await page.route(`${API_URL()}/cms/brand-story`, (r) => r.fulfill(empty(null)));
-    await page.route(`${API_URL()}/categories`, (r) => r.fulfill(empty({ categories: [] })));
+  test('arrives rendered by the server: every CMS section shows with the browser cut off from the API', async ({ page, pageErrors }) => {
+    // The home page's data is read on the server, so the browser never asks the API for it and
+    // cannot empty it. The empty-CMS cases (no bar, no categories, built-in story and feature)
+    // are pinned by frontend/test/storefront.test.mjs, which the server and the browser share.
+    await page.route(`${API_URL()}/**`, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"success":false,"message":"down"}' }));
     await page.goto('/');
+    await expect(page.getByText('Free shipping on orders over ₹2,500')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Colour, made by hand' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Shop by Category' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'New Arrivals' })).toBeVisible();
-    await expect(page.getByText('Free shipping on orders over ₹2,500')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Shop by Category' })).toHaveCount(0);
-    // The built-in brand story is shown, and the built-in sections make no removed claim
+    await expect(page.getByRole('heading', { name: /trending now/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Made by hand in Jaipur' })).toBeVisible();
     await page.mouse.wheel(0, 30000);
-    await expect(page.getByRole('heading', { name: 'Crafting Timeless Elegance' })).toBeVisible();
     const text = await bodyText(page);
     for (const claim of [...REMOVED_CLAIMS, ...RETURNS_PROMISES]) expect(text).not.toMatch(claim);
     expect(pageErrors).toEqual([]);

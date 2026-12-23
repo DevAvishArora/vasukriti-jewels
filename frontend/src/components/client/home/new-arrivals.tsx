@@ -7,14 +7,22 @@ import { ArrowRight } from 'lucide-react';
 import { ProductCard } from '@/components/client/product/product-card';
 import axiosInstance from '@/lib/axios';
 import type { Product } from '@/types/product';
+import { productPageFrom } from '@/lib/storefront-payloads';
 
-export function NewArrivals() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+interface NewArrivalsProps {
+  /** The products as the server read them; undefined when it could not, and they load here. */
+  readonly initialProducts?: Product[];
+}
+
+export function NewArrivals({ initialProducts }: NewArrivalsProps) {
+  const [products, setProducts] = useState<Product[]>(() => initialProducts ?? []);
+  const [loading, setLoading] = useState(initialProducts === undefined);
 
   useEffect(() => {
+    if (initialProducts !== undefined) return;
     const fetchNewArrivals = async () => {
       try {
+        // The same query the server sends (NEW_ARRIVALS_QUERY in lib/storefront-data.ts)
         const response = await axiosInstance.get('/products', {
           params: {
             sortBy: 'createdAt',
@@ -24,7 +32,7 @@ export function NewArrivals() {
         });
 
         if (response.data.success) {
-          setProducts(response.data.data.products || []);
+          setProducts(productPageFrom<Product>(response.data).products);
         }
       } catch (error) {
         console.error('Failed to fetch new arrivals:', error);
@@ -34,7 +42,7 @@ export function NewArrivals() {
     };
 
     fetchNewArrivals();
-  }, []);
+  }, [initialProducts]);
 
   if (!loading && products.length === 0) {
     return null;

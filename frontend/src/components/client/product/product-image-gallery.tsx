@@ -43,7 +43,9 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
     <div className="space-y-4">
       {/* Main Image */}
       <div className="relative aspect-square bg-gray-50 rounded-2xl overflow-hidden group">
-        <AnimatePresence mode="wait">
+        {/* initial={false}: the first image is painted as the server sent it (it is the page's
+            largest image); only a change of image fades */}
+        <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={currentIndex}
             initial={{ opacity: 0 }}
@@ -57,7 +59,9 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
               alt={`${productName} - Image ${currentIndex + 1}`}
               fill
               className="object-contain p-4"
-              priority={currentIndex === 0}
+              // Full width on phones, half of the page from the two-column layout up
+              sizes="(max-width: 1023px) 100vw, 50vw"
+              preload={currentIndex === 0}
             />
           </motion.div>
         </AnimatePresence>

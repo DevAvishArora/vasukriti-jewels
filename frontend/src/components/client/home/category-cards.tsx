@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
 import axiosInstance from '@/lib/axios-instance';
+import { categoriesFrom } from '@/lib/storefront-payloads';
 
 interface Category {
   _id: string;
@@ -19,15 +20,23 @@ interface Category {
   productCount?: number;
 }
 
-export function CategoryCards() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+const withImage = (list: Category[]) => list.filter((cat) => cat.image?.url);
+
+interface CategoryCardsProps {
+  /** The categories as the server read them; undefined when it could not, and they load here. */
+  readonly initialCategories?: Category[];
+}
+
+export function CategoryCards({ initialCategories }: CategoryCardsProps) {
+  const [categories, setCategories] = useState<Category[]>(() => withImage(initialCategories ?? []));
+  const [loading, setLoading] = useState(initialCategories === undefined);
 
   useEffect(() => {
+    if (initialCategories !== undefined) return;
     const fetchCategories = async () => {
       try {
         const response = await axiosInstance.get('/categories');
-        setCategories(response.data.data.categories.filter((cat: Category) => cat.image?.url));
+        setCategories(withImage(categoriesFrom<Category>(response.data)));
       } catch (error) {
         console.error('Error fetching categories:', error);
       } finally {
@@ -36,7 +45,7 @@ export function CategoryCards() {
     };
 
     fetchCategories();
-  }, []);
+  }, [initialCategories]);
 
   if (loading) {
     return (

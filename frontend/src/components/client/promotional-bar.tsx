@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, X } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import axiosInstance from '@/lib/axios-instance';
+import { promoBarFrom } from '@/lib/storefront-payloads';
 
 interface Message {
   text: string;
@@ -11,7 +12,7 @@ interface Message {
   icon: string;
 }
 
-interface PromotionalBar {
+export interface PromotionalBarData {
   messages: Message[];
   design: {
     type: 'sliding' | 'rotating' | 'static' | 'ticker';
@@ -26,19 +27,27 @@ interface PromotionalBar {
   isActive: boolean;
 }
 
-export default function PromotionalBar() {
+interface PromotionalBarProps {
+  /**
+   * The active bar as the server read it: null when there is none, undefined when the server
+   * could not read it (it loads here).
+   */
+  readonly initialData?: PromotionalBarData | null;
+}
+
+export default function PromotionalBar({ initialData }: PromotionalBarProps) {
   const [isVisible, setIsVisible] = useState(true);
-  const [barData, setBarData] = useState<PromotionalBar | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [barData, setBarData] = useState<PromotionalBarData | null>(initialData ?? null);
+  const [loading, setLoading] = useState(initialData === undefined);
   const [currentMessageIndex, setCurrentMessageIndex] = useState(0);
 
   useEffect(() => {
+    if (initialData !== undefined) return;
     const fetchPromotionalBar = async () => {
       try {
         const response = await axiosInstance.get('/cms/promotional-bar/active');
-        if (response.data.success && response.data.data) {
-          setBarData(response.data.data);
-        }
+        const bar = promoBarFrom<PromotionalBarData>(response.data);
+        if (bar) setBarData(bar);
       } catch (error) {
         console.error('Error fetching promotional bar:', error);
       } finally {
@@ -47,7 +56,7 @@ export default function PromotionalBar() {
     };
 
     fetchPromotionalBar();
-  }, []);
+  }, [initialData]);
 
   // Rotating message interval
   useEffect(() => {
@@ -70,7 +79,8 @@ export default function PromotionalBar() {
 
   return (
     <motion.div
-      initial={{ y: -100 }}
+      // A bar that came with the page is there from the first paint; one loaded later slides in
+      initial={initialData === undefined ? { y: -100 } : false}
       animate={{ y: 0 }}
       exit={{ y: -100 }}
       transition={{ duration: 0.5, ease: [0.4, 0, 0.2, 1] }}

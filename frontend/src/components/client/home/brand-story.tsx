@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowRight, Award, Gem, Shield, Star, Heart, Sparkles, Crown, CheckCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import axiosInstance from '@/lib/axios';
+import { brandStoryFrom } from '@/lib/storefront-payloads';
 
 // Icon mapping for features
 const iconMap: any = {
@@ -32,7 +33,7 @@ const features = [
   },
 ];
 
-interface BrandStoryData {
+export interface BrandStoryData {
   image: string;
   heading: string;
   paragraph1: string;
@@ -42,20 +43,29 @@ interface BrandStoryData {
   ctaLink?: string;
 }
 
-export function BrandStory() {
-  const [data, setData] = useState<BrandStoryData | null>(null);
+interface BrandStoryProps {
+  /**
+   * The CMS story as the server read it: null when the CMS has none (the built-in story is
+   * shown), undefined when the server could not read it (it loads here).
+   */
+  readonly initialData?: BrandStoryData | null;
+}
+
+export function BrandStory({ initialData }: BrandStoryProps) {
+  const [data, setData] = useState<BrandStoryData | null>(initialData ?? null);
 
   useEffect(() => {
+    if (initialData !== undefined) return;
     const fetchData = async () => {
       try {
         const response = await axiosInstance.get('/cms/brand-story');
-        setData(response.data.data);
+        setData(brandStoryFrom<BrandStoryData>(response.data));
       } catch (error) {
         console.error('Error fetching brand story:', error);
       }
     };
     fetchData();
-  }, []);
+  }, [initialData]);
 
   const displayData = data || {
     image: '/images/brand-story.png',

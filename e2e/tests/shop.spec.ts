@@ -149,8 +149,13 @@ test.describe('shop', () => {
   });
 
   test('when the API fails the shop says so instead of "No products found"', async ({ page }) => {
-    await page.route(`${API_URL()}/products?**`, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"success":false}' }));
+    // The first page arrives rendered by the server (whose API reads the browser cannot fail),
+    // so the failure is the browser's next load: a change of sort
     await page.goto('/shop');
+    await expect(cards(page).first()).toBeVisible();
+    await page.route(`${API_URL()}/products?**`, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"success":false}' }));
+    await page.getByRole('combobox', { name: 'Sort products' }).click();
+    await page.getByRole('option', { name: 'Price: Low to High' }).click();
     await expect(page.getByRole('alert').filter({ hasText: /could not load/i })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'No products found' })).toHaveCount(0);
     await page.unroute(`${API_URL()}/products?**`);

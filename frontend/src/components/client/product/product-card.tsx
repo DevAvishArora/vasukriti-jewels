@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { Heart, ShoppingCart } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { toast } from 'sonner';
@@ -15,9 +14,11 @@ interface ProductCardProps {
   readonly product: Product;
   readonly index?: number;
   readonly showNewBadge?: boolean;
+  /** Load the image first: for the cards a shopper sees without scrolling (the page's LCP). */
+  readonly preload?: boolean;
 }
 
-export function ProductCard({ product, index = 0, showNewBadge = false }: ProductCardProps) {
+export function ProductCard({ product, showNewBadge = false, preload = false }: ProductCardProps) {
   const { addItem } = useCartStore();
   const { addItem: addToWishlist, removeItem: removeFromWishlist, isInWishlist } = useWishlistStore();
 
@@ -47,13 +48,9 @@ export function ProductCard({ product, index = 0, showNewBadge = false }: Produc
   const finalPrice = product.finalPrice || product.price;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.5, delay: index * 0.1 }}
-      className="group"
-    >
+    // No entrance animation: a server-rendered card is visible from the first paint (an
+    // opacity-0 start would hide the shop's largest image until the page's script has run)
+    <div className="group">
       <Link href={`/products/${product.slug}`} className="block">
         {/* Image Container */}
         <div className="relative aspect-[3/4] overflow-hidden bg-gray-50 mb-3">
@@ -63,7 +60,9 @@ export function ProductCard({ product, index = 0, showNewBadge = false }: Produc
               alt={product.images[0].alt || product.name}
               fill
               className="object-cover transition-transform duration-700 group-hover:scale-105"
-              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
+              // Grids are 2 across on phones, 3 on tablets and 4 on wide screens
+              sizes="(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 25vw"
+              preload={preload}
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-gray-100">
@@ -142,6 +141,6 @@ export function ProductCard({ product, index = 0, showNewBadge = false }: Produc
           )} */}
         </div>
       </Link>
-    </motion.div>
+    </div>
   );
 }
