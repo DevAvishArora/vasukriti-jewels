@@ -163,6 +163,7 @@ const getMe = async (req, res, next) => {
           avatar: user.avatar,
           addresses: user.addresses,
           wishlist: user.wishlist,
+          createdAt: user.createdAt,
         },
       },
     });

@@ -106,7 +106,7 @@ export default function ProfilePage() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-2xl font-light tracking-wide text-gray-900">My Profile</h2>
-              <p className="text-xs font-light uppercase tracking-wider text-gray-400 mt-1">
+              <p className="text-xs font-light uppercase tracking-wider text-gray-500 mt-1">
                 Manage your personal information
               </p>
             </div>
@@ -255,13 +255,18 @@ export default function ProfilePage() {
 
               {/* Member Since */}
               <div className="md:col-span-2">
-                <label className="block text-xs font-light uppercase tracking-wider text-gray-900 mb-2">
+                <label htmlFor="memberSince" className="block text-xs font-light uppercase tracking-wider text-gray-900 mb-2">
                   <Calendar className="inline h-3 w-3 mr-2" strokeWidth={1} />
                   Member Since
                 </label>
                 <input
-                  value={user?.id ? 'Member since registration' : 'Not available'}
-                  disabled
+                  id="memberSince"
+                  value={
+                    user?.createdAt
+                      ? new Date(user.createdAt).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })
+                      : 'Not available'
+                  }
+                  readOnly
                   className="w-full px-4 py-3 border border-gray-100 bg-gray-50 text-sm font-light text-gray-900 cursor-not-allowed"
                 />
               </div>

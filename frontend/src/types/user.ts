@@ -8,6 +8,8 @@ export interface User {
   isVerified: boolean;
   addresses?: Address[];
   wishlist?: string[];
+  /** When the account was created (ISO date), as the API sends it. */
+  createdAt?: string;
 }
 
 export interface Address {

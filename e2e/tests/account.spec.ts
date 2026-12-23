@@ -14,6 +14,7 @@ test.describe('profile', () => {
   test('shows the account and saves a new name and phone', async ({ page, api }) => {
     await page.goto('/account/profile');
     await expect(page.getByRole('heading', { name: 'My Profile' })).toBeVisible();
+    await expect(page.getByLabel('Member Since')).toHaveValue(new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' }));
     await page.getByRole('button', { name: 'Edit Profile' }).click();
     await page.getByLabel(/full name/i).fill('Meera Iyer');
     await page.getByLabel(/phone/i).fill('9123456780');
@@ -59,9 +60,9 @@ test.describe('password', () => {
   test('changes the password; the old one stops working', async ({ page, api }) => {
     const fresh = newPassword();
     await page.goto('/account/password');
-    await page.getByLabel('Current Password').fill(session.password);
+    await page.getByLabel('Current Password', { exact: true }).fill(session.password);
     await page.getByLabel('New Password', { exact: true }).fill(fresh);
-    await page.getByLabel('Confirm New Password').fill(fresh);
+    await page.getByLabel('Confirm New Password', { exact: true }).fill(fresh);
     await page.getByRole('button', { name: 'Change Password' }).click();
     await expect(toast(page, 'Password changed successfully')).toBeVisible();
     expect((await api.post('/auth/login', { email: session.email, password: session.password })).status).toBe(401);
@@ -70,18 +71,18 @@ test.describe('password', () => {
 
   test('a wrong current password is refused with the server reason', async ({ page }) => {
     await page.goto('/account/password');
-    await page.getByLabel('Current Password').fill('Wrong-current-1');
+    await page.getByLabel('Current Password', { exact: true }).fill('Wrong-current-1');
     await page.getByLabel('New Password', { exact: true }).fill('Another-pass-1');
-    await page.getByLabel('Confirm New Password').fill('Another-pass-1');
+    await page.getByLabel('Confirm New Password', { exact: true }).fill('Another-pass-1');
     await page.getByRole('button', { name: 'Change Password' }).click();
     await expect(toast(page, /incorrect/i)).toBeVisible();
   });
 
   test('a mismatch and a short password are caught on the page', async ({ page }) => {
     await page.goto('/account/password');
-    await page.getByLabel('Current Password').fill(session.password);
+    await page.getByLabel('Current Password', { exact: true }).fill(session.password);
     await page.getByLabel('New Password', { exact: true }).fill('abc');
-    await page.getByLabel('Confirm New Password').fill('abd');
+    await page.getByLabel('Confirm New Password', { exact: true }).fill('abd');
     await page.getByRole('button', { name: 'Change Password' }).click();
     await expect(page.getByText('Password must be at least 6 characters')).toBeVisible();
     await expect(page.getByText("Passwords don't match")).toBeVisible();
@@ -183,6 +184,16 @@ test.describe('account pages', () => {
     for (const name of [/orders/i, /addresses/i, /profile/i, /password/i, /wishlist/i]) {
       await expect(page.getByRole('link', { name }).first()).toBeVisible();
     }
+  });
+
+  test('on a phone the account menu button does not cover the bottom bar', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'phone layout');
+    await page.goto('/account/profile');
+    const menu = await page.getByRole('button', { name: 'Account menu' }).boundingBox();
+    const tab = await page.getByRole('navigation').getByRole('link', { name: 'Account', exact: true }).boundingBox();
+    expect(menu && tab).toBeTruthy();
+    const overlaps = menu!.x < tab!.x + tab!.width && tab!.x < menu!.x + menu!.width && menu!.y < tab!.y + tab!.height && tab!.y < menu!.y + menu!.height;
+    expect(overlaps).toBe(false);
   });
 
   test('orders list is empty for a new customer, with a way to shop', async ({ page }) => {
