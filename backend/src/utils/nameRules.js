@@ -6,13 +6,16 @@
  * An allowlist, not a denylist of web addresses: letters and combining marks in
  * any script (so Devanagari and accented names work), separated by single spaces,
  * apostrophes or hyphens, plus initials written "A. Kumar" or "A.K. Sharma".
- * A period is only allowed straight after a one-letter initial, so "evil.com" or
- * "shop.example" can never pass, and digits, "/", ":" and "@" are never allowed.
+ * A period may only sit between single-letter initials or before a space, so "evil.com",
+ * "x.com" or "t.co" can never pass, and digits, "/", ":" and "@" are never allowed.
  */
 
 const NAME_SHAPE = /^[\p{L}\p{M}]+(?:(?:\. ?|[ '’-])[\p{L}\p{M}]+)*\.?$/u;
 // A period after a segment of two or more letters (e.g. "evil.com", "Mr.Smith.in").
 const PERIOD_AFTER_WORD = /[\p{L}\p{M}]{2,}\./u;
+// A period directly followed by two or more letters (e.g. "x.com", "t.co"): an unspaced
+// period may only join single-letter initials, so "J.Smith" must be written "J. Smith".
+const PERIOD_BEFORE_WORD = /\.[\p{L}\p{M}]{2,}/u;
 const MIN_LENGTH = 2;
 const MAX_LENGTH = 60;
 
@@ -27,7 +30,7 @@ const nameProblem = (value) => {
   if (name.length < MIN_LENGTH || name.length > MAX_LENGTH) {
     return `Full name must be ${MIN_LENGTH} to ${MAX_LENGTH} characters`;
   }
-  if (!NAME_SHAPE.test(name) || PERIOD_AFTER_WORD.test(name)) {
+  if (!NAME_SHAPE.test(name) || PERIOD_AFTER_WORD.test(name) || PERIOD_BEFORE_WORD.test(name)) {
     return 'Full name can only contain letters, spaces, apostrophes, hyphens and initials';
   }
   return null;
