@@ -45,12 +45,13 @@ export function MegaMenu({ onClose }: Readonly<MegaMenuProps>) {
     }
   };
 
+  // Bands for the catalogue as it is priced (about ₹200 to ₹1,500 in Dec 2026). The shop caps its
+  // price filter at ₹5,000, so the top band ends there
   const priceRanges = [
-    { label: 'Under ₹10,000', min: 0, max: 10000 },
-    { label: '₹10,000 - ₹25,000', min: 10000, max: 25000 },
-    { label: '₹25,000 - ₹50,000', min: 25000, max: 50000 },
-    { label: '₹50,000 - ₹1,00,000', min: 50000, max: 100000 },
-    { label: 'Above ₹1,00,000', min: 100000, max: 999999999 },
+    { label: 'Under ₹500', min: 0, max: 500 },
+    { label: '₹500 - ₹1,000', min: 500, max: 1000 },
+    { label: '₹1,000 - ₹1,500', min: 1000, max: 1500 },
+    { label: 'Above ₹1,500', min: 1500, max: 5000 },
   ];
 
   return (

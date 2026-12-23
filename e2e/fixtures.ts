@@ -15,7 +15,7 @@ export interface SeededProduct {
   stock: number;
 }
 export interface Seed {
-  categories: Record<'bangles' | 'bracelets' | 'earrings' | 'necklace' | 'rings', string>;
+  categories: Record<'bangle-bracelets' | 'bracelets' | 'earrings' | 'necklace' | 'rings', string>;
   products: Record<string, SeededProduct>;
 }
 export const seed = (): Seed => JSON.parse(process.env.E2E_SEED as string);

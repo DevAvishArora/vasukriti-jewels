@@ -43,7 +43,7 @@ const SETTINGS = {
 };
 
 const CATEGORIES = [
-  ['Bangles', 'bangles', 'Enamel and metal bangles'],
+  ['Bangle Bracelets', 'bangle-bracelets', 'Enamel and metal bangles'],
   ['Bracelets', 'bracelets', 'Chains, charms and beads'],
   ['Earrings', 'earrings', 'Studs, hoops and drops'],
   ['Necklace', 'necklace', 'Chokers and layered chains'],
@@ -52,9 +52,9 @@ const CATEGORIES = [
 
 // [name, category slug, price, stock, flags, sku]
 const PRODUCTS = [
-  ['Enamel Segmented Bangle Pastel Garden', 'bangles', 1200, 3, { isFeatured: true, isNewArrival: true }, 'BG-PG'],
-  ['Enamel Segmented Bangle Ocean Sage', 'bangles', 1200, 1, { isTrending: true, isNewArrival: true }, 'BG-OS'],
-  ['Enamel Segmented Bangle Black Pearl', 'bangles', 1350, 0, { isNewArrival: true }, 'BG-BP'],
+  ['Enamel Segmented Bangle Pastel Garden', 'bangle-bracelets', 1200, 3, { isFeatured: true, isNewArrival: true }, 'BG-PG'],
+  ['Enamel Segmented Bangle Ocean Sage', 'bangle-bracelets', 1200, 1, { isTrending: true, isNewArrival: true }, 'BG-OS'],
+  ['Enamel Segmented Bangle Black Pearl', 'bangle-bracelets', 1350, 0, { isNewArrival: true }, 'BG-BP'],
   ['Charm Link Bracelet', 'bracelets', 750, 5, { isTrending: true }, 'BR-CL'],
   ['Coral Beaded Bracelet', 'bracelets', 400, 10, {}, 'BR-CB'],
   ['Daisy Flower Earring', 'earrings', 550, 4, { isFeatured: true }, 'ER-DF'],
