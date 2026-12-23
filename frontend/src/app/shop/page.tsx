@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, Suspense, Fragment } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ClientLayout } from '@/components/client/client-layout';
 import { ProductFilters } from '@/components/client/shop/product-filters';
@@ -55,6 +55,9 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalProducts, setTotalProducts] = useState(0);
+  // A failed load is not an empty shop: say so and offer a retry
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Tick the URL's category in the filter list once the categories are known
   useEffect(() => {
@@ -91,6 +94,7 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
       }
       try {
         setLoading(true);
+        setLoadFailed(false);
         const params = new URLSearchParams({
           page: page.toString(),
           limit: '12',
@@ -121,6 +125,7 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
         if (!active) return;
         setProducts([]);
         setTotalProducts(0);
+        setLoadFailed(true);
       } finally {
         if (active) setLoading(false);
       }
@@ -130,7 +135,7 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
     return () => {
       active = false;
     };
-  }, [filters, sort, page, categorySlug]);
+  }, [filters, sort, page, categorySlug, reloadKey]);
 
   const changePage = (next: number) => {
     setPage(next);
@@ -162,6 +167,8 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
     filters.categories.length > 0 ||
     filters.minPrice > 0 ||
     filters.maxPrice < PRICE_CEILING;
+  const hasPriceFilter = filters.minPrice > 0 || filters.maxPrice < PRICE_CEILING;
+  const activeFilterCount = filters.categories.length + (hasPriceFilter ? 1 : 0);
 
   return (
     <ClientLayout>
@@ -202,7 +209,7 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
                       Filters
                       {hasActiveFilters && (
                         <span className="ml-2 text-white text-xs w-5 h-5 flex items-center justify-center" style={{ backgroundColor: '#7e1219' }}>
-                          {filters.categories.length}
+                          {activeFilterCount}
                         </span>
                       )}
                     </Button>
@@ -221,7 +228,7 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
 
                 {/* Results Count */}
                 <span className="text-xs text-gray-500 uppercase tracking-wider font-light">
-                  {loading ? 'Loading...' : `${totalProducts} products`}
+                  {loading ? 'Loading...' : loadFailed ? '' : `${totalProducts} ${totalProducts === 1 ? 'product' : 'products'}`}
                 </span>
               </div>
 
@@ -229,6 +236,9 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
                 {/* Grid Toggle - Desktop Only */}
                 <div className="hidden md:flex items-center gap-1 border border-gray-200 p-1">
                   <button
+                    type="button"
+                    aria-label="Show 3 per row"
+                    aria-pressed={gridCols === '3'}
                     onClick={() => setGridCols('3')}
                     className={`p-1.5 transition-colors ${
                       gridCols === '3'
@@ -239,6 +249,9 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
                     <Grid3x3 className="h-4 w-4" />
                   </button>
                   <button
+                    type="button"
+                    aria-label="Show 4 per row"
+                    aria-pressed={gridCols === '4'}
                     onClick={() => setGridCols('4')}
                     className={`p-1.5 transition-colors ${
                       gridCols === '4'
@@ -252,7 +265,7 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
 
                 {/* Sort Dropdown */}
                 <Select value={sort} onValueChange={changeSort}>
-                  <SelectTrigger className="w-[180px] border-gray-200 text-xs uppercase tracking-wider font-light">
+                  <SelectTrigger aria-label="Sort products" className="w-[180px] border-gray-200 text-xs uppercase tracking-wider font-light">
                     <SelectValue placeholder="Sort by" />
                   </SelectTrigger>
                   <SelectContent>
@@ -279,6 +292,8 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
                   <div className="flex items-center gap-1 px-3 py-1 bg-gray-100 text-gray-700 text-xs font-light">
                     <span>{filters.categories.length} Categories</span>
                     <button
+                      type="button"
+                      aria-label="Remove category filter"
                       onClick={() =>
                         handleFilterChange({ ...filters, categories: [] })
                       }
@@ -295,6 +310,8 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
                       {filters.maxPrice.toLocaleString('en-IN')}
                     </span>
                     <button
+                      type="button"
+                      aria-label="Remove price filter"
                       onClick={() =>
                         handleFilterChange({
                           ...filters,
@@ -330,7 +347,21 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
               </div>
             )}
 
-            {!loading && products.length === 0 && (
+            {!loading && loadFailed && (
+              <div role="alert" className="text-center py-16">
+                <h3 className="text-xl font-light text-gray-900 mb-2">We could not load the products</h3>
+                <p className="text-sm text-gray-500 mb-8 font-light">Check your connection and try again.</p>
+                <Button
+                  onClick={() => setReloadKey((key) => key + 1)}
+                  variant="outline"
+                  className="border-gray-200 text-xs uppercase tracking-wider font-light"
+                >
+                  Try again
+                </Button>
+              </div>
+            )}
+
+            {!loading && !loadFailed && products.length === 0 && (
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -395,14 +426,13 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
                             (p >= page - 1 && p <= page + 1)
                         )
                         .map((p, index, array) => (
-                          <>
+                          <Fragment key={p}>
                             {index > 0 && array[index - 1] !== p - 1 && (
                               <span key={`ellipsis-${p}`} className="px-2 text-gray-400">
                                 ...
                               </span>
                             )}
                             <Button
-                              key={p}
                               variant={page === p ? 'default' : 'outline'}
                               size="sm"
                               onClick={() => changePage(p)}
@@ -415,7 +445,7 @@ function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) 
                             >
                               {p}
                             </Button>
-                          </>
+                          </Fragment>
                         ))}
                     </div>
                     <Button
