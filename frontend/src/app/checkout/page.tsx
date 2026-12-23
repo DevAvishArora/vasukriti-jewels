@@ -31,6 +31,7 @@ import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { formatRupees, gstIncludedLine, priceOrder, codRefusal } from '@/lib/pricing';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { useRazorpay } from '@/hooks/useRazorpay';
+import { useRequireAuth } from '@/hooks/use-require-auth';
 
 // Form validation schemas
 const shippingSchema = z.object({
@@ -72,6 +73,9 @@ export default function CheckoutPage() {
   const couponCode = useCartStore((state) => state.couponCode);
   const setCouponCode = useCartStore((state) => state.setCouponCode);
   const { user, isAuthenticated } = useAuthStore();
+  // Waits for the stored session before deciding: a logged-in shopper opening /checkout directly
+  // used to be sent to the login page. A guest goes to /login?redirect=/checkout.
+  const { ready: authReady } = useRequireAuth();
   const { rules, codOffered } = useStoreSettings();
   const { pay } = useRazorpay();
   const [currentStep, setCurrentStep] = useState<CheckoutStep>('shipping');
@@ -144,21 +148,13 @@ export default function CheckoutPage() {
     resolver: zodResolver(shippingSchema),
   });
 
-  // Redirect if cart is empty (but not if order is being completed)
+  // Redirect if cart is empty (but not if order is being completed), once the stored cart is read
   useEffect(() => {
-    if (items.length === 0 && !isProcessing && !orderCompleted) {
+    if (authReady && items.length === 0 && !isProcessing && !orderCompleted) {
       toast.error('Your cart is empty');
       router.push('/cart');
     }
-  }, [items.length, router, isProcessing, orderCompleted]);
-
-  // Redirect if not authenticated
-  useEffect(() => {
-    if (!isAuthenticated) {
-      toast.error('Please login to continue');
-      router.push('/login?redirect=/checkout');
-    }
-  }, [isAuthenticated, router]);
+  }, [authReady, items.length, router, isProcessing, orderCompleted]);
 
   // Pre-fill form with user's default address
   useEffect(() => {
@@ -338,7 +334,7 @@ export default function CheckoutPage() {
     }
   };
 
-  if (items.length === 0 || !isAuthenticated) {
+  if (!authReady || items.length === 0) {
     return null;
   }
 

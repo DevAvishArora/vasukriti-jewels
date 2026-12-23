@@ -100,6 +100,7 @@ export const useAuthStore = create<AuthStore>()(
         if (globalThis.window === undefined) return;
         
         const token = localStorage.getItem('token');
+        const startedRefreshToken = localStorage.getItem('refreshToken');
         if (!token) {
           set({ isAuthenticated: false, user: null });
           return;
@@ -117,6 +118,13 @@ export const useAuthStore = create<AuthStore>()(
           // A network error or a server fault is not a logout: keep the session and try again later
           const status = (error as { response?: { status?: number } }).response?.status;
           if (status !== 401 && status !== 403) return;
+          // Another login or a logout happened meanwhile: that newer session is not ours to clear
+          if (
+            localStorage.getItem('token') !== token ||
+            localStorage.getItem('refreshToken') !== startedRefreshToken
+          ) {
+            return;
+          }
           localStorage.removeItem('token');
           localStorage.removeItem('refreshToken');
           set({
