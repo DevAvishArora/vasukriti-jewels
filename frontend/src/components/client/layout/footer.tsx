@@ -171,7 +171,8 @@ export function Footer() {
       <div className="border-t border-neutral-600">
         <div className="max-w-7xl mx-auto px-6 py-6">
           <div className="flex flex-col items-center justify-between gap-4 md:flex-row text-xs text-neutral-300">
-            <p>© 2025 Vasukriti. All rights reserved.</p>
+            {/* Built pages carry the build year; the visitor's clock sets it on load */}
+            <p suppressHydrationWarning>© {new Date().getFullYear()} Vasukriti. All rights reserved.</p>
             <div className="flex gap-6">
               <Link href="/policies/terms" className="hover:text-white transition-colors">
                 Terms

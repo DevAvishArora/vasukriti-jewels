@@ -54,6 +54,11 @@ test.describe('home page', () => {
     }
   });
 
+  test('footer copyright shows the current year', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('contentinfo')).toContainText(`© ${new Date().getFullYear()} Vasukriti`);
+  });
+
   test('renders with every CMS section empty', async ({ page, pageErrors }) => {
     const empty = (data: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
     await page.route(`${API_URL()}/cms/hero/active`, (r) => r.fulfill(empty([])));
