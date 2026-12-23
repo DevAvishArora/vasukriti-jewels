@@ -3,13 +3,15 @@ const { setPublicCacheHeaders } = require('../middleware/cache.middleware');
 const Settings = require('../models/Settings');
 const { parsePagination } = require('../utils/queryHelpers');
 const { sendError } = require('../utils/sendError');
+const { isPanelUser } = require('../middleware/auth.middleware');
+
+/** Drafts are shown only to an admin-panel user who asks for them with ?preview=true. */
+const wantsDrafts = (req) => req.query.preview === 'true' && isPanelUser(req.user);
 
 // Get active promotional bar
 exports.getActivePromotionalBar = async (req, res) => {
   try {
-    const { preview } = req.query;
-    
-    const query = preview === 'true' 
+    const query = wantsDrafts(req)
       ? { isDraft: true }
       : { isActive: true, isDraft: false };
 

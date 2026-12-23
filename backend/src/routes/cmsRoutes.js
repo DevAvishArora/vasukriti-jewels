@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { protect, admin } = require('../middleware/auth.middleware');
+const { protect, admin, optionalAuth } = require('../middleware/auth.middleware');
 const { cache } = require('../middleware/cache.middleware');
 const { body } = require('express-validator');
 const { validate } = require('../middleware/validate.middleware');
@@ -48,7 +48,9 @@ const {
 } = require('../controllers/contentController');
 
 // ============= (cached for 5 minutes)
-router.get('/promotional-bar/active', cache(300), getActivePromotionalBar);
+// The public reads below show drafts (?preview=true) only to admin-panel users (optionalAuth);
+// everyone else gets the published content whatever they ask for.
+router.get('/promotional-bar/active', optionalAuth, cache(300), getActivePromotionalBar);
 
 // Admin routes
 router.get('/promotional-bar', protect, admin, getAllPromotionalBars);
@@ -60,7 +62,7 @@ router.post('/promotional-bar/:id/publish', protect, admin, publishPromotionalBa
 
 // ==================== HERO SECTION ROUTES ====================
 // Public routes (cached for 5 minutes)
-router.get('/hero/active', cache(300), getActiveHeroSections);
+router.get('/hero/active', optionalAuth, cache(300), getActiveHeroSections);
 
 // Admin routes
 router.get('/hero', protect, admin, getAllHeroSections);
@@ -72,7 +74,7 @@ router.post('/hero/:id/publish', protect, admin, publishHeroSection);
 
 // ==================== STATIC CONTENT ROUTES ====================
 // Public routes (cached for 10 minutes)
-router.get('/static/:key', cache(600), getStaticContentByKey);
+router.get('/static/:key', optionalAuth, cache(600), getStaticContentByKey);
 
 // Admin routes
 router.get('/static', protect, admin, getAllStaticContent);
@@ -81,7 +83,7 @@ router.post('/static/:sectionKey/publish', protect, admin, publishStaticContent)
 
 // ==================== FAQ ROUTES ====================
 // Public routes (cached for 10 minutes)
-router.get('/faq/active', cache(600), getActiveFAQs);
+router.get('/faq/active', optionalAuth, cache(600), getActiveFAQs);
 
 // Admin routes
 router.get('/faq', protect, admin, getAllFAQs);

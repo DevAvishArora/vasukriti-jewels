@@ -3,15 +3,17 @@ const StaticContent = require('../models/StaticContent');
 const FAQ = require('../models/FAQ');
 const { parsePagination } = require('../utils/queryHelpers');
 const { sendError } = require('../utils/sendError');
+const { isPanelUser } = require('../middleware/auth.middleware');
+
+/** Drafts are shown only to an admin-panel user who asks for them with ?preview=true. */
+const wantsDrafts = (req) => req.query.preview === 'true' && isPanelUser(req.user);
 
 // ==================== HERO SECTION ====================
 
 // Get active hero sections
 exports.getActiveHeroSections = async (req, res) => {
   try {
-    const { preview } = req.query;
-    
-    const query = preview === 'true' 
+    const query = wantsDrafts(req)
       ? { isDraft: true }
       : { isActive: true, isDraft: false };
 
@@ -164,10 +166,9 @@ exports.publishHeroSection = async (req, res) => {
 // Get static content by key
 exports.getStaticContentByKey = async (req, res) => {
   try {
-    const { preview } = req.query;
     const { key } = req.params;
     
-    const query = preview === 'true' 
+    const query = wantsDrafts(req)
       ? { sectionKey: key, isDraft: true }
       : { sectionKey: key, isActive: true, isDraft: false };
 
@@ -250,9 +251,9 @@ exports.publishStaticContent = async (req, res) => {
 // Get active FAQs
 exports.getActiveFAQs = async (req, res) => {
   try {
-    const { category, preview } = req.query;
+    const { category } = req.query;
     
-    const query = preview === 'true' 
+    const query = wantsDrafts(req)
       ? { isDraft: true }
       : { isActive: true, isDraft: false };
 

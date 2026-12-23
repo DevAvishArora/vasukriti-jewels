@@ -75,6 +75,46 @@ describe('promotional bar', () => {
   });
 });
 
+describe('drafts stay private', () => {
+  const seedDrafts = async () => {
+    await PromotionalBar.create({ messages: [{ text: 'Secret upcoming sale' }], isActive: false, isDraft: true });
+    await HeroSection.create({ title: 'Unreleased collection', isActive: false, isDraft: true });
+    await FAQ.create({ question: 'Draft question?', answer: 'Draft answer', isActive: false, isDraft: true });
+    const StaticContent = require('../src/models/StaticContent');
+    await StaticContent.create({ sectionKey: 'about-hero', title: 'Draft about', isActive: false, isDraft: true });
+  };
+
+  it('a shopper asking for ?preview=true gets only published content', async () => {
+    await seedDrafts();
+    const bar = await api(app).get('/api/cms/promotional-bar/active?preview=true');
+    const hero = await api(app).get('/api/cms/hero/active?preview=true');
+    const faq = await api(app).get('/api/cms/faq/active?preview=true');
+    const about = await api(app).get('/api/cms/static/about-hero?preview=true');
+    assert.equal(bar.body.data, null);
+    assert.deepEqual(hero.body.data, []);
+    assert.deepEqual(faq.body.data, []);
+    assert.equal(about.body.data, null);
+  });
+
+  it('a customer token does not unlock drafts either', async () => {
+    await seedDrafts();
+    const hero = await api(app, customer.token).get('/api/cms/hero/active?preview=true');
+    assert.deepEqual(hero.body.data, []);
+  });
+
+  it('an admin-panel user previews drafts', async () => {
+    await seedDrafts();
+    const bar = await api(app, staff.token).get('/api/cms/promotional-bar/active?preview=true');
+    const hero = await api(app, staff.token).get('/api/cms/hero/active?preview=true');
+    const faq = await api(app, admin.token).get('/api/cms/faq/active?preview=true');
+    const about = await api(app, admin.token).get('/api/cms/static/about-hero?preview=true');
+    assert.equal(bar.body.data.messages[0].text, 'Secret upcoming sale');
+    assert.equal(hero.body.data[0].title, 'Unreleased collection');
+    assert.equal(faq.body.data[0].question, 'Draft question?');
+    assert.equal(about.body.data.title, 'Draft about');
+  });
+});
+
 describe('hero sections', () => {
   it('creates, lists, reads, updates, publishes and deletes', async () => {
     const created = await api(app, staff.token).post('/api/cms/hero').send({ title: 'New collection' });
