@@ -4,7 +4,7 @@ import { useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
-import { m, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence, LazyMotion, domMax } from 'framer-motion';
 import {
   Sheet,
   SheetContent,
@@ -86,6 +86,9 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
             </div>
           ) : (
             <div className="space-y-4">
+              {/* The items re-flow with a layout animation when one is removed: that needs domMax,
+                  loaded only here (the site's other animations use domAnimation, see MotionProvider) */}
+              <LazyMotion features={domMax}>
               <AnimatePresence mode="popLayout">
                 {items.map((item) => (
                   <m.div
@@ -199,6 +202,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                   </m.div>
                 ))}
               </AnimatePresence>
+              </LazyMotion>
             </div>
           )}
         </div>

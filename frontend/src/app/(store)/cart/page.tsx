@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { m, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence, LazyMotion, domMax } from 'framer-motion';
 import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Tag, Heart, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -202,6 +202,9 @@ export default function CartPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Cart Items */}
           <div className="lg:col-span-2 space-y-4">
+            {/* The items re-flow with a layout animation when one is removed: that needs domMax,
+                loaded only here (the site's other animations use domAnimation, see MotionProvider) */}
+            <LazyMotion features={domMax}>
             <AnimatePresence mode="popLayout">
               {items.map((item, index) => (
                 <m.div
@@ -357,6 +360,7 @@ export default function CartPage() {
                 </m.div>
               ))}
             </AnimatePresence>
+            </LazyMotion>
 
             {/* Continue Shopping Button - Mobile */}
             <Button
