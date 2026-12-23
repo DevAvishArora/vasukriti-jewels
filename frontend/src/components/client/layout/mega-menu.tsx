@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { loaderFor } from '@/lib/image-loader';
 import { m } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import axiosInstance from '@/lib/axios';
@@ -157,8 +158,11 @@ export function MegaMenu({ onClose, initialCategories }: Readonly<MegaMenuProps>
                       {category.image?.url ? (
                         <Image
                           src={category.image.url}
+                          loader={loaderFor(category.image.url)}
                           alt={category.name}
                           fill
+                          // Small squares in the desktop menu
+                          sizes="200px"
                           className="object-cover transition-transform duration-500 group-hover:scale-105"
                         />
                       ) : (

@@ -1,46 +1,38 @@
 import type { Metadata } from "next";
-import { Inter, Playfair_Display, Cormorant, Manrope, DM_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/providers/auth-provider";
 import { MotionProvider } from "@/components/providers/motion-provider";
 
-// Primary Sans-Serif Fonts
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  display: 'swap',
-  weight: ['300', '400', '500', '600', '700'],
+// The site's one typeface, Inter (SIL Open Font License 1.1; see app/fonts/README.md), served by
+// next/font from this app. It is a variable font: one 48 KB file covers every weight the pages
+// use (the Latin subset). The rupee sign is outside that subset: with the Google Fonts setup the
+// browser fetched the whole 83 KB Latin Extended file for that one glyph on every priced page.
+// Here it comes from a 1 KB file of just ₹, cut from the same font, so it looks the same.
+// Manrope, DM Sans, Playfair Display and Cormorant were also loaded and preloaded, but no style
+// used them (Tailwind 4 reads the theme from globals.css, where only --font-inter is mapped).
+const interLatin = localFont({
+  src: "./fonts/inter-latin.woff2",
+  weight: "100 900",
+  style: "normal",
+  display: "swap",
+  variable: "--font-inter-latin",
 });
 
-const manrope = Manrope({
-  variable: "--font-manrope",
-  subsets: ["latin"],
-  display: 'swap',
-  weight: ['300', '400', '500', '600', '700'],
+const interRupee = localFont({
+  src: "./fonts/inter-rupee.woff2",
+  weight: "100 900",
+  style: "normal",
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+  variable: "--font-inter-rupee",
 });
 
-const dmSans = DM_Sans({
-  variable: "--font-dmsans",
-  subsets: ["latin"],
-  display: 'swap',
-  weight: ['300', '400', '500', '600', '700'],
-});
-
-// Luxury Serif Fonts
-const playfair = Playfair_Display({
-  variable: "--font-playfair",
-  subsets: ["latin"],
-  display: 'swap',
-  weight: ['400', '500', '600', '700', '900'],
-});
-
-const cormorant = Cormorant({
-  variable: "--font-cormorant",
-  subsets: ["latin"],
-  display: 'swap',
-  weight: ['300', '400', '500', '600', '700'],
-});
+// Inter, then the rupee file for ₹, then Inter's metric-matched fallback while it loads
+const [interFamily, ...interFallback] = interLatin.style.fontFamily.split(",").map((name) => name.trim());
+const fontStack = [interFamily, interRupee.style.fontFamily, ...interFallback].join(", ");
 
 export const metadata: Metadata = {
   title: "Vasukriti Jewels",
@@ -59,7 +51,8 @@ export default function RootLayout({
   return (
     <html lang="en" className="motion-safe:scroll-smooth overflow-x-hidden">
       <body
-        className={`${inter.variable} ${manrope.variable} ${dmSans.variable} ${playfair.variable} ${cormorant.variable} font-sans antialiased bg-ivory-50 text-charcoal-900 overflow-x-hidden`}
+        style={{ "--font-inter": fontStack } as React.CSSProperties}
+        className={`${interLatin.variable} ${interRupee.variable} font-sans antialiased bg-ivory-50 text-charcoal-900 overflow-x-hidden`}
       >
         <AuthProvider>
           <MotionProvider>{children}</MotionProvider>

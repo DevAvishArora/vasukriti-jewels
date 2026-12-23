@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
+import { loaderFor } from '@/lib/image-loader';
 import { Heart, ShoppingCart } from 'lucide-react';
 import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
@@ -57,6 +58,7 @@ export function ProductCard({ product, showNewBadge = false, preload = false }: 
           {product.images?.[0] ? (
             <Image
               src={product.images[0].url}
+              loader={loaderFor(product.images[0].url)}
               alt={product.images[0].alt || product.name}
               fill
               className="object-cover transition-transform duration-700 group-hover:scale-105"

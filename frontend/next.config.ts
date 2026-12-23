@@ -13,22 +13,20 @@ const nextConfig: NextConfig = {
       process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF || process.env.VERCEL_GIT_COMMIT_REF || '',
   },
 
-  // Optimize images
+  // Optimize images. Cloudinary uploads on the storefront are resized by Cloudinary itself
+  // (lib/image-loader.ts); the optimiser serves the rest. It only fetches from the hosts the
+  // shop's images live on, over https: any host over http or https made it an open proxy.
   images: {
     remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '**',
-      },
-      {
-        protocol: 'http',
-        hostname: '**',
-      },
+      { protocol: 'https', hostname: 'res.cloudinary.com' },
+      // The sample data's images (backend seed scripts)
+      { protocol: 'https', hostname: 'images.unsplash.com' },
     ],
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
-    minimumCacheTTL: 60,
+    // Optimised copies are kept a day (was 60 s): uploads get a new URL when they change
+    minimumCacheTTL: 86400,
   },
   
   // Enable compression

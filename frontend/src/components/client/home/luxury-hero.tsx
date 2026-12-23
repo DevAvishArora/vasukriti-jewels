@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { m, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
+import { loaderFor } from '@/lib/image-loader';
 import axiosInstance from '@/lib/axios-instance';
 import { heroesFrom } from '@/lib/storefront-payloads';
 
@@ -157,6 +158,7 @@ export function LuxuryHero({ initialHeroes }: LuxuryHeroProps) {
           {currentHero.images[0]?.url && (
             <Image
               src={currentHero.images[0].url}
+              loader={loaderFor(currentHero.images[0].url)}
               alt={currentHero.images[0].alt || currentHero.title}
               fill
               className="object-cover"

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { loaderFor } from '@/lib/image-loader';
 import { m, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Expand, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -56,6 +57,7 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
           >
             <Image
               src={images[currentIndex] || '/placeholder-product.jpg'}
+              loader={loaderFor(images[currentIndex])}
               alt={`${productName} - Image ${currentIndex + 1}`}
               fill
               className="object-contain p-4"
@@ -118,6 +120,7 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
             >
               <Image
                 src={image || '/placeholder-product.jpg'}
+                loader={loaderFor(image)}
                 alt={`${productName} thumbnail ${index + 1}`}
                 fill
                 className="object-contain p-1"
@@ -154,6 +157,7 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
             <div className="relative w-full h-full max-w-6xl max-h-screen">
               <Image
                 src={images[currentIndex] || '/placeholder-product.jpg'}
+                loader={loaderFor(images[currentIndex])}
                 alt={`${productName} - Zoomed`}
                 fill
                 className="object-contain"

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { m } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
+import { loaderFor } from '@/lib/image-loader';
 import { ArrowRight } from 'lucide-react';
 import axiosInstance from '@/lib/axios-instance';
 import { categoriesFrom } from '@/lib/storefront-payloads';
@@ -117,8 +118,11 @@ export function CategoryCards({ initialCategories }: CategoryCardsProps) {
                     {category.image?.url && (
                       <Image
                         src={category.image.url}
+                        loader={loaderFor(category.image.url)}
                         alt={category.name}
                         fill
+                        // The cards are 256 px wide (288 px from md up)
+                        sizes="(max-width: 767px) 256px, 288px"
                         className="object-cover transition-transform duration-700 group-hover:scale-105"
                       />
                     )}

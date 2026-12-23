@@ -2,6 +2,7 @@
 
 import { m } from 'framer-motion';
 import Image from 'next/image';
+import { loaderFor } from '@/lib/image-loader';
 import Link from 'next/link';
 import { ArrowRight, Award, Gem, Shield, Star, Heart, Sparkles, Crown, CheckCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -97,8 +98,11 @@ export function BrandStory({ initialData }: BrandStoryProps) {
             <div className="absolute inset-0 bg-gradient-to-br from-gray-800 to-gray-900">
               <Image
                 src={displayData.image}
+                loader={loaderFor(displayData.image)}
                 alt="Vasukriti Craftsmanship"
                 fill
+                // Full width on phones, the left half of the section from lg up
+                sizes="(max-width: 1023px) 100vw, 50vw"
                 className="object-cover opacity-80"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';

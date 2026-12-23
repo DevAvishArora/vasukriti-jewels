@@ -121,3 +121,27 @@ describe('the shop asks the server and the browser for the same page', () => {
     assert.equal(productQuery({ ...all, maxPrice: 0 }, null, '-createdAt', 1), null);
   });
 });
+
+describe('Cloudinary images are resized by Cloudinary', async () => {
+  const { cloudinaryUrl, loaderFor } = await import('../src/lib/image-loader.ts');
+  const upload = 'https://res.cloudinary.com/shop/image/upload/v1712/products/ring.png';
+
+  it('asks Cloudinary for the width, in the best format and quality, never enlarged', () => {
+    assert.equal(cloudinaryUrl(upload, 640), 'https://res.cloudinary.com/shop/image/upload/f_auto,q_auto,c_limit,w_640/v1712/products/ring.png');
+  });
+
+  it('chains before a transformation the URL already has', () => {
+    assert.equal(
+      cloudinaryUrl('https://res.cloudinary.com/shop/image/upload/c_fill,h_400/v1/a.jpg', 828),
+      'https://res.cloudinary.com/shop/image/upload/f_auto,q_auto,c_limit,w_828/c_fill,h_400/v1/a.jpg'
+    );
+  });
+
+  it('leaves other images to the default optimiser', () => {
+    for (const src of ['/images/hero-1.jpg', 'https://images.unsplash.com/photo-1', 'http://res.cloudinary.com/shop/image/upload/a.jpg', '', null, undefined]) {
+      assert.equal(loaderFor(src), undefined);
+      if (src) assert.equal(cloudinaryUrl(src, 640), null);
+    }
+    assert.equal(typeof loaderFor(upload), 'function');
+  });
+});
