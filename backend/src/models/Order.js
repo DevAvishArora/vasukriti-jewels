@@ -174,10 +174,11 @@ orderSchema.index({ createdAt: -1 });
 
 // Generate order number before saving
 orderSchema.pre('save', async function () {
-  if (this.isNew && !this.orderNumber) {
-    this.orderNumber = generateOrderNumber();
+  if (this.isNew) {
+    // Checkout sets its own number (createWithUniqueOrderNumber); anything else gets one here
+    if (!this.orderNumber) this.orderNumber = generateOrderNumber();
 
-    // Add initial status to history
+    // Add initial status to history, whoever chose the number
     if (this.statusHistory.length === 0) {
       this.statusHistory.push({
         status: this.orderStatus,
