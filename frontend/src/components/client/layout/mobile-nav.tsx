@@ -31,11 +31,12 @@ interface MobileNavProps {
 
 const categories = [
   { name: 'All Products', href: '/shop' },
-  { name: 'Rings', href: '/shop?category=rings' },
-  { name: 'Necklaces', href: '/shop?category=necklaces' },
-  { name: 'Earrings', href: '/shop?category=earrings' },
+  // Slugs of the store's categories (GET /categories); there is no pendants category
+  { name: 'Bangle Bracelets', href: '/shop?category=bangle-bracelets' },
   { name: 'Bracelets', href: '/shop?category=bracelets' },
-  { name: 'Pendants', href: '/shop?category=pendants' },
+  { name: 'Earrings', href: '/shop?category=earrings' },
+  { name: 'Necklaces', href: '/shop?category=necklace' },
+  { name: 'Rings', href: '/shop?category=rings' },
 ];
 
 export function MobileNav({ isOpen, onClose }: MobileNavProps) {

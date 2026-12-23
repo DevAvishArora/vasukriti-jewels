@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { Facebook, Instagram, Twitter, Mail, Phone } from 'lucide-react';
 
 export function Footer() {
+  // pb-16 on phones keeps the last line clear of the fixed bottom navigation
   return (
-    <footer className="text-neutral-300" style={{ backgroundColor: '#7e1219' }}>
+    <footer className="text-neutral-300 pb-16 lg:pb-0" style={{ backgroundColor: '#7e1219' }}>
       {/* Main Footer Content */}
       <div className="max-w-7xl mx-auto px-6 py-16">
         <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-4">
@@ -34,7 +35,7 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/shop?category=necklaces" className="text-neutral-300 hover:text-white transition-colors">
+                <Link href="/shop?category=necklace" className="text-neutral-300 hover:text-white transition-colors">
                   Necklaces
                 </Link>
               </li>
@@ -155,9 +156,6 @@ export function Footer() {
               </Link>
               <Link href="/policies/privacy" className="hover:text-white transition-colors">
                 Privacy
-              </Link>
-              <Link href="/sitemap" className="hover:text-white transition-colors">
-                Sitemap
               </Link>
             </div>
           </div>

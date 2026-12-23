@@ -11,21 +11,14 @@ export default function GlobalAudio() {
     if (!audio) {
       audio = document.createElement("audio");
       audio.id = "global-audio";
-      // Try CDN source first, fallback to local file
-      audio.src = "https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/Kevin_MacLeod/Impact/Kevin_MacLeod_-_Thatched_Villagers.mp3";
+      // The site's own file; the old third-party URL is gone (404). preload "none": nothing is
+      // downloaded until the visitor presses play (it is 16 MB, and phones have no control for it)
+      audio.src = "/audio/ambient-music.mp3";
       audio.loop = true;
-      audio.preload = "auto";
+      audio.preload = "none";
       audio.volume = 0.15; // Start at 15% volume for subtle ambient background
       audio.style.display = "none";
       document.body.appendChild(audio);
-      
-      // Fallback to local file if CDN fails
-      audio.addEventListener('error', () => {
-        if (audio?.src.includes('freemusicarchive')) {
-          audio.src = "/audio/ambient-music.mp3";
-          audio.load();
-        }
-      }, { once: true });
     }
 
     audioRef.current = audio;

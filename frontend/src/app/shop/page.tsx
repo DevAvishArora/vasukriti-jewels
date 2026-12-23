@@ -19,47 +19,76 @@ interface FilterState {
   maxPrice: number;
 }
 
-function ShopContent() {
-  const searchParams = useSearchParams();
+const PRICE_CEILING = 5000;
+const SORTS = new Set(['-createdAt', 'createdAt', 'price', '-price', 'name', '-name', '-rating.average']);
+
+/** The shop's starting state from the URL: ?category=<slug>, ?minPrice, ?maxPrice, ?sort or ?sortBy&order. */
+function stateFromUrl(params: URLSearchParams) {
+  const number = (name: string) => {
+    const value = Number(params.get(name));
+    return Number.isFinite(value) && value > 0 ? value : undefined;
+  };
+  let sort = params.get('sort') || '-createdAt';
+  const sortBy = params.get('sortBy');
+  if (sortBy) sort = `${params.get('order') === 'asc' ? '' : '-'}${sortBy}`;
+  return {
+    categorySlug: params.get('category') || null,
+    minPrice: number('minPrice') ?? 0,
+    maxPrice: number('maxPrice') ?? PRICE_CEILING,
+    sort: SORTS.has(sort) ? sort : '-createdAt',
+  };
+}
+
+function ShopContent({ initial }: { initial: ReturnType<typeof stateFromUrl> }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState<FilterState>({
     categories: [],
-    minPrice: 0,
-    maxPrice: 5000,
+    minPrice: initial.minPrice,
+    maxPrice: initial.maxPrice,
   });
-  const [sort, setSort] = useState('-createdAt');
+  // A category from the URL is sent by slug (the API resolves it) until its id is known, so
+  // the first request is already filtered: no unfiltered list can arrive after the filtered one
+  const [categorySlug, setCategorySlug] = useState<string | null>(initial.categorySlug);
+  const [sort, setSort] = useState(initial.sort);
   const [gridCols, setGridCols] = useState<'3' | '4'>('4');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalProducts, setTotalProducts] = useState(0);
 
-  // Initialize filters from URL params
+  // Tick the URL's category in the filter list once the categories are known
   useEffect(() => {
-    const categoryParam = searchParams.get('category');
-    if (categoryParam) {
-      // Fetch category ID from slug
-      const fetchCategoryId = async () => {
-        try {
-          const response = await axiosInstance.get('/categories');
-          const categories = response.data.data.categories;
-          const category = categories.find((cat: any) => cat.slug === categoryParam);
-          if (category) {
-            setFilters(prev => ({
-              ...prev,
-              categories: [category._id]
-            }));
-          }
-        } catch (error) {
-          console.error('Error fetching category:', error);
+    if (!initial.categorySlug) return;
+    let active = true;
+    axiosInstance
+      .get('/categories')
+      .then((response) => {
+        const categories: Array<{ _id: string; slug: string }> = response.data.data.categories || [];
+        const category = categories.find((cat) => cat.slug === initial.categorySlug);
+        if (active && category) {
+          setFilters((prev) => ({ ...prev, categories: [category._id] }));
+          setCategorySlug(null);
         }
-      };
-      fetchCategoryId();
-    }
-  }, [searchParams]);
+      })
+      .catch(() => {
+        // Keep filtering by slug; only the checkbox is not ticked
+      });
+    return () => {
+      active = false;
+    };
+  }, [initial.categorySlug]);
 
   useEffect(() => {
+    let active = true;
     const loadProducts = async () => {
+      // A maximum of 0 matches nothing (the API reads maxPrice=0 as "no maximum")
+      if (filters.maxPrice <= 0) {
+        setProducts([]);
+        setTotalPages(1);
+        setTotalProducts(0);
+        setLoading(false);
+        return;
+      }
       try {
         setLoading(true);
         const params = new URLSearchParams({
@@ -70,42 +99,61 @@ function ShopContent() {
 
         if (filters.categories.length > 0) {
           params.append('category', filters.categories.join(','));
+        } else if (categorySlug) {
+          params.append('category', categorySlug);
         }
         if (filters.minPrice > 0) {
           params.append('minPrice', filters.minPrice.toString());
         }
-        if (filters.maxPrice < 5000) {
+        if (filters.maxPrice < PRICE_CEILING) {
           params.append('maxPrice', filters.maxPrice.toString());
         }
 
         const response = await axiosInstance.get(`/products?${params}`);
+        if (!active) return;
         const data = response.data.data;
         const productList = Array.isArray(data) ? data : (data?.products || []);
-        
+
         setProducts(productList);
         setTotalPages(data?.pagination?.totalPages || 1);
-        setTotalProducts(data?.pagination?.total || productList.length);
-      } catch (error) {
-        console.error('Failed to fetch products:', error);
+        setTotalProducts(data?.pagination?.totalProducts ?? data?.pagination?.total ?? productList.length);
+      } catch {
+        if (!active) return;
         setProducts([]);
+        setTotalProducts(0);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     loadProducts();
-  }, [filters, sort, page]);
+    return () => {
+      active = false;
+    };
+  }, [filters, sort, page, categorySlug]);
+
+  const changePage = (next: number) => {
+    setPage(next);
+    globalThis.window?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const changeSort = (value: string) => {
+    setSort(value);
+    setPage(1);
+  };
 
   const handleFilterChange = (newFilters: FilterState) => {
     setFilters(newFilters);
+    setCategorySlug(null);
     setPage(1); // Reset to first page when filters change
   };
 
   const clearFilters = () => {
+    setCategorySlug(null);
     setFilters({
       categories: [],
       minPrice: 0,
-      maxPrice: 5000,
+      maxPrice: PRICE_CEILING,
     });
     setPage(1);
   };
@@ -113,7 +161,7 @@ function ShopContent() {
   const hasActiveFilters =
     filters.categories.length > 0 ||
     filters.minPrice > 0 ||
-    filters.maxPrice < 5000;
+    filters.maxPrice < PRICE_CEILING;
 
   return (
     <ClientLayout>
@@ -136,7 +184,7 @@ function ShopContent() {
                 filters={filters}
                 onFilterChange={handleFilterChange}
                 onClearFilters={clearFilters}
-                maxPrice={5000}
+                maxPrice={PRICE_CEILING}
               />
             </div>
           </aside>
@@ -165,7 +213,7 @@ function ShopContent() {
                         filters={filters}
                         onFilterChange={handleFilterChange}
                         onClearFilters={clearFilters}
-                        maxPrice={5000}
+                        maxPrice={PRICE_CEILING}
                       />
                     </div>
                   </SheetContent>
@@ -203,7 +251,7 @@ function ShopContent() {
                 </div>
 
                 {/* Sort Dropdown */}
-                <Select value={sort} onValueChange={setSort}>
+                <Select value={sort} onValueChange={changeSort}>
                   <SelectTrigger className="w-[180px] border-gray-200 text-xs uppercase tracking-wider font-light">
                     <SelectValue placeholder="Sort by" />
                   </SelectTrigger>
@@ -240,7 +288,7 @@ function ShopContent() {
                     </button>
                   </div>
                 )}
-                {(filters.minPrice > 0 || filters.maxPrice < 5000) && (
+                {(filters.minPrice > 0 || filters.maxPrice < PRICE_CEILING) && (
                   <div className="flex items-center gap-1 px-3 py-1 bg-gray-100 text-gray-700 text-xs font-light">
                     <span>
                       ₹{filters.minPrice.toLocaleString('en-IN')} - ₹
@@ -251,7 +299,7 @@ function ShopContent() {
                         handleFilterChange({
                           ...filters,
                           minPrice: 0,
-                          maxPrice: 5000,
+                          maxPrice: PRICE_CEILING,
                         })
                       }
                       className="ml-1 hover:text-gray-900"
@@ -333,7 +381,7 @@ function ShopContent() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      onClick={() => changePage(Math.max(1, page - 1))}
                       disabled={page === 1}
                     >
                       Previous
@@ -357,7 +405,7 @@ function ShopContent() {
                               key={p}
                               variant={page === p ? 'default' : 'outline'}
                               size="sm"
-                              onClick={() => setPage(p)}
+                              onClick={() => changePage(p)}
                               className={
                                 page === p
                                   ? 'text-white'
@@ -373,7 +421,7 @@ function ShopContent() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      onClick={() => changePage(Math.min(totalPages, page + 1))}
                       disabled={page === totalPages}
                     >
                       Next
@@ -389,10 +437,17 @@ function ShopContent() {
   );
 }
 
+/** Starts the shop again from the URL whenever it changes (a menu link while already on /shop). */
+function ShopFromUrl() {
+  const searchParams = useSearchParams();
+  const key = searchParams.toString();
+  return <ShopContent key={key} initial={stateFromUrl(new URLSearchParams(key))} />;
+}
+
 export default function ShopPage() {
   return (
     <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
-      <ShopContent />
+      <ShopFromUrl />
     </Suspense>
   );
 }
