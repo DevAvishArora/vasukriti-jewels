@@ -232,6 +232,13 @@ describe('why choose us', () => {
     assert.equal(res.body.data.length, 3);
     assert.equal(await WhyChooseUs.countDocuments({ title: 'Old' }), 0);
   });
+
+  it('refuses an unknown template with 400 and keeps the existing features', async () => {
+    await WhyChooseUs.create({ title: 'Keep me', description: 'Do not delete' });
+    const res = await api(app, admin.token).post('/api/why-choose-us/apply-template').send({ template: 'nope' });
+    assert.equal(res.status, 400);
+    assert.equal(await WhyChooseUs.countDocuments({ title: 'Keep me' }), 1);
+  });
 });
 
 describe('page content', () => {

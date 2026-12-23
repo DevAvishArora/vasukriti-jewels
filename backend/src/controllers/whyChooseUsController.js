@@ -108,9 +108,6 @@ exports.applyTemplate = async (req, res) => {
   try {
     const { template } = req.body;
 
-    // Delete existing features
-    await WhyChooseUs.deleteMany({});
-
     let features = [];
 
     switch (template) {
@@ -144,6 +141,8 @@ exports.applyTemplate = async (req, res) => {
         });
     }
 
+    // Only now that the template is known: replace the existing features with it
+    await WhyChooseUs.deleteMany({});
     await WhyChooseUs.insertMany(features);
 
     const savedFeatures = await WhyChooseUs.find().sort({ order: 1 });
