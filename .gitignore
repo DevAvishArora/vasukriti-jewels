@@ -57,3 +57,6 @@ backend/data-export/
 # Never commit real environment files or their backups
 .env*
 !.env*.example
+
+# Local data backups written by repair scripts
+backend/backups/
