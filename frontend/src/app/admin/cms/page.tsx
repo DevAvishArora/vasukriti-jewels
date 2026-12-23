@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import axiosInstance from '@/lib/axios-instance';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
@@ -19,8 +20,53 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
+interface ContentCount {
+  active: number;
+  draft: number;
+}
+
+type CountedModule = 'promotional-bar' | 'hero-section' | 'why-choose-us' | 'faq';
+
+interface CmsItem {
+  isActive?: boolean;
+  isDraft?: boolean;
+}
+
+/** Published (active and not a draft) and draft items of one kind of content. */
+const countItems = (items: CmsItem[]): ContentCount => ({
+  active: items.filter((item) => item.isActive !== false && !item.isDraft).length,
+  draft: items.filter((item) => item.isDraft).length,
+});
+
+/** The real numbers from the API; a section whose list cannot be read shows no number. */
+function useContentCounts() {
+  const [counts, setCounts] = useState<Partial<Record<CountedModule, ContentCount>>>({});
+  useEffect(() => {
+    let active = true;
+    const load = async (module: CountedModule, url: string, pick: (data: unknown) => CmsItem[]) => {
+      try {
+        const response = await axiosInstance.get(url);
+        if (active) setCounts((prev) => ({ ...prev, [module]: countItems(pick(response.data.data)) }));
+      } catch {
+        // Leave this section without a number rather than show a wrong one
+      }
+    };
+    load('promotional-bar', '/cms/promotional-bar?limit=500', (d) => (d as { promotionalBars?: CmsItem[] }).promotionalBars ?? []);
+    load('hero-section', '/cms/hero', (d) => (Array.isArray(d) ? d : []));
+    load('why-choose-us', '/why-choose-us/admin', (d) => (Array.isArray(d) ? d : []));
+    load('faq', '/cms/faq?limit=500', (d) => (d as { faqs?: CmsItem[] }).faqs ?? []);
+    return () => {
+      active = false;
+    };
+  }, []);
+  return counts;
+}
+
 export default function CMSPage() {
   const [activeSection, setActiveSection] = useState('overview');
+  const counts = useContentCounts();
+  const countedModules = Object.values(counts);
+  const totals = countedModules.reduce((sum, c) => ({ active: sum.active + c.active, draft: sum.draft + c.draft }), { active: 0, draft: 0 });
 
   const cmsModules = [
     {
@@ -30,7 +76,7 @@ export default function CMSPage() {
       icon: Megaphone,
       href: '/admin/cms/promotional-bar',
       color: 'bg-blue-500',
-      stats: { active: 1, draft: 2 },
+      stats: counts['promotional-bar'],
     },
     {
       id: 'hero-section',
@@ -39,7 +85,7 @@ export default function CMSPage() {
       icon: ImageIcon,
       href: '/admin/cms/hero',
       color: 'bg-purple-500',
-      stats: { active: 3, draft: 1 },
+      stats: counts['hero-section'],
     },
     {
       id: 'why-choose-us',
@@ -48,7 +94,7 @@ export default function CMSPage() {
       icon: Settings,
       href: '/admin/why-choose-us',
       color: 'bg-indigo-500',
-      stats: { active: 4, draft: 0 },
+      stats: counts['why-choose-us'],
     },
     {
       id: 'about-us',
@@ -57,7 +103,7 @@ export default function CMSPage() {
       icon: BookOpen,
       href: '/admin/cms/about',
       color: 'bg-emerald-500',
-      stats: { sections: 5, updated: 1 },
+      stats: undefined,
     },
     {
       id: 'brand-story',
@@ -66,7 +112,7 @@ export default function CMSPage() {
       icon: Award,
       href: '/admin/cms/brand-story',
       color: 'bg-amber-500',
-      stats: { sections: 3, updated: 0 },
+      stats: undefined,
     },
     {
       id: 'faq',
@@ -75,7 +121,7 @@ export default function CMSPage() {
       icon: HelpCircle,
       href: '/admin/cms/faq',
       color: 'bg-orange-500',
-      stats: { active: 24, draft: 5 },
+      stats: counts['faq'],
     },
   ];
 
@@ -164,16 +210,18 @@ export default function CMSPage() {
                             <div className={`${module.color} p-3 rounded-lg`}>
                               <Icon className="h-6 w-6 text-white" />
                             </div>
-                            <div className="flex items-center gap-2 text-xs">
-                              <span className="bg-green-100 text-green-700 px-2 py-1 rounded">
-                                {module.stats.active || module.stats.sections} Active
-                              </span>
-                              {module.stats.draft && (
-                                <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded">
-                                  {module.stats.draft} Draft
+                            {module.stats && (
+                              <div className="flex items-center gap-2 text-xs" data-testid={`cms-count-${module.id}`}>
+                                <span className="bg-green-100 text-green-700 px-2 py-1 rounded">
+                                  {module.stats.active} Active
                                 </span>
-                              )}
-                            </div>
+                                {module.stats.draft > 0 && (
+                                  <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded">
+                                    {module.stats.draft} Draft
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                           <CardTitle className="text-lg">{module.title}</CardTitle>
                           <CardDescription>{module.description}</CardDescription>
@@ -200,22 +248,19 @@ export default function CMSPage() {
                 <CardDescription>Quick statistics about your content</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                {/* Promotional bars, hero slides, why-choose-us features and FAQs */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div className="text-center p-4 bg-blue-50 rounded-lg">
-                    <p className="text-3xl font-bold text-blue-600">12</p>
-                    <p className="text-sm text-gray-600 mt-1">Total Sections</p>
+                    <p className="text-3xl font-bold text-blue-600" data-testid="cms-total">{totals.active + totals.draft}</p>
+                    <p className="text-sm text-gray-600 mt-1">Items</p>
                   </div>
                   <div className="text-center p-4 bg-green-50 rounded-lg">
-                    <p className="text-3xl font-bold text-green-600">8</p>
+                    <p className="text-3xl font-bold text-green-600" data-testid="cms-published">{totals.active}</p>
                     <p className="text-sm text-gray-600 mt-1">Published</p>
                   </div>
                   <div className="text-center p-4 bg-amber-50 rounded-lg">
-                    <p className="text-3xl font-bold text-amber-600">4</p>
+                    <p className="text-3xl font-bold text-amber-600" data-testid="cms-drafts">{totals.draft}</p>
                     <p className="text-sm text-gray-600 mt-1">Drafts</p>
-                  </div>
-                  <div className="text-center p-4 bg-purple-50 rounded-lg">
-                    <p className="text-3xl font-bold text-purple-600">2 days</p>
-                    <p className="text-sm text-gray-600 mt-1">Last Updated</p>
                   </div>
                 </div>
               </CardContent>
