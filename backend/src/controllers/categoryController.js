@@ -3,6 +3,7 @@ const Product = require('../models/Product');
 const logger = require('../utils/logger');
 const { isPanelUser } = require('../middleware/auth.middleware');
 const { pickFields } = require('../utils/bodyFields');
+const { setPublicCacheHeaders } = require('../middleware/cache.middleware');
 
 /** The category fields an edit may set; the slug, ids and timestamps are ignored. */
 const EDITABLE_CATEGORY_FIELDS = Object.freeze(['name', 'description', 'image', 'parentCategory', 'displayOrder', 'isActive']);
@@ -19,6 +20,7 @@ const getCategories = async (req, res, next) => {
       .sort('name')
       .lean();
 
+    setPublicCacheHeaders(req, res, 600);
     res.status(200).json({
       success: true,
       data: { categories },

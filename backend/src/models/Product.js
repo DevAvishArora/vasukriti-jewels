@@ -156,7 +156,9 @@ const productSchema = new mongoose.Schema(
 
 // Indexes for better query performance (slug and sku are indexed by unique: true)
 productSchema.index({ name: 'text', description: 'text', tags: 'text' });
-productSchema.index({ category: 1, isActive: 1 });
+// The shop's listings, newest first by default: all active products, and one category's
+productSchema.index({ isActive: 1, createdAt: -1 });
+productSchema.index({ category: 1, isActive: 1, createdAt: -1 });
 productSchema.index({ price: 1 });
 productSchema.index({ isFeatured: 1, isActive: 1 });
 productSchema.index({ isTrending: 1, isActive: 1 });

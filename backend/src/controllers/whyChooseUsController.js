@@ -1,10 +1,12 @@
 const WhyChooseUs = require('../models/WhyChooseUs');
 const { sendError } = require('../utils/sendError');
+const { setPublicCacheHeaders } = require('../middleware/cache.middleware');
 
 // Get all features
 exports.getAll = async (req, res) => {
   try {
-    const features = await WhyChooseUs.find({ isActive: true }).sort({ order: 1 });
+    const features = await WhyChooseUs.find({ isActive: true }).sort({ order: 1 }).lean();
+    setPublicCacheHeaders(req, res, 300);
     res.json({
       success: true,
       data: features,

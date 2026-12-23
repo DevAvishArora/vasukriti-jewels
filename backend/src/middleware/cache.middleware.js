@@ -80,10 +80,14 @@ const cache = (duration = 300, keyGenerator = null) => {
       ? keyGenerator(req) 
       : `${req.originalUrl || req.url}`;
 
-    // Check cache
+    // Check cache. A hit is sent with the Cache-Control the original response had (the
+    // controller sets it), so browsers and CDNs may cache a hit exactly as they cache a miss
     const cached = cacheService.get(key);
     if (cached) {
-      return res.json(cached);
+      if (cached.cacheControl && typeof res.setHeader === 'function') {
+        res.setHeader('Cache-Control', cached.cacheControl);
+      }
+      return res.json(cached.body);
     }
 
     // A write that clears the cache while this request is still running may have changed the
@@ -97,7 +101,8 @@ const cache = (duration = 300, keyGenerator = null) => {
     res.json = function(data) {
       // Only cache successful responses
       if (res.statusCode >= 200 && res.statusCode < 300 && cacheService.generation === generation) {
-        cacheService.set(key, data, duration);
+        const cacheControl = typeof res.getHeader === 'function' ? res.getHeader('Cache-Control') : undefined;
+        cacheService.set(key, { body: data, cacheControl }, duration);
       }
       return originalJson(data);
     };

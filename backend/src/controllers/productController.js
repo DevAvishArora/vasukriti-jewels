@@ -12,6 +12,9 @@ const PRODUCT_SORTS = new Set([
   'createdAt', '-createdAt', 'price', '-price', 'name', '-name', 'rating.average', '-rating.average',
 ]);
 
+/** Fields a public product list leaves out: only the product page shows them. */
+const LIST_OMITTED_FIELDS = '-description -specifications -precautions -reviews';
+
 /**
  * Turns ?category= into category ids. Accepts one value or a comma-separated list
  * (the shop sends id1,id2), as ObjectIds or category slugs.
@@ -79,16 +82,20 @@ const getProducts = async (req, res, next) => {
       ];
     }
 
-    // Execute query with pagination
-    const products = await Product.find(query)
-      .populate('category', 'name slug')
-      .sort(PRODUCT_SORTS.has(sort) ? sort : '-createdAt')
-      .limit(limit)
-      .skip(skip)
-      .lean();
-
-    // Get total count for pagination
-    const count = await Product.countDocuments(query);
+    // The page and the total, read in parallel. A list sends what a product card, the cart and
+    // the wishlist use; the long text fields only matter on the product page (and in the admin
+    // panel, which gets everything)
+    const listQuery = Product.find(query);
+    if (!isPanelUser(req.user)) listQuery.select(LIST_OMITTED_FIELDS);
+    const [products, count] = await Promise.all([
+      listQuery
+        .populate('category', 'name slug')
+        .sort(PRODUCT_SORTS.has(sort) ? sort : '-createdAt')
+        .limit(limit)
+        .skip(skip)
+        .lean(),
+      Product.countDocuments(query),
+    ]);
 
     // Cache for 5 minutes
     setPublicCacheHeaders(req, res, 300);
