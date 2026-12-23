@@ -25,6 +25,18 @@ import {
   Globe,
   AlertTriangle,
 } from 'lucide-react';
+import { contactSettingsErrors } from '@/lib/contact';
+import { forgetPublicSettings } from '@/hooks/use-store-settings';
+
+/** A field's validation message under its input, or nothing. */
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} role="alert" className="text-sm text-red-600 mt-1">
+      {message}
+    </p>
+  );
+}
 
 interface Settings {
   _id?: string;
@@ -123,6 +135,8 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>('');
+  // Contact field errors from the form check or the server, keyed by path ('socialMedia.instagram')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     // Debounce to avoid rate limits on mount
@@ -148,7 +162,7 @@ export default function SettingsPage() {
           city: '',
           state: '',
           zipCode: '',
-          country: 'India',
+          country: '',
         },
         tax: data.tax || {
           enabled: true,
@@ -218,13 +232,27 @@ export default function SettingsPage() {
   };
 
   const handleSave = async () => {
+    if (!settings) return;
+    const formErrors = contactSettingsErrors(settings);
+    setFieldErrors(formErrors);
+    if (Object.keys(formErrors).length > 0) {
+      alert(`Please correct the contact details: ${Object.values(formErrors)[0]}`);
+      return;
+    }
     try {
       setSaving(true);
       await axiosInstance.put('/settings', settings);
+      // The storefront re-reads the contact details instead of showing the old ones
+      forgetPublicSettings();
       alert('Settings saved successfully');
     } catch (error) {
       console.error('Error saving settings:', error);
-      alert('Failed to save settings');
+      const response = (error as {
+        response?: { data?: { message?: string; errors?: { field: string; message: string }[] } };
+      }).response;
+      const serverErrors = response?.data?.errors ?? [];
+      setFieldErrors(Object.fromEntries(serverErrors.map((item) => [item.field, item.message])));
+      alert(response?.data?.message ? `Failed to save settings: ${response.data.message}` : 'Failed to save settings');
     } finally {
       setSaving(false);
     }
@@ -336,24 +364,35 @@ export default function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle>Site Information</CardTitle>
-              <CardDescription>Basic information about your store</CardDescription>
+              <CardDescription>
+                The site name, contact email, phone and address are shown on the storefront (footer, contact page,
+                FAQ and policy pages) and in order emails. Leave a field empty to hide it.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>Site Name</Label>
+                  <Label htmlFor="settings-site-name">Site Name</Label>
                   <Input
-                    value={settings.siteName}
+                    id="settings-site-name"
+                    value={settings.siteName || ''}
                     onChange={(e) => updateField('siteName', e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.siteName)}
+                    aria-describedby={fieldErrors.siteName ? 'settings-site-name-error' : undefined}
                   />
+                  <FieldError id="settings-site-name-error" message={fieldErrors.siteName} />
                 </div>
                 <div>
-                  <Label>Contact Email</Label>
+                  <Label htmlFor="settings-contact-email">Contact Email</Label>
                   <Input
+                    id="settings-contact-email"
                     type="email"
-                    value={settings.contactEmail}
+                    value={settings.contactEmail || ''}
                     onChange={(e) => updateField('contactEmail', e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.contactEmail)}
+                    aria-describedby={fieldErrors.contactEmail ? 'settings-contact-email-error' : undefined}
                   />
+                  <FieldError id="settings-contact-email-error" message={fieldErrors.contactEmail} />
                 </div>
               </div>
               <div>
@@ -366,11 +405,16 @@ export default function SettingsPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>Contact Phone</Label>
+                  <Label htmlFor="settings-contact-phone">Contact Phone</Label>
                   <Input
-                    value={settings.contactPhone}
+                    id="settings-contact-phone"
+                    type="tel"
+                    value={settings.contactPhone || ''}
                     onChange={(e) => updateField('contactPhone', e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.contactPhone)}
+                    aria-describedby={fieldErrors.contactPhone ? 'settings-contact-phone-error' : undefined}
                   />
+                  <FieldError id="settings-contact-phone-error" message={fieldErrors.contactPhone} />
                 </div>
                 <div>
                   <Label>Timezone</Label>
@@ -389,42 +433,57 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label>Street Address</Label>
+                <Label htmlFor="settings-address-street">Street Address</Label>
                 <Input
+                  id="settings-address-street"
                   value={settings.address.street || ''}
                   onChange={(e) => updateField('address.street', e.target.value)}
+                  aria-invalid={Boolean(fieldErrors['address.street'])}
                 />
+                <FieldError id="settings-address-street-error" message={fieldErrors['address.street']} />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>City</Label>
+                  <Label htmlFor="settings-address-city">City</Label>
                   <Input
+                    id="settings-address-city"
                     value={settings.address.city || ''}
                     onChange={(e) => updateField('address.city', e.target.value)}
+                    aria-invalid={Boolean(fieldErrors['address.city'])}
                   />
+                  <FieldError id="settings-address-city-error" message={fieldErrors['address.city']} />
                 </div>
                 <div>
-                  <Label>State</Label>
+                  <Label htmlFor="settings-address-state">State</Label>
                   <Input
+                    id="settings-address-state"
                     value={settings.address.state || ''}
                     onChange={(e) => updateField('address.state', e.target.value)}
+                    aria-invalid={Boolean(fieldErrors['address.state'])}
                   />
+                  <FieldError id="settings-address-state-error" message={fieldErrors['address.state']} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>Zip Code</Label>
+                  <Label htmlFor="settings-address-zipCode">Zip Code</Label>
                   <Input
+                    id="settings-address-zipCode"
                     value={settings.address.zipCode || ''}
                     onChange={(e) => updateField('address.zipCode', e.target.value)}
+                    aria-invalid={Boolean(fieldErrors['address.zipCode'])}
                   />
+                  <FieldError id="settings-address-zipCode-error" message={fieldErrors['address.zipCode']} />
                 </div>
                 <div>
-                  <Label>Country</Label>
+                  <Label htmlFor="settings-address-country">Country</Label>
                   <Input
-                    value={settings.address.country}
+                    id="settings-address-country"
+                    value={settings.address.country || ''}
                     onChange={(e) => updateField('address.country', e.target.value)}
+                    aria-invalid={Boolean(fieldErrors['address.country'])}
                   />
+                  <FieldError id="settings-address-country-error" message={fieldErrors['address.country']} />
                 </div>
               </div>
             </CardContent>
@@ -914,58 +973,80 @@ export default function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle>Social Media Links</CardTitle>
-              <CardDescription>Add your social media profiles</CardDescription>
+              <CardDescription>
+                Full web addresses (https://…). The storefront footer shows an icon for each one filled in.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label>Facebook</Label>
+                <Label htmlFor="settings-social-facebook">Facebook</Label>
                 <Input
+                  id="settings-social-facebook"
+                  type="url"
                   value={settings.socialMedia.facebook || ''}
                   onChange={(e) =>
                     updateField('socialMedia.facebook', e.target.value)
                   }
+                  aria-invalid={Boolean(fieldErrors['socialMedia.facebook'])}
                   placeholder="https://facebook.com/yourpage"
                 />
+                <FieldError id="settings-social-facebook-error" message={fieldErrors['socialMedia.facebook']} />
               </div>
               <div>
-                <Label>Instagram</Label>
+                <Label htmlFor="settings-social-instagram">Instagram</Label>
                 <Input
+                  id="settings-social-instagram"
+                  type="url"
                   value={settings.socialMedia.instagram || ''}
                   onChange={(e) =>
                     updateField('socialMedia.instagram', e.target.value)
                   }
+                  aria-invalid={Boolean(fieldErrors['socialMedia.instagram'])}
                   placeholder="https://instagram.com/yourprofile"
                 />
+                <FieldError id="settings-social-instagram-error" message={fieldErrors['socialMedia.instagram']} />
               </div>
               <div>
-                <Label>Twitter</Label>
+                <Label htmlFor="settings-social-twitter">Twitter</Label>
                 <Input
+                  id="settings-social-twitter"
+                  type="url"
                   value={settings.socialMedia.twitter || ''}
                   onChange={(e) =>
                     updateField('socialMedia.twitter', e.target.value)
                   }
+                  aria-invalid={Boolean(fieldErrors['socialMedia.twitter'])}
                   placeholder="https://twitter.com/yourhandle"
                 />
+                <FieldError id="settings-social-twitter-error" message={fieldErrors['socialMedia.twitter']} />
               </div>
               <div>
-                <Label>YouTube</Label>
+                <Label htmlFor="settings-social-youtube">YouTube</Label>
                 <Input
+                  id="settings-social-youtube"
+                  type="url"
                   value={settings.socialMedia.youtube || ''}
                   onChange={(e) =>
                     updateField('socialMedia.youtube', e.target.value)
                   }
+                  aria-invalid={Boolean(fieldErrors['socialMedia.youtube'])}
                   placeholder="https://youtube.com/yourchannel"
                 />
+                <FieldError id="settings-social-youtube-error" message={fieldErrors['socialMedia.youtube']} />
               </div>
               <div>
-                <Label>Pinterest</Label>
+                <Label htmlFor="settings-social-pinterest">Pinterest</Label>
                 <Input
+                  id="settings-social-pinterest"
+                  type="url"
                   value={settings.socialMedia.pinterest || ''}
                   onChange={(e) =>
                     updateField('socialMedia.pinterest', e.target.value)
                   }
+                  aria-invalid={Boolean(fieldErrors['socialMedia.pinterest'])}
                   placeholder="https://pinterest.com/yourprofile"
                 />
+                <FieldError id="settings-social-pinterest-error" message={fieldErrors['socialMedia.pinterest']} />
               </div>
             </CardContent>
           </Card>

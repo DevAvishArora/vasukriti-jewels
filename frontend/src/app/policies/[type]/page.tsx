@@ -5,6 +5,7 @@ import { ChevronLeft, FileText, Truck, RotateCcw, Shield, FileCheck } from 'luci
 import { Button } from '@/components/ui/button';
 import { ClientLayout } from '@/components/client/client-layout';
 import { ShippingChargesText } from '@/components/client/shipping-charges-text';
+import { ContactDetailsBlock } from '@/components/client/contact-details';
 
 const policies = {
   shipping: {
@@ -40,34 +41,20 @@ const policies = {
       },
     ],
   },
+  // Owner decision: the shop does not offer returns or exchanges. The policy is still published,
+  // as Indian e-commerce rules expect, and says so plainly; nothing else is promised here.
   returns: {
-    title: 'Returns & Exchange Policy',
+    title: 'Returns Policy',
     icon: RotateCcw,
-    lastUpdated: 'November 2024',
+    lastUpdated: 'December 2026',
     content: [
       {
-        heading: 'Return Window',
-        text: 'We offer a 7-day return policy from the date of delivery. To be eligible for a return, the product must be unused, in its original packaging, with all tags and accessories intact.',
+        heading: 'Returns and Exchanges',
+        text: 'We do not offer returns or exchanges.',
       },
       {
-        heading: 'Non-Returnable Items',
-        text: 'Custom-made jewelry, engraved items, earrings (for hygiene reasons), sale items marked as final sale, gift cards and vouchers cannot be returned or exchanged.',
-      },
-      {
-        heading: 'Return Process',
-        text: 'Log in to your account, go to "My Orders", select the order you wish to return, click "Return Item" and choose a reason. Our team will review your request within 24 hours. Once approved, we will arrange a free pickup from your address.',
-      },
-      {
-        heading: 'Refund Timeline',
-        text: 'After we receive and inspect the returned item, refunds are processed within 7-10 business days. The amount will be credited to your original payment method. For COD orders, refunds are issued via bank transfer.',
-      },
-      {
-        heading: 'Exchanges',
-        text: 'Exchanges are available within 7 days of delivery. You can exchange for a different size, design, or product. If the new product costs more, you\'ll need to pay the difference. If it costs less, we\'ll refund the difference.',
-      },
-      {
-        heading: 'Damaged or Defective Products',
-        text: 'If you receive a damaged or defective product, please contact us immediately with photos. We will arrange a replacement or full refund without requiring you to return the item first.',
+        heading: 'Questions About Your Order',
+        text: 'If you have a question about your order, please contact us using the details below.',
       },
     ],
   },
@@ -98,7 +85,7 @@ const policies = {
       },
       {
         heading: 'Your Rights',
-        text: 'You have the right to access, update, or delete your personal information. You can unsubscribe from marketing emails anytime. To exercise these rights, contact us at privacy@vasukritijewels.com. We will respond within 30 days.',
+        text: 'You have the right to access, update, or delete your personal information. You can unsubscribe from marketing emails anytime. To exercise these rights, contact us using the details below. We will respond within 30 days.',
       },
       {
         heading: 'Children\'s Privacy',
@@ -235,6 +222,8 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
                   <p className="text-gray-600 mb-4">
                     If you have any questions or concerns about our policies, please don&apos;t hesitate to contact us.
                   </p>
+                  {/* From admin Settings: an empty field is left out */}
+                  <ContactDetailsBlock className="text-gray-700 mb-4" />
                   <div className="flex flex-col sm:flex-row gap-3">
                     <Button asChild variant="default">
                       <Link href="/contact">Contact Us</Link>

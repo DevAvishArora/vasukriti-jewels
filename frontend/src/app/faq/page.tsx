@@ -5,6 +5,7 @@ import { Search, Package, Truck, RotateCcw, ShoppingBag, User, ChevronDown, Help
 import { ClientLayout } from '@/components/client/client-layout';
 import { FadeIn } from '@/components/transitions';
 import axiosInstance from '@/lib/axios-instance';
+import { useStoreSettings } from '@/hooks/use-store-settings';
 
 interface FAQ {
   _id: string;
@@ -38,7 +39,7 @@ const categoryIcons: Record<string, any> = {
 const categoryLabels: Record<string, string> = {
   general: 'General',
   shipping: 'Shipping & Delivery',
-  returns: 'Returns & Exchanges',
+  returns: 'Returns',
   payment: 'Payment',
   products: 'Products',
   orders: 'Orders',
@@ -51,6 +52,8 @@ export default function FAQPage() {
   const [faqs, setFaqs] = useState<FAQ[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The shop's phone and email from admin Settings; an empty one is not offered
+  const { contact } = useStoreSettings();
 
   useEffect(() => {
     fetchFAQs();
@@ -102,7 +105,7 @@ export default function FAQPage() {
         ),
       }))
       .filter((category) => category.questions.length > 0);
-  }, [searchQuery]);
+  }, [searchQuery, faqData]);
 
   return (
     <ClientLayout>
@@ -244,12 +247,22 @@ export default function FAQPage() {
             >
               Contact Support
             </a>
-            <a
-              href="tel:+919876543210"
-              className="inline-flex items-center justify-center px-8 py-3 border border-gray-900 text-gray-900 hover:bg-gray-900 hover:text-white transition-colors font-light uppercase tracking-wider text-sm"
-            >
-              Call Us Now
-            </a>
+            {contact.phone && (
+              <a
+                href={contact.phoneHref}
+                className="inline-flex items-center justify-center px-8 py-3 border border-gray-900 text-gray-900 hover:bg-gray-900 hover:text-white transition-colors font-light uppercase tracking-wider text-sm"
+              >
+                Call Us: {contact.phone}
+              </a>
+            )}
+            {contact.email && (
+              <a
+                href={`mailto:${contact.email}`}
+                className="inline-flex items-center justify-center px-8 py-3 border border-gray-900 text-gray-900 hover:bg-gray-900 hover:text-white transition-colors font-light tracking-wider text-sm break-all"
+              >
+                {contact.email}
+              </a>
+            )}
           </div>
         </div>
       </section>

@@ -1,6 +1,7 @@
 'use client';
 
 import { ClientLayout } from '@/components/client/client-layout';
+import { ContactDetailsBlock } from '@/components/client/contact-details';
 import { motion } from 'framer-motion';
 import { FileText } from 'lucide-react';
 
@@ -152,12 +153,8 @@ export default function TermsPage() {
               <p>
                 If you have any questions about these Terms and Conditions, please contact us:
               </p>
-              <div className="mt-4 p-6 bg-gray-50 border border-gray-200">
-                <p className="mb-2"><strong>Vasukriti</strong></p>
-                <p className="mb-1">Email: legal@vasukritijewels.com</p>
-                <p className="mb-1">Phone: +91 98765 43210</p>
-                <p>Address: 123 Jewelry Lane, Mumbai, Maharashtra 400001, India</p>
-              </div>
+              {/* From admin Settings: an empty field is left out */}
+              <ContactDetailsBlock />
             </section>
 
             {/* Acceptance */}

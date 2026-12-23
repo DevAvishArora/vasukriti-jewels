@@ -1,9 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { Facebook, Instagram, Twitter, Mail, Phone } from 'lucide-react';
+import { Facebook, Instagram, Twitter, Youtube, Globe, Mail, Phone, MapPin, type LucideIcon } from 'lucide-react';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+import type { SocialNetwork } from '@/lib/contact';
+
+const SOCIAL_ICONS: Record<SocialNetwork, LucideIcon> = {
+  facebook: Facebook,
+  instagram: Instagram,
+  twitter: Twitter,
+  youtube: Youtube,
+  // lucide has no Pinterest mark
+  pinterest: Globe,
+};
 
 export function Footer() {
+  const { contact } = useStoreSettings();
   // pb-16 on phones keeps the last line clear of the fixed bottom navigation
   return (
     <footer className="text-neutral-300 pb-16 lg:pb-0" style={{ backgroundColor: '#7e1219' }}>
@@ -73,7 +85,7 @@ export function Footer() {
               </li>
               <li>
                 <Link href="/policies/returns" className="text-neutral-300 hover:text-white transition-colors">
-                  Returns
+                  Returns Policy
                 </Link>
               </li>
               <li>
@@ -84,63 +96,73 @@ export function Footer() {
             </ul>
           </div>
 
-          {/* Contact */}
+          {/* Contact: from admin Settings; an empty field shows nothing */}
           <div>
-            <h3 className="text-xs font-light tracking-widest mb-6 uppercase text-white">Contact</h3>
-            <ul className="space-y-3 text-sm">
-              <li>
-                <a
-                  href="tel:+911234567890"
-                  className="text-neutral-300 hover:text-white transition-colors flex items-center gap-2"
-                >
-                  <Phone className="h-4 w-4" />
-                  +91 1234 567 890
-                </a>
-              </li>
-              <li>
-                <a
-                  href="mailto:support@vasukritijewels.com"
-                  className="text-neutral-300 hover:text-white transition-colors flex items-center gap-2"
-                >
-                  <Mail className="h-4 w-4" />
-                  support@vasukritijewels.com
-                </a>
-              </li>
-            </ul>
+            {(contact.phone || contact.email || contact.addressLines.length > 0) && (
+              <>
+                <h3 className="text-xs font-light tracking-widest mb-6 uppercase text-white">Contact</h3>
+                <ul className="space-y-3 text-sm">
+                  {contact.phone && (
+                    <li>
+                      <a
+                        href={contact.phoneHref}
+                        className="text-neutral-300 hover:text-white transition-colors flex items-center gap-2"
+                      >
+                        <Phone className="h-4 w-4" />
+                        {contact.phone}
+                      </a>
+                    </li>
+                  )}
+                  {contact.email && (
+                    <li>
+                      <a
+                        href={`mailto:${contact.email}`}
+                        className="text-neutral-300 hover:text-white transition-colors flex items-center gap-2 break-all"
+                      >
+                        <Mail className="h-4 w-4 flex-shrink-0" />
+                        {contact.email}
+                      </a>
+                    </li>
+                  )}
+                  {contact.addressLines.length > 0 && (
+                    <li className="text-neutral-300 flex items-start gap-2">
+                      <MapPin className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                      <span>
+                        {contact.addressLines.map((line) => (
+                          <span key={line} className="block">
+                            {line}
+                          </span>
+                        ))}
+                      </span>
+                    </li>
+                  )}
+                </ul>
+              </>
+            )}
 
             {/* Social Media */}
-            <div className="mt-8">
-              <h4 className="text-xs font-light tracking-widest mb-4 uppercase text-white">Follow Us</h4>
-              <div className="flex gap-3">
-                <a
-                  href="https://facebook.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-neutral-300 hover:text-white transition-colors"
-                  aria-label="Facebook"
-                >
-                  <Facebook className="h-5 w-5" />
-                </a>
-                <a
-                  href="https://instagram.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-neutral-300 hover:text-white transition-colors"
-                  aria-label="Instagram"
-                >
-                  <Instagram className="h-5 w-5" />
-                </a>
-                <a
-                  href="https://twitter.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-neutral-300 hover:text-white transition-colors"
-                  aria-label="Twitter"
-                >
-                  <Twitter className="h-5 w-5" />
-                </a>
+            {contact.socialLinks.length > 0 && (
+              <div className={contact.hasAny ? 'mt-8' : ''}>
+                <h4 className="text-xs font-light tracking-widest mb-4 uppercase text-white">Follow Us</h4>
+                <div className="flex gap-3">
+                  {contact.socialLinks.map(({ network, label, url }) => {
+                    const Icon = SOCIAL_ICONS[network];
+                    return (
+                      <a
+                        key={network}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-neutral-300 hover:text-white transition-colors"
+                        aria-label={label}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </a>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>

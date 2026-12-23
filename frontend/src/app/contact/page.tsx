@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios';
 import { ClientLayout } from '@/components/client/client-layout';
 import { FadeIn, StaggerContainer, StaggerItem, SlideIn } from '@/components/transitions';
+import { useStoreSettings } from '@/hooks/use-store-settings';
 
 const contactSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -22,6 +23,8 @@ type ContactFormData = z.infer<typeof contactSchema>;
 
 export default function ContactPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Phone, email and address from admin Settings; an empty one is not shown
+  const { contact } = useStoreSettings();
   
   const {
     register,
@@ -79,47 +82,60 @@ export default function ContactPage() {
                 </FadeIn>
                 
                 <StaggerContainer className="space-y-6">
-                  <StaggerItem>
-                    <div className="flex gap-4 items-start">
-                      <div className="w-14 h-14 bg-[#7e1219] flex items-center justify-center flex-shrink-0">
-                        <Phone className="h-6 w-6 text-white" strokeWidth={1.5} />
+                  {contact.phone && (
+                    <StaggerItem>
+                      <div className="flex gap-4 items-start">
+                        <div className="w-14 h-14 bg-[#7e1219] flex items-center justify-center flex-shrink-0">
+                          <Phone className="h-6 w-6 text-white" strokeWidth={1.5} />
+                        </div>
+                        <div>
+                          <h3 className="font-light uppercase tracking-wider text-sm text-gray-900 mb-2">Phone</h3>
+                          <a href={contact.phoneHref} className="text-gray-600 font-light text-lg hover:text-[#7e1219]">
+                            {contact.phone}
+                          </a>
+                        </div>
                       </div>
-                      <div>
-                        <h3 className="font-light uppercase tracking-wider text-sm text-gray-900 mb-2">Phone</h3>
-                        <p className="text-gray-600 font-light text-lg">+91 98765 43210</p>
-                        <p className="text-gray-600 font-light text-lg">+91 98765 43211</p>
-                      </div>
-                    </div>
-                  </StaggerItem>
+                    </StaggerItem>
+                  )}
 
-                  <StaggerItem>
-                    <div className="flex gap-4 items-start">
-                      <div className="w-14 h-14 bg-[#7e1219] flex items-center justify-center flex-shrink-0">
-                        <Mail className="h-6 w-6 text-white" strokeWidth={1.5} />
+                  {contact.email && (
+                    <StaggerItem>
+                      <div className="flex gap-4 items-start">
+                        <div className="w-14 h-14 bg-[#7e1219] flex items-center justify-center flex-shrink-0">
+                          <Mail className="h-6 w-6 text-white" strokeWidth={1.5} />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="font-light uppercase tracking-wider text-sm text-gray-900 mb-2">Email</h3>
+                          <a
+                            href={`mailto:${contact.email}`}
+                            className="text-gray-600 font-light text-lg break-all hover:text-[#7e1219]"
+                          >
+                            {contact.email}
+                          </a>
+                        </div>
                       </div>
-                      <div>
-                        <h3 className="font-light uppercase tracking-wider text-sm text-gray-900 mb-2">Email</h3>
-                        <p className="text-gray-600 font-light text-lg">info@vasukritijewels.com</p>
-                        <p className="text-gray-600 font-light text-lg">support@vasukritijewels.com</p>
-                      </div>
-                    </div>
-                  </StaggerItem>
+                    </StaggerItem>
+                  )}
 
-                  <StaggerItem>
-                    <div className="flex gap-4 items-start">
-                      <div className="w-14 h-14 bg-[#7e1219] flex items-center justify-center flex-shrink-0">
-                        <MapPin className="h-6 w-6 text-white" strokeWidth={1.5} />
+                  {contact.addressLines.length > 0 && (
+                    <StaggerItem>
+                      <div className="flex gap-4 items-start">
+                        <div className="w-14 h-14 bg-[#7e1219] flex items-center justify-center flex-shrink-0">
+                          <MapPin className="h-6 w-6 text-white" strokeWidth={1.5} />
+                        </div>
+                        <div>
+                          <h3 className="font-light uppercase tracking-wider text-sm text-gray-900 mb-2">Address</h3>
+                          <p className="text-gray-600 font-light text-lg">
+                            {contact.addressLines.map((line) => (
+                              <span key={line} className="block">
+                                {line}
+                              </span>
+                            ))}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <h3 className="font-light uppercase tracking-wider text-sm text-gray-900 mb-2">Address</h3>
-                        <p className="text-gray-600 font-light text-lg">
-                          123, Jewelry District<br />
-                          Mumbai, Maharashtra 400001<br />
-                          India
-                        </p>
-                      </div>
-                    </div>
-                  </StaggerItem>
+                    </StaggerItem>
+                  )}
 
                   <StaggerItem>
                     <div className="flex gap-4 items-start">
@@ -255,7 +271,8 @@ export default function ContactPage() {
           </div>
         </section>
 
-        {/* Quick Contact Section */}
+        {/* Quick Contact Section: only when a phone number is set in admin Settings */}
+        {contact.phone && (
         <section className="py-20 bg-gray-50">
           <div className="container mx-auto px-4 lg:px-8 max-w-[1600px] text-center">
             <FadeIn>
@@ -266,15 +283,16 @@ export default function ContactPage() {
                 For urgent inquiries or order-related questions, please call us directly
               </p>
               <a
-                href="tel:+919876543210"
+                href={contact.phoneHref}
                 className="inline-flex items-center gap-2 border-2 border-gray-900 text-gray-900 px-10 py-4 font-light uppercase tracking-wider text-sm hover:bg-gray-900 hover:text-white transition-colors"
               >
                 <Phone className="h-5 w-5" strokeWidth={1.5} />
-                Call Now: +91 98765 43210
+                Call Now: {contact.phone}
               </a>
             </FadeIn>
           </div>
         </section>
+        )}
       </div>
     </ClientLayout>
   );

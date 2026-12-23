@@ -7,7 +7,9 @@
  * for pages that cannot ask, such as a guest's cart.
  */
 
-export interface PublicSettings {
+import type { PublicContactSettings } from './contact';
+
+export interface PublicSettings extends PublicContactSettings {
   tax?: { enabled?: boolean; gstRate?: number; includedInPrice?: boolean };
   shipping?: {
     enabled?: boolean;
