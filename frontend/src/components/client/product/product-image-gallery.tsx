@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Expand, X } from 'lucide-react';
@@ -14,6 +14,18 @@ interface ProductImageGalleryProps {
 export function ProductImageGallery({ images, productName }: ProductImageGalleryProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
+  const closeZoomRef = useRef<HTMLButtonElement>(null);
+
+  // The zoom view is a modal: Escape closes it and focus moves into it
+  useEffect(() => {
+    if (!isZoomed) return;
+    closeZoomRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsZoomed(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isZoomed]);
 
   const goToPrevious = () => {
     setCurrentIndex((prev) => (prev === 0 ? images.length - 1 : prev - 1));
@@ -118,12 +130,17 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${productName}, enlarged`}
             className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4"
             onClick={() => setIsZoomed(false)}
           >
             <Button
+              ref={closeZoomRef}
               variant="ghost"
               size="icon"
+              aria-label="Close enlarged image"
               className="absolute top-4 right-4 text-white hover:bg-white/10"
               onClick={() => setIsZoomed(false)}
             >
@@ -143,6 +160,8 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
             {images.length > 1 && (
               <>
                 <button
+                  type="button"
+                  aria-label="Previous enlarged image"
                   onClick={(e) => {
                     e.stopPropagation();
                     goToPrevious();
@@ -152,6 +171,8 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
                   <ChevronLeft className="h-6 w-6" />
                 </button>
                 <button
+                  type="button"
+                  aria-label="Next enlarged image"
                   onClick={(e) => {
                     e.stopPropagation();
                     goToNext();
