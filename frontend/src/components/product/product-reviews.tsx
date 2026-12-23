@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -49,6 +51,8 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
   const [computedAverageRating, setComputedAverageRating] = useState(averageRating);
   const [computedTotalReviews, setComputedTotalReviews] = useState(totalReviews);
   const { isAuthenticated } = useAuthStore();
+  // After logging in, the shopper comes back to this product to write the review
+  const pathname = usePathname();
 
   useEffect(() => {
     loadReviews();
@@ -159,9 +163,12 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
         <div className="text-center p-6 bg-gray-50 rounded-lg">
           <p className="text-gray-600">
             Please{' '}
-            <a href="/login" className="text-amber-600 hover:text-amber-700 font-medium">
+            <Link
+              href={`/login?redirect=${encodeURIComponent(pathname || '/')}`}
+              className="text-amber-600 hover:text-amber-700 font-medium"
+            >
               login
-            </a>{' '}
+            </Link>{' '}
             to write a review
           </p>
         </div>

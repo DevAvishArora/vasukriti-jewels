@@ -81,6 +81,8 @@ export function ReviewForm({ productId, onSuccess, onCancel }: ReviewFormProps) 
             <button
               key={rating}
               type="button"
+              aria-label={`${rating} ${rating === 1 ? 'star' : 'stars'}`}
+              aria-pressed={selectedRating === rating}
               onClick={() => handleRatingClick(rating)}
               onMouseEnter={() => setHoveredRating(rating)}
               onMouseLeave={() => setHoveredRating(0)}
