@@ -43,12 +43,18 @@ const stopTestApp = async () => {
   if (mongod) await mongod.stop();
 };
 
-/** Empties every collection and the response cache. */
-const resetDb = async () => {
+/**
+ * Empties every collection and the response cache.
+ * @param {{ keep?: string[] }} [options] collection names to leave alone, e.g. ['users'] so a
+ *   file can create its users once (password hashing is the slow part of a test)
+ */
+const resetDb = async ({ keep = [] } = {}) => {
   const { cacheService } = require('../../src/middleware/cache.middleware');
   cacheService.clear();
   await Promise.all(
-    Object.values(mongoose.connection.collections).map((collection) => collection.deleteMany({}))
+    Object.values(mongoose.connection.collections)
+      .filter((collection) => !keep.includes(collection.collectionName))
+      .map((collection) => collection.deleteMany({}))
   );
 };
 
