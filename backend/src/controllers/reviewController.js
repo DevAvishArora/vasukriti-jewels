@@ -392,7 +392,8 @@ exports.getReviewStats = async (req, res, next) => {
  */
 exports.markHelpful = async (req, res, next) => {
   try {
-    const review = await Review.findById(req.params.id);
+    // Only published reviews take votes: a pending or rejected one is not public, so it is not found
+    const review = await Review.findOne({ _id: req.params.id, status: 'approved' });
 
     if (!review) {
       res.status(404);
