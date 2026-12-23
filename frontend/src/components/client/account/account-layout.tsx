@@ -157,6 +157,9 @@ function AccountShell({ children }: { readonly children: React.ReactNode }) {
           {/* Mobile Menu Button */}
           <div className="lg:hidden fixed bottom-4 right-4 z-50">
             <button
+              type="button"
+              aria-label={mobileMenuOpen ? 'Close account menu' : 'Account menu'}
+              aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="h-14 w-14 shadow-lg text-white transition-opacity hover:opacity-90"
               style={{ backgroundColor: '#7e1219' }}
