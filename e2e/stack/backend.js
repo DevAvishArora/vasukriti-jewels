@@ -1,0 +1,119 @@
+/**
+ * Child process: the real backend app on an in-memory MongoDB, seeded, listening on E2E_API_PORT.
+ *
+ * Every secret is a dummy set here; no .env file is read (dotenv is only loaded by server.js, which
+ * this does not use). Mail is replaced by a transport that never sends. Passwords for the seeded
+ * admin, staff and customer arrive in the environment from stack.js and are never printed.
+ * When ready it prints one line: `E2E_BACKEND_READY <json>` with the seeded ids.
+ */
+const path = require('node:path');
+
+const BACKEND = path.resolve(__dirname, '../../backend');
+const fromBackend = (m) => require(path.join(BACKEND, 'node_modules', m));
+
+const port = Number(process.env.E2E_API_PORT);
+const frontendUrl = process.env.E2E_BASE_URL;
+
+Object.assign(process.env, {
+  NODE_ENV: 'development',
+  AUTO_VERIFY_EMAIL: 'true',
+  PORT: String(port),
+  FRONTEND_URL: frontendUrl,
+  JWT_SECRET: 'e2e-dummy-jwt-secret',
+  JWT_REFRESH_SECRET: 'e2e-dummy-jwt-refresh-secret',
+  RAZORPAY_KEY_ID: 'rzp_test_e2edummykey',
+  RAZORPAY_KEY_SECRET: 'e2e-dummy-razorpay-key-secret',
+  RAZORPAY_WEBHOOK_SECRET: 'e2e-dummy-razorpay-webhook-secret',
+  CLOUDINARY_CLOUD_NAME: 'e2e-dummy',
+  CLOUDINARY_API_KEY: 'e2e-dummy',
+  CLOUDINARY_API_SECRET: 'e2e-dummy',
+  LOG_LEVEL: 'warn',
+});
+for (const key of ['EMAIL_HOST', 'EMAIL_USER', 'EMAIL_PASS', 'MONGODB_URI', 'SENDGRID_API_KEY']) delete process.env[key];
+
+/**
+ * Cloudinary and Razorpay never see a request. An upload "stores" the file and answers with one of
+ * the frontend's own public images, so the admin form can show it. Razorpay orders get a fake id;
+ * the browser side of Razorpay is faked by the tests (fixtures.ts), never loaded.
+ */
+const installThirdPartyStubs = () => {
+  const { Writable } = require('node:stream');
+  const cloudinary = require(path.join(BACKEND, 'src/config/cloudinary'));
+  let uploads = 0;
+  cloudinary.uploader.upload_stream = (options, callback) =>
+    new Writable({
+      write(chunk, encoding, done) {
+        done();
+      },
+      final(done) {
+        uploads += 1;
+        callback(null, {
+          secure_url: `/images/hero-${(uploads % 3) + 1}.jpg`,
+          public_id: `${options.folder}/e2e-upload-${uploads}`,
+          width: 800,
+          height: 800,
+          format: 'jpg',
+        });
+        done();
+      },
+    });
+  cloudinary.uploader.destroy = async () => ({ result: 'ok' });
+
+  const { setRazorpayClient } = require(path.join(BACKEND, 'src/controllers/paymentController'));
+  let razorpayOrders = 0;
+  setRazorpayClient({
+    orders: {
+      create: async (options) => {
+        razorpayOrders += 1;
+        return { id: `order_e2e${razorpayOrders}`, status: 'created', ...options };
+      },
+    },
+    payments: {
+      fetch: async (id) => ({ id, status: 'failed', amount: 0, currency: 'INR' }),
+    },
+  });
+};
+
+const main = async () => {
+  const { MongoMemoryServer } = fromBackend('mongodb-memory-server');
+  const mongoose = fromBackend('mongoose');
+
+  const mongod = await MongoMemoryServer.create();
+  await mongoose.connect(mongod.getUri(), { dbName: 'vasukriti-e2e' });
+
+  // A transport that never sends: every mail is dropped after a successful-looking answer
+  const transporter = require(path.join(BACKEND, 'src/config/email'));
+  transporter.sendMail = async () => ({ messageId: 'e2e-not-sent' });
+
+  installThirdPartyStubs();
+
+  const app = require(path.join(BACKEND, 'src/app'));
+  await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
+
+  const { seed } = require('./seed');
+  const seeded = await seed({
+    adminPassword: process.env.E2E_ADMIN_PASSWORD,
+    staffPassword: process.env.E2E_STAFF_PASSWORD,
+    customerPassword: process.env.E2E_CUSTOMER_PASSWORD,
+  });
+
+  const server = app.listen(port, '127.0.0.1', () => {
+    process.stdout.write(`E2E_BACKEND_READY ${JSON.stringify(seeded)}\n`);
+  });
+
+  const stop = async () => {
+    server.close();
+    await mongoose.disconnect().catch(() => {});
+    await mongod.stop().catch(() => {});
+    process.exit(0);
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  // The parent going away (a crashed runner) must not leave mongod behind
+  process.on('disconnect', stop);
+};
+
+main().catch((error) => {
+  process.stderr.write(`E2E backend failed to start: ${error.stack || error.message}\n`);
+  process.exit(1);
+});
