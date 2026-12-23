@@ -2,10 +2,19 @@
  * Rules for person names that end up in emails and the admin panel.
  * A name may not carry markup or a link: emails show it as text, and a link in a
  * "Hi <name>" line would let anyone send phishing from the shop's address.
+ *
+ * An allowlist, not a denylist of web addresses: letters and combining marks in
+ * any script (so Devanagari and accented names work), separated by single spaces,
+ * apostrophes or hyphens, plus initials written "A. Kumar" or "A.K. Sharma".
+ * A period is only allowed straight after a one-letter initial, so "evil.com" or
+ * "shop.example" can never pass, and digits, "/", ":" and "@" are never allowed.
  */
 
-const URL_PATTERN =
-  /(https?:\/\/|www\.|[a-z0-9-]+\.(com|net|org|in|io|co|xyz|info|biz|store|online|site|shop|app|ru|cn|top|link|me|ly|gl|to|click|live)(\/|\b))/i;
+const NAME_SHAPE = /^[\p{L}\p{M}]+(?:(?:\. ?|[ '’-])[\p{L}\p{M}]+)*\.?$/u;
+// A period after a segment of two or more letters (e.g. "evil.com", "Mr.Smith.in").
+const PERIOD_AFTER_WORD = /[\p{L}\p{M}]{2,}\./u;
+const MIN_LENGTH = 2;
+const MAX_LENGTH = 60;
 
 /**
  * Why a name is refused, or null when it is acceptable.
@@ -14,8 +23,13 @@ const URL_PATTERN =
  */
 const nameProblem = (value) => {
   if (typeof value !== 'string') return 'Full name must be text';
-  if (/[<>]/.test(value)) return 'Full name cannot contain < or >';
-  if (URL_PATTERN.test(value)) return 'Full name cannot contain a link';
+  const name = value.trim();
+  if (name.length < MIN_LENGTH || name.length > MAX_LENGTH) {
+    return `Full name must be ${MIN_LENGTH} to ${MAX_LENGTH} characters`;
+  }
+  if (!NAME_SHAPE.test(name) || PERIOD_AFTER_WORD.test(name)) {
+    return 'Full name can only contain letters, spaces, apostrophes, hyphens and initials';
+  }
   return null;
 };
 
