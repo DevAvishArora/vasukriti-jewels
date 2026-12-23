@@ -31,12 +31,12 @@
    - Go back to "Database"
    - Click "Connect" on your cluster
    - Choose "Connect your application"
-   - Copy the connection string (mongodb+srv://vasukriti_admin:gy=Wv2_36'5-@cluster0.w0wr68b.mongodb.net/?appName=Cluster0)
+   - Copy the connection string (mongodb+srv://vasukriti_admin:<password>@<cluster-host>/?appName=Cluster0)
    - Replace `<password>` with your actual password
 
 **Format:**
 ```
-mongodb+srv://vasukriti_admin:<password>@cluster0.xxxxx.mongodb.net/vasukriti-jewels?retryWrites=true&w=majority
+mongodb+srv://vasukriti_admin:<password>@<cluster-host>/vasukriti-jewels?retryWrites=true&w=majority
 ```
 
 ### Option B: Local MongoDB
@@ -77,7 +77,7 @@ mongodb://localhost:27017/vasukriti-jewels
 5. **Generate Test Keys** (for development):
    - Click "Generate Test Key"
    - You'll get:
-     - **Key ID**: `rzp_test_xxxxxxxxxxxxx`
+     - **Key ID**: `rzp_test_<key-id>`
      - **Key Secret**: `yyyyyyyyyyyyyyyyyyyy`
 
 **Note:** Keep in Test Mode for now. Switch to Live Mode only when ready for production.

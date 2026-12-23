@@ -2,13 +2,15 @@
 const mongoose = require('mongoose');
 
 // Your CURRENT MongoDB URI (avisharorastudent3@gmail.com account)
-const OLD_MONGODB_URI = 'mongodb+srv://vasukriti_admin:gy%3DWv2_36%275-@cluster0.w0wr68b.mongodb.net/vasukriti-jewels?retryWrites=true&w=majority';
+const OLD_MONGODB_URI = process.env.OLD_MONGODB_URI;
+if (!OLD_MONGODB_URI) {
+  console.error('❌ Set OLD_MONGODB_URI in the environment first.');
+  process.exit(1);
+}
 
 const collections = [
-  'users',
   'products',
   'categories',
-  'orders',
   'reviews',
   'herosections',
   'staticcontents',
@@ -17,9 +19,17 @@ const collections = [
   'settings',
   'faqs',
   'whychooseuses',
-  'promotionalbars',
-  'contacts'
+  'promotionalbars'
 ];
+// users, orders and contacts are customer personal data: never written to files.
+
+const SETTINGS_SECRET_FIELDS = {
+  'paymentGateways.razorpay.keySecret': 0,
+  'paymentGateways.stripe.secretKey': 0,
+  'email.smtp.password': 0,
+  'email.sendgrid.apiKey': 0,
+  'email.mailgun.apiKey': 0,
+};
 
 async function exportData() {
   try {
@@ -33,18 +43,22 @@ async function exportData() {
     // Create exports directory
     const exportDir = path.join(__dirname, '../data-export');
     if (!fs.existsSync(exportDir)) {
-      fs.mkdirSync(exportDir, { recursive: true });
+      fs.mkdirSync(exportDir, { recursive: true, mode: 0o700 });
     }
+    fs.chmodSync(exportDir, 0o700);
 
     console.log('\n📦 Exporting data...\n');
 
     for (const collectionName of collections) {
       try {
         const collection = mongoose.connection.collection(collectionName);
-        const data = await collection.find({}).toArray();
+        // Never write payment or email secrets to a file: re-enter them per environment
+        const projection = collectionName === 'settings' ? SETTINGS_SECRET_FIELDS : {};
+        const data = await collection.find({}, { projection }).toArray();
         
         const filename = path.join(exportDir, `${collectionName}.json`);
-        fs.writeFileSync(filename, JSON.stringify(data, null, 2));
+        fs.writeFileSync(filename, JSON.stringify(data, null, 2), { mode: 0o600 });
+        fs.chmodSync(filename, 0o600);
         
         console.log(`✅ ${collectionName}: ${data.length} documents exported`);
       } catch (error) {

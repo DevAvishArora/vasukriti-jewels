@@ -4,13 +4,11 @@ const fs = require('fs');
 const path = require('path');
 
 // REPLACE THIS with your NEW MongoDB URI (vasukriti.store@gmail.com account)
-const NEW_MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://vasukritistore_db_dev_user:KYamnEa2pchzjmPo@vasukriti-development.1unebd6.mongodb.net/vasukriti?retryWrites=true&w=majority';
+const NEW_MONGODB_URI = process.env.MONGODB_URI;
 
 const collections = [
-  'users',
   'products',
   'categories',
-  'orders',
   'reviews',
   'herosections',
   'staticcontents',
@@ -19,14 +17,22 @@ const collections = [
   'settings',
   'faqs',
   'whychooseuses',
-  'promotionalbars',
-  'contacts'
+  'promotionalbars'
 ];
+// users, orders and contacts are customer personal data: they are never imported from files.
+
+const stripSettingsSecrets = (doc) => {
+  delete doc.paymentGateways?.razorpay?.keySecret;
+  delete doc.paymentGateways?.stripe?.secretKey;
+  delete doc.email?.smtp?.password;
+  delete doc.email?.sendgrid?.apiKey;
+  delete doc.email?.mailgun?.apiKey;
+};
 
 async function importData() {
   try {
-    if (NEW_MONGODB_URI === 'PASTE_YOUR_NEW_MONGODB_URI_HERE') {
-      console.error('❌ Please update NEW_MONGODB_URI in the script first!');
+    if (!NEW_MONGODB_URI) {
+      console.error('❌ Set MONGODB_URI in the environment first.');
       process.exit(1);
     }
 
@@ -65,6 +71,8 @@ async function importData() {
         await collection.deleteMany({});
         
         // Insert data
+        // Older exports may hold payment or email secrets: drop them, re-enter them per environment
+        if (collectionName === 'settings') data.forEach(stripSettingsSecrets);
         await collection.insertMany(data);
         
         console.log(`✅ ${collectionName}: ${data.length} documents imported`);

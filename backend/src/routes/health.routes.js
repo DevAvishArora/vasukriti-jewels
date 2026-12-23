@@ -1,5 +1,8 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
+
+const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
 
 // Health check endpoint for monitoring
 router.get('/health', (req, res) => {
@@ -8,6 +11,7 @@ router.get('/health', (req, res) => {
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV,
     uptime: process.uptime(),
+    database: DB_STATES[mongoose.connection.readyState] || 'unknown',
     memory: {
       used: Math.round(process.memoryUsage().heapUsed / 1024 / 1024) + 'MB',
       total: Math.round(process.memoryUsage().heapTotal / 1024 / 1024) + 'MB',
@@ -24,7 +28,6 @@ router.get('/live', (req, res) => {
 router.get('/ready', async (req, res) => {
   try {
     // Check database connection
-    const mongoose = require('mongoose');
     if (mongoose.connection.readyState !== 1) {
       return res.status(503).json({
         status: 'not ready',

@@ -73,6 +73,9 @@ app.get('/health', (req, res) => {
 });
 
 // Routes
+// Every route below needs the database: fail fast with 503 while it is down
+app.use('/api', require('./middleware/requireDatabase.middleware'));
+
 app.use('/api/auth', require('./routes/auth.routes'));
 app.use('/api/products', require('./routes/product.routes'));
 app.use('/api/categories', require('./routes/category.routes'));

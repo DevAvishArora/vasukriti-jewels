@@ -53,3 +53,7 @@ temp/
 # Data exports with sensitive info
 backend/data-export/
 **/data-export/
+
+# Never commit real environment files or their backups
+.env*
+!.env*.example

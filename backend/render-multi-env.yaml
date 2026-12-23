@@ -99,9 +99,9 @@ services:
       - key: MONGODB_URI
         sync: false  # Add manually
       - key: JWT_SECRET
-        value: dev-secret-123-change-in-production
+        generateValue: true
       - key: JWT_REFRESH_SECRET
-        value: dev-refresh-secret-123
+        generateValue: true
       - key: FRONTEND_URL
         sync: false  # Add manually
       - key: CLOUDINARY_CLOUD_NAME

@@ -11,7 +11,7 @@ Configured **Ethereal Email** (test email service) for development.
 ### 1. Updated `.env` file
 ```env
 EMAIL_USER=lvhkfpcovefgecly@ethereal.email
-EMAIL_PASS=JDeskwHcpFDYAzPR7d
+EMAIL_PASS=<your-email-app-password>
 EMAIL_HOST=smtp.ethereal.email
 EMAIL_PORT=587
 ```

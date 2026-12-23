@@ -3,10 +3,14 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 
 // Use production MongoDB by default
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://vasukriti_prod_user:Zhgqc26DDs99dmYX@vasukriti-production.pkbjufz.mongodb.net/vasukriti?retryWrites=true&w=majority';
+const MONGODB_URI = process.env.MONGODB_URI;
 
 const adminEmail = 'admin@vasukritijewels.com';
-const adminPassword = 'Admin@123'; // Default password - change after first login!
+const adminPassword = process.env.ADMIN_PASSWORD;
+if (!MONGODB_URI || !adminPassword) {
+  console.error('❌ Set MONGODB_URI and ADMIN_PASSWORD in the environment first.');
+  process.exit(1);
+}
 
 async function createOrUpdateAdmin() {
   try {
@@ -60,7 +64,7 @@ async function createOrUpdateAdmin() {
 
     console.log('\n📋 Admin Credentials:');
     console.log('   Email: ' + adminEmail);
-    console.log('   Password: ' + adminPassword);
+    console.log('   Password: (the ADMIN_PASSWORD you set)');
     console.log('\n⚠️  IMPORTANT: Change this password after first login!\n');
 
     await mongoose.connection.close();
