@@ -1,6 +1,7 @@
 'use client';
 
 import { ClientLayout } from '@/components/client/client-layout';
+import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Truck, RotateCcw, Clock, MapPin, Shield } from 'lucide-react';
 import { ShippingChargesText } from '@/components/client/shipping-charges-text';
@@ -31,11 +32,11 @@ export default function ShippingPage() {
           <div className="flex items-center justify-center gap-3 mb-4">
             <Truck className="h-8 w-8 text-[#7e1219]" strokeWidth={1.5} />
             <h1 className="text-4xl font-light tracking-wide text-gray-900">
-              Shipping & Returns
+              Shipping
             </h1>
           </div>
           <p className="text-gray-600 font-light max-w-2xl mx-auto">
-            We ensure your jewelry reaches you safely and securely. Read about our shipping and return policies below.
+            We ensure your jewelry reaches you safely and securely. Read about how we ship your order below.
           </p>
         </motion.div>
 
@@ -134,7 +135,7 @@ export default function ShippingPage() {
           </div>
         </motion.section>
 
-        {/* Return Policy */}
+        {/* Returns: owner decision, the shop does not offer returns or exchanges */}
         <motion.section
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -144,61 +145,15 @@ export default function ShippingPage() {
           <div className="bg-white border border-gray-200 p-8">
             <h2 className="text-3xl font-light tracking-wide text-gray-900 mb-6 flex items-center gap-3">
               <RotateCcw className="h-8 w-8 text-[#7e1219]" strokeWidth={1.5} />
-              Return & Exchange Policy
+              Returns
             </h2>
-            <div className="space-y-6 font-light text-gray-700">
-              <div>
-                <h3 className="text-xl font-light text-gray-900 mb-3">30-Day Return Window</h3>
-                <p>
-                  We accept returns within 30 days of delivery for most products. The item must be in original condition with all tags and packaging intact.
-                </p>
-              </div>
-
-              <div>
-                <h3 className="text-xl font-light text-gray-900 mb-3">Eligible for Return</h3>
-                <ul className="list-disc pl-6 space-y-2">
-                  <li>Damaged or defective items</li>
-                  <li>Incorrect item received</li>
-                  <li>Manufacturing defects</li>
-                  <li>Items not matching description</li>
-                </ul>
-              </div>
-
-              <div>
-                <h3 className="text-xl font-light text-gray-900 mb-3">Non-Returnable Items</h3>
-                <ul className="list-disc pl-6 space-y-2">
-                  <li>Customized or personalized jewelry</li>
-                  <li>Items worn or showing signs of use</li>
-                  <li>Products without original packaging</li>
-                  <li>Sale or clearance items (unless defective)</li>
-                </ul>
-              </div>
-
-              <div>
-                <h3 className="text-xl font-light text-gray-900 mb-3">Return Process</h3>
-                <ol className="list-decimal pl-6 space-y-2">
-                  <li>Contact customer support within 30 days of delivery</li>
-                  <li>Provide order number and reason for return</li>
-                  <li>Receive return authorization and shipping instructions</li>
-                  <li>Pack the item securely with all accessories</li>
-                  <li>Ship via insured courier (we&apos;ll provide prepaid label for defects)</li>
-                </ol>
-              </div>
-
-              <div>
-                <h3 className="text-xl font-light text-gray-900 mb-3">Refund Timeline</h3>
-                <p>
-                  Refunds are processed within 7-10 business days after we receive and inspect the returned item. The refund will be credited to your original payment method.
-                </p>
-              </div>
-
-              <div>
-                <h3 className="text-xl font-light text-gray-900 mb-3">Exchange Policy</h3>
-                <p>
-                  Exchanges are available for size adjustments or design preferences. Size exchanges are free for the first exchange. Contact us within 7 days of delivery to initiate an exchange.
-                </p>
-              </div>
-            </div>
+            <p className="font-light text-gray-700">
+              We do not offer returns or exchanges. See our{' '}
+              <Link href="/policies/returns" className="underline hover:text-[#7e1219]">
+                returns policy
+              </Link>
+              .
+            </p>
           </div>
         </motion.section>
 
@@ -240,7 +195,7 @@ export default function ShippingPage() {
           className="mt-12 text-center"
         >
           <p className="text-gray-600 font-light mb-4">
-            Have questions about shipping or returns?
+            Have questions about shipping or your order?
           </p>
           <button
             onClick={() => window.location.href = '/contact'}

@@ -509,10 +509,6 @@ export default function CartPage() {
                     {shippingLine}
                   </p>
                 )}
-                <p className="flex items-center gap-2">
-                  <span className="text-gray-400">✓</span>
-                  Easy returns within 30 days
-                </p>
               </div>
             </div>
           </motion.div>

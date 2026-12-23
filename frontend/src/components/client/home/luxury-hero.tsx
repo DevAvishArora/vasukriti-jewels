@@ -244,8 +244,6 @@ export function LuxuryHero() {
                 {/* Trust Indicators */}
                 {currentSlide === 0 && (
                   <div className="mt-12 flex flex-wrap gap-6 text-xs uppercase tracking-wider text-white/70">
-                    <span>Easy Returns</span>
-                    <span>•</span>
                     <span>Secure Checkout</span>
                   </div>
                 )}

@@ -12,7 +12,6 @@ import {
   Plus,
   ShoppingCart,
   Truck,
-  RefreshCw,
   Award,
   ChevronRight,
   Share2,
@@ -453,10 +452,6 @@ export default function ProductDetailsPage() {
                 <div className="flex items-center gap-2.5 text-xs text-gray-600">
                   <Award className="w-4 h-4 text-black" />
                   <span>100% Authentic</span>
-                </div>
-                <div className="flex items-center gap-2.5 text-xs text-gray-600">
-                  <RefreshCw className="w-4 h-4 text-black" />
-                  <span>Easy Returns</span>
                 </div>
               </div>
             </div>

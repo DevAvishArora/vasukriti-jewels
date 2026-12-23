@@ -31,7 +31,6 @@ interface Feature {
 export function WhyChooseUs() {
   const [features, setFeatures] = useState<Feature[]>([
     { _id: '3', title: 'Lifetime Warranty', description: 'Manufacturing defects covered', icon: 'award', order: 3 },
-    { _id: '4', title: 'Easy Returns', description: '15-day return policy', icon: 'refresh', order: 4 },
   ]);
   const [loading, setLoading] = useState(true);
 

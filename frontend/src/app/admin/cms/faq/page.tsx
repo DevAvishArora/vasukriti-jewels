@@ -40,7 +40,7 @@ interface FAQ {
 const categories = [
   { value: 'general', label: 'General' },
   { value: 'shipping', label: 'Shipping & Delivery' },
-  { value: 'returns', label: 'Returns & Exchanges' },
+  { value: 'returns', label: 'Returns' },
   { value: 'payment', label: 'Payment' },
   { value: 'products', label: 'Products' },
   { value: 'orders', label: 'Orders' },
