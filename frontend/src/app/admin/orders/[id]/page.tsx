@@ -380,9 +380,9 @@ export default function OrderDetailsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label>Order Status</Label>
+                <Label htmlFor="order-status">Order Status</Label>
                 <Select value={newStatus} onValueChange={setNewStatus}>
-                  <SelectTrigger>
+                  <SelectTrigger id="order-status">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -397,8 +397,9 @@ export default function OrderDetailsPage() {
               </div>
 
               <div>
-                <Label>Note (Optional)</Label>
+                <Label htmlFor="order-note">Note (Optional)</Label>
                 <Textarea
+                  id="order-note"
                   value={statusNote}
                   onChange={(e) => setStatusNote(e.target.value)}
                   placeholder="Add a note about this status change..."
@@ -427,8 +428,9 @@ export default function OrderDetailsPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  <Label>Tracking Number</Label>
+                  <Label htmlFor="tracking-number">Tracking Number</Label>
                   <Input
+                    id="tracking-number"
                     value={trackingInfo.trackingNumber}
                     onChange={(e) =>
                       setTrackingInfo({ ...trackingInfo, trackingNumber: e.target.value })
@@ -438,8 +440,9 @@ export default function OrderDetailsPage() {
                 </div>
 
                 <div>
-                  <Label>Courier</Label>
+                  <Label htmlFor="tracking-courier">Courier</Label>
                   <Input
+                    id="tracking-courier"
                     value={trackingInfo.courier}
                     onChange={(e) => setTrackingInfo({ ...trackingInfo, courier: e.target.value })}
                     placeholder="e.g., BlueDart, DTDC"
@@ -447,8 +450,9 @@ export default function OrderDetailsPage() {
                 </div>
 
                 <div>
-                  <Label>Estimated Delivery</Label>
+                  <Label htmlFor="tracking-eta">Estimated Delivery</Label>
                   <Input
+                    id="tracking-eta"
                     type="date"
                     value={trackingInfo.estimatedDelivery}
                     onChange={(e) =>

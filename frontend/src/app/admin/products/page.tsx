@@ -165,6 +165,7 @@ export default function ProductsListPage() {
           <Button
             variant="ghost"
             size="sm"
+            aria-label={`Edit ${product.name}`}
             onClick={(e) => {
               e.stopPropagation();
               router.push(`/admin/products/${product._id}`);

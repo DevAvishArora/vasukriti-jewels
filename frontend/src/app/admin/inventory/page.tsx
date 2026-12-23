@@ -79,7 +79,7 @@ export default function InventoryPage() {
       const params = new URLSearchParams({
         page: page.toString(),
         limit: '20',
-        sortBy: 'stockQuantity',
+        sortBy: 'stock',
         order: 'asc',
       });
 
@@ -250,7 +250,7 @@ export default function InventoryPage() {
                 onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                 className="flex-1"
               />
-              <Button onClick={handleSearch} className="bg-amber-600 hover:bg-amber-700">
+              <Button onClick={handleSearch} aria-label="Search" className="bg-amber-600 hover:bg-amber-700">
                 <Search className="h-4 w-4" />
               </Button>
             </div>
@@ -355,6 +355,7 @@ export default function InventoryPage() {
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`Update stock of ${product.name}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         openUpdateDialog(product);

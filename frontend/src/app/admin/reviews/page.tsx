@@ -486,6 +486,7 @@ export default function ReviewsPage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
+                                aria-label={`Approve review by ${review.user?.fullName ?? 'customer'}`}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   openStatusDialog(review, 'approved');
@@ -497,6 +498,7 @@ export default function ReviewsPage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
+                                aria-label={`Reject review by ${review.user?.fullName ?? 'customer'}`}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   openStatusDialog(review, 'rejected');
@@ -511,6 +513,7 @@ export default function ReviewsPage() {
                             <Button
                               variant="ghost"
                               size="sm"
+                              aria-label={`Respond to review by ${review.user?.fullName ?? 'customer'}`}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 openResponseDialog(review);
@@ -522,6 +525,7 @@ export default function ReviewsPage() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            aria-label={`Delete review by ${review.user?.fullName ?? 'customer'}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               openDeleteDialog(review);

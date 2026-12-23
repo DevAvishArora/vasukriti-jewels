@@ -294,6 +294,7 @@ export default function CustomersPage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        aria-label={`View ${customer.fullName}`}
                         onClick={(e) => e.stopPropagation()}
                       >
                         <Eye className="h-4 w-4" />

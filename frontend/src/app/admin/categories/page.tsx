@@ -349,6 +349,7 @@ export default function CategoriesPage() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            aria-label={`Edit ${category.name}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               handleEdit(category);

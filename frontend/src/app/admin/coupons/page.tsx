@@ -390,6 +390,7 @@ export default function CouponsPage() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            aria-label={`Edit coupon ${coupon.code}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               router.push(`/admin/coupons/${coupon._id}/edit`);
@@ -400,6 +401,7 @@ export default function CouponsPage() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            aria-label={`Delete coupon ${coupon.code}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               openDeleteDialog(coupon);

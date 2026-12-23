@@ -396,8 +396,8 @@ export default function SettingsPage() {
                 </div>
               </div>
               <div>
-                <Label>Site Description</Label>
-                <Textarea
+                <Label htmlFor="settings-site-description">Site Description</Label>
+                <Textarea id="settings-site-description"
                   value={settings.siteDescription}
                   onChange={(e) => updateField('siteDescription', e.target.value)}
                   rows={3}
@@ -417,8 +417,8 @@ export default function SettingsPage() {
                   <FieldError id="settings-contact-phone-error" message={fieldErrors.contactPhone} />
                 </div>
                 <div>
-                  <Label>Timezone</Label>
-                  <Input
+                  <Label htmlFor="settings-timezone">Timezone</Label>
+                  <Input id="settings-timezone"
                     value={settings.timezone}
                     onChange={(e) => updateField('timezone', e.target.value)}
                   />
@@ -496,15 +496,15 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>Currency Code</Label>
-                  <Input
+                  <Label htmlFor="settings-currency-code">Currency Code</Label>
+                  <Input id="settings-currency-code"
                     value={settings.currency}
                     onChange={(e) => updateField('currency', e.target.value)}
                   />
                 </div>
                 <div>
-                  <Label>Currency Symbol</Label>
-                  <Input
+                  <Label htmlFor="settings-currency-symbol">Currency Symbol</Label>
+                  <Input id="settings-currency-symbol"
                     value={settings.currencySymbol}
                     onChange={(e) => updateField('currencySymbol', e.target.value)}
                   />
@@ -537,8 +537,8 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <Label>GST Rate (%)</Label>
-                <Input
+                <Label htmlFor="settings-gst-rate">GST Rate (%)</Label>
+                <Input id="settings-gst-rate"
                   type="number"
                   min="0"
                   max="100"
@@ -590,8 +590,8 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <Label>Free Shipping Threshold (₹)</Label>
-                <Input
+                <Label htmlFor="settings-free-shipping-threshold">Free Shipping Threshold (₹)</Label>
+                <Input id="settings-free-shipping-threshold"
                   type="number"
                   min="0"
                   value={settings.shipping.freeShippingThreshold}
@@ -607,8 +607,8 @@ export default function SettingsPage() {
                 </p>
               </div>
               <div>
-                <Label>Default Shipping Charge (₹)</Label>
-                <Input
+                <Label htmlFor="settings-default-shipping-charge">Default Shipping Charge (₹)</Label>
+                <Input id="settings-default-shipping-charge"
                   type="number"
                   min="0"
                   value={settings.shipping.defaultShippingCharge}
@@ -622,8 +622,8 @@ export default function SettingsPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>Min Delivery Days</Label>
-                  <Input
+                  <Label htmlFor="settings-min-delivery-days">Min Delivery Days</Label>
+                  <Input id="settings-min-delivery-days"
                     type="number"
                     min="1"
                     value={settings.shipping.estimatedDeliveryDays.min}
@@ -636,8 +636,8 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <Label>Max Delivery Days</Label>
-                  <Input
+                  <Label htmlFor="settings-max-delivery-days">Max Delivery Days</Label>
+                  <Input id="settings-max-delivery-days"
                     type="number"
                     min="1"
                     value={settings.shipping.estimatedDeliveryDays.max}
@@ -662,8 +662,8 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between">
-                <Label>Enable COD</Label>
-                <Switch
+                <Label htmlFor="settings-enable-cod">Enable COD</Label>
+                <Switch id="settings-enable-cod"
                   checked={settings.paymentGateways.cod.enabled}
                   onCheckedChange={(checked) =>
                     updateField('paymentGateways.cod.enabled', checked)
@@ -672,8 +672,8 @@ export default function SettingsPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>Min Order Amount (₹)</Label>
-                  <Input
+                  <Label htmlFor="settings-min-order-amount">Min Order Amount (₹)</Label>
+                  <Input id="settings-min-order-amount"
                     type="number"
                     min="0"
                     value={settings.paymentGateways.cod.minOrderAmount}
@@ -686,8 +686,8 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <Label>Max Order Amount (₹)</Label>
-                  <Input
+                  <Label htmlFor="settings-max-order-amount">Max Order Amount (₹)</Label>
+                  <Input id="settings-max-order-amount"
                     type="number"
                     min="0"
                     value={settings.paymentGateways.cod.maxOrderAmount}
@@ -709,8 +709,8 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between">
-                <Label>Enable Razorpay</Label>
-                <Switch
+                <Label htmlFor="settings-enable-razorpay">Enable Razorpay</Label>
+                <Switch id="settings-enable-razorpay"
                   checked={settings.paymentGateways.razorpay.enabled}
                   onCheckedChange={(checked) =>
                     updateField('paymentGateways.razorpay.enabled', checked)
@@ -718,8 +718,8 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <Label>Key ID</Label>
-                <Input
+                <Label htmlFor="settings-key-id">Key ID</Label>
+                <Input id="settings-key-id"
                   value={settings.paymentGateways.razorpay.keyId || ''}
                   onChange={(e) =>
                     updateField('paymentGateways.razorpay.keyId', e.target.value)
@@ -728,8 +728,8 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <Label>Key Secret</Label>
-                <Input
+                <Label htmlFor="settings-key-secret">Key Secret</Label>
+                <Input id="settings-key-secret"
                   type="password"
                   value={settings.paymentGateways.razorpay.keySecret || ''}
                   onChange={(e) =>
@@ -750,8 +750,8 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between">
-                <Label>Enable Stripe</Label>
-                <Switch
+                <Label htmlFor="settings-enable-stripe">Enable Stripe</Label>
+                <Switch id="settings-enable-stripe"
                   checked={settings.paymentGateways.stripe.enabled}
                   onCheckedChange={(checked) =>
                     updateField('paymentGateways.stripe.enabled', checked)
@@ -759,8 +759,8 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <Label>Publishable Key</Label>
-                <Input
+                <Label htmlFor="settings-publishable-key">Publishable Key</Label>
+                <Input id="settings-publishable-key"
                   value={settings.paymentGateways.stripe.publishableKey || ''}
                   onChange={(e) =>
                     updateField(
@@ -772,8 +772,8 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <Label>Secret Key</Label>
-                <Input
+                <Label htmlFor="settings-secret-key">Secret Key</Label>
+                <Input id="settings-secret-key"
                   type="password"
                   value={settings.paymentGateways.stripe.secretKey || ''}
                   onChange={(e) =>
@@ -800,8 +800,8 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between">
-                <Label>Enable Email</Label>
-                <Switch
+                <Label htmlFor="settings-enable-email">Enable Email</Label>
+                <Switch id="settings-enable-email"
                   checked={settings.email.enabled}
                   onCheckedChange={(checked) =>
                     updateField('email.enabled', checked)
@@ -810,8 +810,8 @@ export default function SettingsPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>From Email</Label>
-                  <Input
+                  <Label htmlFor="settings-from-email">From Email</Label>
+                  <Input id="settings-from-email"
                     type="email"
                     value={settings.email.fromEmail || ''}
                     onChange={(e) =>
@@ -820,8 +820,8 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <Label>From Name</Label>
-                  <Input
+                  <Label htmlFor="settings-from-name">From Name</Label>
+                  <Input id="settings-from-name"
                     value={settings.email.fromName || ''}
                     onChange={(e) =>
                       updateField('email.fromName', e.target.value)
@@ -843,8 +843,8 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>Order Prefix</Label>
-                  <Input
+                  <Label htmlFor="settings-order-prefix">Order Prefix</Label>
+                  <Input id="settings-order-prefix"
                     value={settings.order.orderPrefix}
                     onChange={(e) =>
                       updateField('order.orderPrefix', e.target.value)
@@ -855,8 +855,8 @@ export default function SettingsPage() {
                   </p>
                 </div>
                 <div>
-                  <Label>Minimum Order Amount (₹)</Label>
-                  <Input
+                  <Label htmlFor="settings-minimum-order-amount">Minimum Order Amount (₹)</Label>
+                  <Input id="settings-minimum-order-amount"
                     type="number"
                     min="0"
                     value={settings.order.minOrderAmount}
@@ -898,8 +898,8 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <Label>Cancellation Period (Hours)</Label>
-                <Input
+                <Label htmlFor="settings-cancellation-period">Cancellation Period (Hours)</Label>
+                <Input id="settings-cancellation-period"
                   type="number"
                   min="1"
                   value={settings.order.cancellationPeriodHours}
@@ -923,8 +923,8 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label>Low Stock Threshold</Label>
-                <Input
+                <Label htmlFor="settings-low-stock-threshold">Low Stock Threshold</Label>
+                <Input id="settings-low-stock-threshold"
                   type="number"
                   min="0"
                   value={settings.inventory.lowStockThreshold}
@@ -1058,15 +1058,15 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label>Meta Title</Label>
-                <Input
+                <Label htmlFor="settings-meta-title">Meta Title</Label>
+                <Input id="settings-meta-title"
                   value={settings.seo.metaTitle || ''}
                   onChange={(e) => updateField('seo.metaTitle', e.target.value)}
                 />
               </div>
               <div>
-                <Label>Meta Description</Label>
-                <Textarea
+                <Label htmlFor="settings-meta-description">Meta Description</Label>
+                <Textarea id="settings-meta-description"
                   value={settings.seo.metaDescription || ''}
                   onChange={(e) =>
                     updateField('seo.metaDescription', e.target.value)
@@ -1075,8 +1075,8 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <Label>Google Analytics ID</Label>
-                <Input
+                <Label htmlFor="settings-google-analytics-id">Google Analytics ID</Label>
+                <Input id="settings-google-analytics-id"
                   value={settings.seo.googleAnalyticsId || ''}
                   onChange={(e) =>
                     updateField('seo.googleAnalyticsId', e.target.value)
@@ -1085,8 +1085,8 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <Label>Facebook Pixel ID</Label>
-                <Input
+                <Label htmlFor="settings-facebook-pixel-id">Facebook Pixel ID</Label>
+                <Input id="settings-facebook-pixel-id"
                   value={settings.seo.facebookPixelId || ''}
                   onChange={(e) =>
                     updateField('seo.facebookPixelId', e.target.value)
@@ -1125,8 +1125,8 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <Label>Maintenance Message</Label>
-                <Textarea
+                <Label htmlFor="settings-maintenance-message">Maintenance Message</Label>
+                <Textarea id="settings-maintenance-message"
                   value={settings.maintenance.message}
                   onChange={(e) =>
                     updateField('maintenance.message', e.target.value)

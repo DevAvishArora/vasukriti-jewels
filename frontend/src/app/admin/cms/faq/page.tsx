@@ -199,8 +199,8 @@ export default function FAQPage() {
           <Card>
             <CardContent className="p-6 space-y-6">
               <div>
-                <Label>Question *</Label>
-                <Input
+                <Label htmlFor="faq-question">Question *</Label>
+                <Input id="faq-question"
                   value={editingFaq?.question || ''}
                   onChange={(e) =>
                     setEditingFaq(editingFaq ? { ...editingFaq, question: e.target.value } : null)
@@ -211,8 +211,8 @@ export default function FAQPage() {
               </div>
 
               <div>
-                <Label>Answer *</Label>
-                <Textarea
+                <Label htmlFor="faq-answer">Answer *</Label>
+                <Textarea id="faq-answer"
                   value={editingFaq?.answer || ''}
                   onChange={(e) =>
                     setEditingFaq(editingFaq ? { ...editingFaq, answer: e.target.value } : null)
@@ -246,8 +246,8 @@ export default function FAQPage() {
                 </div>
 
                 <div>
-                  <Label>Display Order</Label>
-                  <Input
+                  <Label htmlFor="faq-display-order">Display Order</Label>
+                  <Input id="faq-display-order"
                     type="number"
                     value={editingFaq?.order || 0}
                     onChange={(e) =>
@@ -261,8 +261,8 @@ export default function FAQPage() {
               </div>
 
               <div>
-                <Label>Tags (comma-separated)</Label>
-                <Input
+                <Label htmlFor="faq-tags">Tags (comma-separated)</Label>
+                <Input id="faq-tags"
                   value={editingFaq?.tags?.join(', ') || ''}
                   onChange={(e) =>
                     setEditingFaq(
@@ -284,10 +284,10 @@ export default function FAQPage() {
 
               <div className="flex items-center justify-between pt-4 border-t">
                 <div>
-                  <Label>Active</Label>
+                  <Label htmlFor="faq-active">Active</Label>
                   <p className="text-sm text-gray-600">Show on website</p>
                 </div>
-                <Switch
+                <Switch id="faq-active"
                   checked={editingFaq?.isActive}
                   onCheckedChange={(checked) =>
                     setEditingFaq(editingFaq ? { ...editingFaq, isActive: checked } : null)
@@ -297,10 +297,10 @@ export default function FAQPage() {
 
               <div className="flex items-center justify-between">
                 <div>
-                  <Label>Save as Draft</Label>
+                  <Label htmlFor="faq-save-as-draft">Save as Draft</Label>
                   <p className="text-sm text-gray-600">Keep unpublished</p>
                 </div>
-                <Switch
+                <Switch id="faq-save-as-draft"
                   checked={editingFaq?.isDraft}
                   onCheckedChange={(checked) =>
                     setEditingFaq(editingFaq ? { ...editingFaq, isDraft: checked } : null)
