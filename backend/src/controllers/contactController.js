@@ -1,5 +1,6 @@
 const Contact = require('../models/Contact');
 const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
+const { sendError } = require('../utils/sendError');
 
 // @desc    Submit contact form
 // @route   POST /api/contact
@@ -80,11 +81,7 @@ exports.getAllContacts = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Get contacts error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch contacts',
-    });
+    sendError(res, error, 'Failed to fetch contacts');
   }
 };
 
@@ -108,11 +105,7 @@ exports.getContactById = async (req, res) => {
       data: contact,
     });
   } catch (error) {
-    console.error('Get contact error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch contact inquiry',
-    });
+    sendError(res, error, 'Failed to fetch contact inquiry');
   }
 };
 
@@ -179,11 +172,7 @@ exports.deleteContact = async (req, res) => {
       message: 'Contact inquiry deleted successfully',
     });
   } catch (error) {
-    console.error('Delete contact error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to delete contact inquiry',
-    });
+    sendError(res, error, 'Failed to delete contact inquiry');
   }
 };
 
@@ -215,10 +204,6 @@ exports.getContactStats = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Get contact stats error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch contact statistics',
-    });
+    sendError(res, error, 'Failed to fetch contact statistics');
   }
 };

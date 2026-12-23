@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const { sendError } = require('../utils/sendError');
 
 // @desc    Get all addresses for logged-in user
 // @route   GET /api/addresses
@@ -21,12 +22,7 @@ exports.getAddresses = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Get addresses error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching addresses',
-      error: error.message,
-    });
+    sendError(res, error, 'Error fetching addresses');
   }
 };
 
@@ -88,12 +84,7 @@ exports.addAddress = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Add address error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error adding address',
-      error: error.message,
-    });
+    sendError(res, error, 'Error adding address');
   }
 };
 
@@ -161,12 +152,7 @@ exports.updateAddress = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Update address error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error updating address',
-      error: error.message,
-    });
+    sendError(res, error, 'Error updating address');
   }
 };
 
@@ -212,12 +198,7 @@ exports.deleteAddress = async (req, res) => {
       message: 'Address deleted successfully',
     });
   } catch (error) {
-    console.error('Delete address error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error deleting address',
-      error: error.message,
-    });
+    sendError(res, error, 'Error deleting address');
   }
 };
 
@@ -264,11 +245,6 @@ exports.setDefaultAddress = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Set default address error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error setting default address',
-      error: error.message,
-    });
+    sendError(res, error, 'Error setting default address');
   }
 };

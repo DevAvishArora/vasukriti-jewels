@@ -2,6 +2,7 @@ const PromotionalBar = require('../models/PromotionalBar');
 const { setPublicCacheHeaders } = require('../middleware/cache.middleware');
 const Settings = require('../models/Settings');
 const { parsePagination } = require('../utils/queryHelpers');
+const { sendError } = require('../utils/sendError');
 
 // Get active promotional bar
 exports.getActivePromotionalBar = async (req, res) => {
@@ -22,12 +23,7 @@ exports.getActivePromotionalBar = async (req, res) => {
       data: promotionalBar,
     });
   } catch (error) {
-    console.error('Error fetching promotional bar:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch promotional bar',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to fetch promotional bar');
   }
 };
 
@@ -53,12 +49,7 @@ exports.getAllPromotionalBars = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Error fetching promotional bars:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch promotional bars',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to fetch promotional bars');
   }
 };
 
@@ -79,12 +70,7 @@ exports.getPromotionalBarById = async (req, res) => {
       data: promotionalBar,
     });
   } catch (error) {
-    console.error('Error fetching promotional bar:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch promotional bar',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to fetch promotional bar');
   }
 };
 
@@ -99,12 +85,7 @@ exports.createPromotionalBar = async (req, res) => {
       data: promotionalBar,
     });
   } catch (error) {
-    console.error('Error creating promotional bar:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to create promotional bar',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to create promotional bar');
   }
 };
 
@@ -130,12 +111,7 @@ exports.updatePromotionalBar = async (req, res) => {
       data: promotionalBar,
     });
   } catch (error) {
-    console.error('Error updating promotional bar:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update promotional bar',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to update promotional bar');
   }
 };
 
@@ -156,12 +132,7 @@ exports.deletePromotionalBar = async (req, res) => {
       message: 'Promotional bar deleted successfully',
     });
   } catch (error) {
-    console.error('Error deleting promotional bar:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to delete promotional bar',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to delete promotional bar');
   }
 };
 
@@ -191,12 +162,7 @@ exports.publishPromotionalBar = async (req, res) => {
       data: promotionalBar,
     });
   } catch (error) {
-    console.error('Error publishing promotional bar:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to publish promotional bar',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to publish promotional bar');
   }
 };
 
@@ -228,12 +194,7 @@ exports.getBrandStory = async (req, res) => {
       data: brandStory,
     });
   } catch (error) {
-    console.error('Error fetching brand story:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching brand story content',
-      error: error.message,
-    });
+    sendError(res, error, 'Error fetching brand story content');
   }
 };
 
@@ -271,12 +232,7 @@ exports.updateBrandStory = async (req, res) => {
       data: settings.brandStory,
     });
   } catch (error) {
-    console.error('Error updating brand story:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error updating brand story content',
-      error: error.message,
-    });
+    sendError(res, error, 'Error updating brand story content');
   }
 };
 

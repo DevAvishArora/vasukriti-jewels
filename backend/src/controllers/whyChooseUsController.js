@@ -1,4 +1,5 @@
 const WhyChooseUs = require('../models/WhyChooseUs');
+const { sendError } = require('../utils/sendError');
 
 // Get all features
 exports.getAll = async (req, res) => {
@@ -9,11 +10,7 @@ exports.getAll = async (req, res) => {
       data: features,
     });
   } catch (error) {
-    console.error('Error fetching why-choose-us features:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch features',
-    });
+    sendError(res, error, 'Failed to fetch features');
   }
 };
 
@@ -26,11 +23,7 @@ exports.getAllAdmin = async (req, res) => {
       data: features,
     });
   } catch (error) {
-    console.error('Error fetching why-choose-us features:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch features',
-    });
+    sendError(res, error, 'Failed to fetch features');
   }
 };
 
@@ -54,11 +47,7 @@ exports.create = async (req, res) => {
       data: feature,
     });
   } catch (error) {
-    console.error('Error creating feature:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to create feature',
-    });
+    sendError(res, error, 'Failed to create feature');
   }
 };
 
@@ -87,11 +76,7 @@ exports.update = async (req, res) => {
       data: feature,
     });
   } catch (error) {
-    console.error('Error updating feature:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update feature',
-    });
+    sendError(res, error, 'Failed to update feature');
   }
 };
 
@@ -114,11 +99,7 @@ exports.deleteFeature = async (req, res) => {
       message: 'Feature deleted successfully',
     });
   } catch (error) {
-    console.error('Error deleting feature:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to delete feature',
-    });
+    sendError(res, error, 'Failed to delete feature');
   }
 };
 
@@ -173,10 +154,6 @@ exports.applyTemplate = async (req, res) => {
       data: savedFeatures,
     });
   } catch (error) {
-    console.error('Error applying template:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to apply template',
-    });
+    sendError(res, error, 'Failed to apply template');
   }
 };

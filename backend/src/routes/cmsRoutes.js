@@ -2,6 +2,15 @@ const express = require('express');
 const router = express.Router();
 const { protect, admin } = require('../middleware/auth.middleware');
 const { cache } = require('../middleware/cache.middleware');
+const { body } = require('express-validator');
+const { validate } = require('../middleware/validate.middleware');
+
+// POST /faq/order: [{ id, order }], one entry per FAQ being moved
+const validateFaqOrder = [
+  body('faqs').isArray({ min: 1, max: 500 }).withMessage('faqs must be a list of { id, order }'),
+  body('faqs.*.id').isMongoId().withMessage('Invalid FAQ ID'),
+  body('faqs.*.order').isInt({ min: 0 }).withMessage('Order must be a whole number of 0 or more').toInt(),
+];
 
 // Import controllers
 const {
@@ -80,7 +89,7 @@ router.get('/faq/:id', protect, admin, getFAQById);
 router.post('/faq', protect, admin, createFAQ);
 router.put('/faq/:id', protect, admin, updateFAQ);
 router.delete('/faq/:id', protect, admin, deleteFAQ);
-router.post('/faq/order', protect, admin, updateFAQOrder);
+router.post('/faq/order', protect, admin, validateFaqOrder, validate, updateFAQOrder);
 router.post('/faq/:id/publish', protect, admin, publishFAQ);
 
 // ==================== BRAND STORY ROUTES ====================

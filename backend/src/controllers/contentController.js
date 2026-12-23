@@ -2,6 +2,7 @@ const HeroSection = require('../models/HeroSection');
 const StaticContent = require('../models/StaticContent');
 const FAQ = require('../models/FAQ');
 const { parsePagination } = require('../utils/queryHelpers');
+const { sendError } = require('../utils/sendError');
 
 // ==================== HERO SECTION ====================
 
@@ -21,12 +22,7 @@ exports.getActiveHeroSections = async (req, res) => {
       data: heroSections,
     });
   } catch (error) {
-    console.error('Error fetching hero sections:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch hero sections',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to fetch hero sections');
   }
 };
 
@@ -40,12 +36,7 @@ exports.getAllHeroSections = async (req, res) => {
       data: heroSections,
     });
   } catch (error) {
-    console.error('Error fetching hero sections:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch hero sections',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to fetch hero sections');
   }
 };
 
@@ -66,12 +57,7 @@ exports.getHeroSectionById = async (req, res) => {
       data: heroSection,
     });
   } catch (error) {
-    console.error('Error fetching hero section:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch hero section',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to fetch hero section');
   }
 };
 
@@ -86,12 +72,7 @@ exports.createHeroSection = async (req, res) => {
       data: heroSection,
     });
   } catch (error) {
-    console.error('Error creating hero section:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to create hero section',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to create hero section');
   }
 };
 
@@ -117,12 +98,7 @@ exports.updateHeroSection = async (req, res) => {
       data: heroSection,
     });
   } catch (error) {
-    console.error('Error updating hero section:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update hero section',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to update hero section');
   }
 };
 
@@ -153,12 +129,7 @@ exports.deleteHeroSection = async (req, res) => {
       message: 'Hero section deleted successfully',
     });
   } catch (error) {
-    console.error('Error deleting hero section:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to delete hero section',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to delete hero section');
   }
 };
 
@@ -184,12 +155,7 @@ exports.publishHeroSection = async (req, res) => {
       data: heroSection,
     });
   } catch (error) {
-    console.error('Error publishing hero section:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to publish hero section',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to publish hero section');
   }
 };
 
@@ -212,12 +178,7 @@ exports.getStaticContentByKey = async (req, res) => {
       data: content,
     });
   } catch (error) {
-    console.error('Error fetching static content:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch static content',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to fetch static content');
   }
 };
 
@@ -231,12 +192,7 @@ exports.getAllStaticContent = async (req, res) => {
       data: content,
     });
   } catch (error) {
-    console.error('Error fetching static content:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch static content',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to fetch static content');
   }
 };
 
@@ -257,12 +213,7 @@ exports.upsertStaticContent = async (req, res) => {
       data: content,
     });
   } catch (error) {
-    console.error('Error updating static content:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update static content',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to update static content');
   }
 };
 
@@ -290,12 +241,7 @@ exports.publishStaticContent = async (req, res) => {
       data: content,
     });
   } catch (error) {
-    console.error('Error publishing static content:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to publish static content',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to publish static content');
   }
 };
 
@@ -321,12 +267,7 @@ exports.getActiveFAQs = async (req, res) => {
       data: faqs,
     });
   } catch (error) {
-    console.error('Error fetching FAQs:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch FAQs',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to fetch FAQs');
   }
 };
 
@@ -355,12 +296,7 @@ exports.getAllFAQs = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Error fetching FAQs:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch FAQs',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to fetch FAQs');
   }
 };
 
@@ -381,12 +317,7 @@ exports.getFAQById = async (req, res) => {
       data: faq,
     });
   } catch (error) {
-    console.error('Error fetching FAQ:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch FAQ',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to fetch FAQ');
   }
 };
 
@@ -401,12 +332,7 @@ exports.createFAQ = async (req, res) => {
       data: faq,
     });
   } catch (error) {
-    console.error('Error creating FAQ:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to create FAQ',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to create FAQ');
   }
 };
 
@@ -432,12 +358,7 @@ exports.updateFAQ = async (req, res) => {
       data: faq,
     });
   } catch (error) {
-    console.error('Error updating FAQ:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update FAQ',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to update FAQ');
   }
 };
 
@@ -458,12 +379,7 @@ exports.deleteFAQ = async (req, res) => {
       message: 'FAQ deleted successfully',
     });
   } catch (error) {
-    console.error('Error deleting FAQ:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to delete FAQ',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to delete FAQ');
   }
 };
 
@@ -483,12 +399,7 @@ exports.updateFAQOrder = async (req, res) => {
       message: 'FAQ order updated successfully',
     });
   } catch (error) {
-    console.error('Error updating FAQ order:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update FAQ order',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to update FAQ order');
   }
 };
 
@@ -514,11 +425,6 @@ exports.publishFAQ = async (req, res) => {
       data: faq,
     });
   } catch (error) {
-    console.error('Error publishing FAQ:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to publish FAQ',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to publish FAQ');
   }
 };

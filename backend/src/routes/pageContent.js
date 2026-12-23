@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const PageContent = require('../models/PageContent');
 const { protect, admin } = require('../middleware/auth.middleware');
+const { sendError } = require('../utils/sendError');
 
 // @route   GET /api/page-content
 // @desc    Get all page content, drafts included
@@ -24,11 +25,7 @@ router.get('/', protect, admin, async (req, res) => {
       data: content,
     });
   } catch (error) {
-    console.error('Error fetching page content:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch page content',
-    });
+    sendError(res, error, 'Failed to fetch page content');
   }
 });
 
@@ -54,11 +51,7 @@ router.get('/:page', async (req, res) => {
       data: content,
     });
   } catch (error) {
-    console.error('Error fetching page content:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch page content',
-    });
+    sendError(res, error, 'Failed to fetch page content');
   }
 });
 
@@ -94,12 +87,7 @@ router.post('/', protect, admin, async (req, res) => {
       data: content,
     });
   } catch (error) {
-    console.error('Error creating page content:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to create page content',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to create page content');
   }
 });
 
@@ -138,12 +126,7 @@ router.put('/:page', protect, admin, async (req, res) => {
       data: updatedContent,
     });
   } catch (error) {
-    console.error('Error updating page content:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update page content',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to update page content');
   }
 });
 
@@ -168,12 +151,7 @@ router.delete('/:page', protect, admin, async (req, res) => {
       message: 'Page content deleted successfully',
     });
   } catch (error) {
-    console.error('Error deleting page content:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to delete page content',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to delete page content');
   }
 });
 
@@ -201,12 +179,7 @@ router.patch('/:page/toggle', protect, admin, async (req, res) => {
       data: content,
     });
   } catch (error) {
-    console.error('Error toggling page content:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to toggle page content',
-      error: error.message,
-    });
+    sendError(res, error, 'Failed to toggle page content');
   }
 });
 

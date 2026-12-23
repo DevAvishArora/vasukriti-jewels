@@ -78,4 +78,4 @@ const errorHandler = (err, req, res, next) => {
   res.status(status).json(body);
 };
 
-module.exports = { notFound, errorHandler };
+module.exports = { notFound, errorHandler, classify };
