@@ -6,6 +6,9 @@
 class CacheService {
   constructor() {
     this.cache = new Map();
+    // Bumped by every clear. A response computed while a clear happened may hold the data from
+    // before the write, so it is not stored (see cache() below).
+    this.generation = 0;
     this.stats = {
       hits: 0,
       misses: 0,
@@ -36,10 +39,12 @@ class CacheService {
   }
 
   delete(key) {
+    this.generation++;
     this.cache.delete(key);
   }
 
   clear() {
+    this.generation++;
     this.cache.clear();
   }
 
@@ -81,13 +86,17 @@ const cache = (duration = 300, keyGenerator = null) => {
       return res.json(cached);
     }
 
+    // A write that clears the cache while this request is still running may have changed the
+    // data after this request read it: such a response is sent but never stored
+    const generation = cacheService.generation;
+
     // Store original res.json
     const originalJson = res.json.bind(res);
 
     // Override res.json to cache response
     res.json = function(data) {
       // Only cache successful responses
-      if (res.statusCode >= 200 && res.statusCode < 300) {
+      if (res.statusCode >= 200 && res.statusCode < 300 && cacheService.generation === generation) {
         cacheService.set(key, data, duration);
       }
       return originalJson(data);
@@ -106,6 +115,9 @@ const clearCache = (pattern) => {
     return;
   }
 
+  // Counts as a clear even when nothing matched: a response being computed right now for this
+  // prefix must not be stored with the old data
+  cacheService.generation++;
   const keys = Array.from(cacheService.cache.keys());
   keys.forEach(key => {
     if (key.includes(pattern)) {
