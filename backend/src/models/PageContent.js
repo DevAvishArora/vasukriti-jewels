@@ -108,7 +108,7 @@ const pageContentSchema = new mongoose.Schema({
 });
 
 // Indexes
-pageContentSchema.index({ page: 1 });
+// page is indexed by its unique: true
 pageContentSchema.index({ isActive: 1 });
 
 // Virtual for formatted date

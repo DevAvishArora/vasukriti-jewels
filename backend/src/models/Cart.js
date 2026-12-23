@@ -38,7 +38,7 @@ const cartSchema = new mongoose.Schema(
 );
 
 // Index for faster lookups
-cartSchema.index({ user: 1 });
+// user is indexed by its unique: true
 
 // Calculate subtotal before saving
 cartSchema.pre('save', function () {

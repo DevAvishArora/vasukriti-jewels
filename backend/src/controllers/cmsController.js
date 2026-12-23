@@ -1,5 +1,7 @@
 const PromotionalBar = require('../models/PromotionalBar');
+const { setPublicCacheHeaders } = require('../middleware/cache.middleware');
 const Settings = require('../models/Settings');
+const { parsePagination } = require('../utils/queryHelpers');
 
 // Get active promotional bar
 exports.getActivePromotionalBar = async (req, res) => {
@@ -13,7 +15,7 @@ exports.getActivePromotionalBar = async (req, res) => {
     const promotionalBar = await PromotionalBar.findOne(query).sort({ createdAt: -1 }).lean();
 
     // Cache for 5 minutes
-    res.set('Cache-Control', 'public, max-age=300, s-maxage=300, stale-while-revalidate=600');
+    setPublicCacheHeaders(req, res, 300);
     
     res.status(200).json({
       success: true,
@@ -32,12 +34,12 @@ exports.getActivePromotionalBar = async (req, res) => {
 // Get all promotional bars (Admin)
 exports.getAllPromotionalBars = async (req, res) => {
   try {
-    const { page = 1, limit = 10 } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10 });
 
     const promotionalBars = await PromotionalBar.find()
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .limit(limit)
+      .skip(skip);
 
     const count = await PromotionalBar.countDocuments();
 
@@ -220,7 +222,7 @@ exports.getBrandStory = async (req, res) => {
     };
 
     // Cache for 10 minutes
-    res.set('Cache-Control', 'public, max-age=600, s-maxage=600, stale-while-revalidate=1200');
+    setPublicCacheHeaders(req, res, 600);
 
     res.status(200).json({
       success: true,

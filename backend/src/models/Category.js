@@ -46,9 +46,7 @@ const categorySchema = new mongoose.Schema(
   }
 );
 
-// Indexes
-categorySchema.index({ slug: 1 });
-categorySchema.index({ name: 1 });
+// Indexes (slug and name are indexed by unique: true)
 categorySchema.index({ isActive: 1 });
 
 // Auto-generate slug from name

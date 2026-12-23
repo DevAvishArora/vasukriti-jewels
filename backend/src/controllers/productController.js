@@ -2,29 +2,53 @@ const Product = require('../models/Product');
 const Category = require('../models/Category');
 const logger = require('../utils/logger');
 const mongoose = require('mongoose');
+const { setPublicCacheHeaders } = require('../middleware/cache.middleware');
+const { isPanelUser } = require('../middleware/auth.middleware');
+const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
+
+const MAX_CATEGORY_FILTERS = 20;
+const PRODUCT_SORTS = new Set([
+  'createdAt', '-createdAt', 'price', '-price', 'name', '-name', 'rating.average', '-rating.average',
+]);
+
+/**
+ * Turns ?category= into category ids. Accepts one value or a comma-separated list
+ * (the shop sends id1,id2), as ObjectIds or category slugs.
+ * @returns {Promise<mongoose.Types.ObjectId[]>} empty when nothing matches, which matches no product
+ */
+const resolveCategoryFilter = async (category) => {
+  const values = (Array.isArray(category) ? category : [category])
+    .flatMap((value) => (typeof value === 'string' ? value.split(',') : []))
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .slice(0, MAX_CATEGORY_FILTERS);
+
+  const ids = values.filter((value) => mongoose.isValidObjectId(value)).map((id) => new mongoose.Types.ObjectId(id));
+  const slugs = values.filter((value) => !mongoose.isValidObjectId(value)).map((slug) => slug.toLowerCase());
+  if (slugs.length > 0) {
+    const categories = await Category.find({ slug: { $in: slugs } }).select('_id').lean();
+    ids.push(...categories.map((cat) => cat._id));
+  }
+  return ids;
+};
+
+/** True when an admin-panel user asked to include inactive (soft-deleted) records. */
+const wantsInactive = (req) => req.query.includeInactive === 'true' && isPanelUser(req.user);
 
 // @desc    Get all products with filtering, sorting, and pagination
 // @route   GET /api/products
 // @access  Public
 const getProducts = async (req, res, next) => {
   try {
-    const {
-      page = 1,
-      limit = 12,
-      category,
-      minPrice,
-      maxPrice,
-      material,
-      sort = '-createdAt',
-      search,
-    } = req.query;
+    const { category, minPrice, maxPrice, material, sort = '-createdAt', search } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 12 });
 
-    // Build query
-    const query = { isActive: true };
+    // Build query: admins may ask for inactive products too (?includeInactive=true)
+    const query = wantsInactive(req) ? {} : { isActive: true };
 
     // Category filter
     if (category) {
-      query.category = category;
+      query.category = { $in: await resolveCategoryFilter(category) };
     }
 
     // Price range filter
@@ -34,42 +58,46 @@ const getProducts = async (req, res, next) => {
       if (maxPrice) query.price.$lte = Number(maxPrice);
     }
 
-    // Material filter
-    if (material) {
-      query.material = material;
+    // Material filter (the schema field is `materials`, free text)
+    const materialPattern = escapeRegex(material);
+    if (materialPattern) {
+      query.materials = { $regex: materialPattern, $options: 'i' };
     }
 
-    // Search by name or description
-    if (search) {
+    // Search by name or description (escaped: user text is matched literally)
+    const pattern = escapeRegex(search);
+    if (pattern) {
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
+        { name: { $regex: pattern, $options: 'i' } },
+        { description: { $regex: pattern, $options: 'i' } },
       ];
     }
 
     // Execute query with pagination
     const products = await Product.find(query)
       .populate('category', 'name slug')
-      .sort(sort)
-      .limit(limit * 1)
-      .skip((page - 1) * limit)
+      .sort(PRODUCT_SORTS.has(sort) ? sort : '-createdAt')
+      .limit(limit)
+      .skip(skip)
       .lean();
 
     // Get total count for pagination
     const count = await Product.countDocuments(query);
 
     // Cache for 5 minutes
-    res.set('Cache-Control', 'public, max-age=300, s-maxage=300, stale-while-revalidate=600');
+    setPublicCacheHeaders(req, res, 300);
     
     res.status(200).json({
       success: true,
       data: {
         products,
         pagination: {
-          currentPage: Number(page),
+          currentPage: page,
           totalPages: Math.ceil(count / limit),
           totalProducts: count,
-          limit: Number(limit),
+          // `total` is what the shop page reads; totalProducts stays for existing callers
+          total: count,
+          limit,
         },
       },
     });
@@ -99,15 +127,14 @@ const getProduct = async (req, res, next) => {
         .lean();
     }
 
-    // Note: Review population will be added when Review routes are implemented
-
-    if (!product) {
+    // Inactive (soft-deleted) products exist only for the admin panel
+    if (!product || (!product.isActive && !isPanelUser(req.user))) {
       res.status(404);
       throw new Error('Product not found');
     }
 
     // Add cache header
-    res.set('Cache-Control', 'public, max-age=300, s-maxage=300, stale-while-revalidate=600');
+    setPublicCacheHeaders(req, res, 300);
     
     res.status(200).json({
       success: true,
@@ -127,10 +154,9 @@ const createProduct = async (req, res, next) => {
       name,
       description,
       price,
-      discountPrice,
+      discount,
       category,
-      material,
-      purity,
+      materials,
       weight,
       dimensions,
       stock,
@@ -138,30 +164,32 @@ const createProduct = async (req, res, next) => {
       sku,
       images,
       model3D,
-      variants,
       tags,
+      specifications,
+      precautions,
     } = req.body;
 
     // Normalize stock field (accept both 'stock' and 'stockQuantity')
     const stockValue = stock !== undefined ? stock : stockQuantity;
 
     // Create product
+    // Only schema fields: the old material/purity/variants/discountPrice keys were dropped silently anyway
     const product = await Product.create({
       name,
       description,
       price,
-      discountPrice,
+      discount,
       category,
-      material,
-      purity,
+      materials,
       weight,
       dimensions,
       stock: stockValue,
       sku,
       images,
       model3D,
-      variants,
       tags,
+      specifications,
+      precautions,
     });
 
     logger.info(`Product created: ${product.name} by admin ${req.user.id}`);
@@ -263,7 +291,7 @@ const getFeaturedProducts = async (req, res, next) => {
       .sort('-createdAt')
       .lean();
 
-    res.set('Cache-Control', 'public, max-age=300, s-maxage=300, stale-while-revalidate=600');
+    setPublicCacheHeaders(req, res, 300);
     
     res.status(200).json({
       success: true,
@@ -286,7 +314,7 @@ const getNewArrivals = async (req, res, next) => {
       .limit(12)
       .lean();
 
-    res.set('Cache-Control', 'public, max-age=300, s-maxage=300, stale-while-revalidate=600');
+    setPublicCacheHeaders(req, res, 300);
     
     res.status(200).json({
       success: true,
@@ -309,7 +337,7 @@ const getBestSellers = async (req, res, next) => {
       .limit(12)
       .lean();
 
-    res.set('Cache-Control', 'public, max-age=300, s-maxage=300, stale-while-revalidate=600');
+    setPublicCacheHeaders(req, res, 300);
     
     res.status(200).json({
       success: true,
@@ -334,7 +362,7 @@ const updateStock = async (req, res, next) => {
       throw new Error('Product not found');
     }
 
-    product.stockQuantity = stockQuantity;
+    product.stock = stockQuantity;
     await product.save();
 
     res.status(200).json({
@@ -352,9 +380,10 @@ const updateStock = async (req, res, next) => {
 // @access  Public
 async function searchProducts(req, res, next) {
   try {
-    const { q, limit = 10, autocomplete = false } = req.query;
+    const { q, autocomplete = false } = req.query;
+    const { limit } = parsePagination(req.query, { defaultLimit: 10, maxLimit: 50 });
 
-    if (!q || q.trim().length < 2) {
+    if (typeof q !== 'string' || q.trim().length < 2) {
       return res.status(200).json({
         success: true,
         data: {
@@ -364,8 +393,9 @@ async function searchProducts(req, res, next) {
       });
     }
 
-    const searchTerm = q.trim();
-    const searchRegex = new RegExp(searchTerm, 'i');
+    const searchTerm = q.trim().slice(0, 100);
+    // Escaped: '(' or '((' is matched literally instead of failing or burning CPU
+    const searchRegex = new RegExp(escapeRegex(searchTerm), 'i');
 
     // Build search query
     const query = {
@@ -382,7 +412,7 @@ async function searchProducts(req, res, next) {
       const products = await Product.find(query)
         .select('name slug image price category')
         .populate('category', 'name')
-        .limit(Number.parseInt(limit))
+        .limit(limit)
         .sort({ popularity: -1, createdAt: -1 })
         .lean();
 
@@ -405,7 +435,7 @@ async function searchProducts(req, res, next) {
     // For full search results
     const products = await Product.find(query)
       .populate('category', 'name slug')
-      .limit(Number.parseInt(limit))
+      .limit(limit)
       .sort({ popularity: -1, createdAt: -1 })
       .lean();
 

@@ -1,13 +1,16 @@
 const Category = require('../models/Category');
 const Product = require('../models/Product');
 const logger = require('../utils/logger');
+const { isPanelUser } = require('../middleware/auth.middleware');
 
 // @desc    Get all categories
 // @route   GET /api/categories
 // @access  Public
 const getCategories = async (req, res, next) => {
   try {
-    const categories = await Category.find({ isActive: true })
+    // Admins may ask for inactive (soft-deleted) categories too, to re-activate them
+    const includeInactive = req.query.includeInactive === 'true' && isPanelUser(req.user);
+    const categories = await Category.find(includeInactive ? {} : { isActive: true })
       .populate('parentCategory', 'name slug')
       .sort('name')
       .lean();
@@ -71,7 +74,7 @@ const getCategory = async (req, res, next) => {
     const category = await Category.findOne({ slug: req.params.slug })
       .populate('parentCategory', 'name slug');
 
-    if (!category) {
+    if (!category || (!category.isActive && !isPanelUser(req.user))) {
       res.status(404);
       throw new Error('Category not found');
     }

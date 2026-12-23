@@ -154,15 +154,13 @@ const productSchema = new mongoose.Schema(
   }
 );
 
-// Indexes for better query performance
-productSchema.index({ slug: 1 });
+// Indexes for better query performance (slug and sku are indexed by unique: true)
 productSchema.index({ name: 'text', description: 'text', tags: 'text' });
 productSchema.index({ category: 1, isActive: 1 });
 productSchema.index({ price: 1 });
 productSchema.index({ isFeatured: 1, isActive: 1 });
 productSchema.index({ isTrending: 1, isActive: 1 });
 productSchema.index({ isNewArrival: 1, isActive: 1 });
-productSchema.index({ sku: 1 });
 
 // Virtual for final price (after discount)
 productSchema.virtual('finalPrice').get(function () {

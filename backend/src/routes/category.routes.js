@@ -1,5 +1,5 @@
 const express = require('express');
-const { body } = require('express-validator');
+const { body, param } = require('express-validator');
 const {
   getCategories,
   getCategoryTree,
@@ -8,8 +8,11 @@ const {
   updateCategory,
   deleteCategory,
 } = require('../controllers/categoryController');
-const { protect, admin } = require('../middleware/auth.middleware');
+const { protect, admin, optionalAuth } = require('../middleware/auth.middleware');
 const { cache } = require('../middleware/cache.middleware');
+const { validate } = require('../middleware/validate.middleware');
+
+const validateCategoryId = [param('id').isMongoId().withMessage('Invalid category ID')];
 
 const router = express.Router();
 
@@ -27,7 +30,7 @@ const validateCategory = [
     .isLength({ max: 500 })
     .withMessage('Description must not exceed 500 characters'),
   body('parentCategory')
-    .optional()
+    .optional({ values: 'falsy' })
     .isMongoId()
     .withMessage('Invalid parent category ID'),
 ];
@@ -44,19 +47,20 @@ const validateCategoryUpdate = [
     .isLength({ max: 500 })
     .withMessage('Description must not exceed 500 characters'),
   body('parentCategory')
-    .optional()
+    .optional({ values: 'falsy' })
     .isMongoId()
     .withMessage('Invalid parent category ID'),
 ];
 
-// Public routes (cached for 10 minutes)
-router.get('/', cache(600), getCategories);
+// Public routes (cached for 10 minutes). optionalAuth lets admins add ?includeInactive=true;
+// requests with an Authorization header bypass the shared cache.
+router.get('/', optionalAuth, cache(600), getCategories);
 router.get('/tree', cache(600), getCategoryTree);
-router.get('/:slug', cache(300), getCategory);
+router.get('/:slug', optionalAuth, cache(300), getCategory);
 
 // Protected admin routes
-router.post('/', protect, admin, validateCategory, createCategory);
-router.put('/:id', protect, admin, validateCategoryUpdate, updateCategory);
-router.delete('/:id', protect, admin, deleteCategory);
+router.post('/', protect, admin, validateCategory, validate, createCategory);
+router.put('/:id', protect, admin, validateCategoryId, validateCategoryUpdate, validate, updateCategory);
+router.delete('/:id', protect, admin, validateCategoryId, validate, deleteCategory);
 
 module.exports = router;
