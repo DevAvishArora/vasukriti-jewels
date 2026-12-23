@@ -137,7 +137,6 @@ exports.applyTemplate = async (req, res) => {
         features = [
           { title: 'Premium Quality', description: 'Finest materials with strict quality control', icon: 'shield', order: 2 },
           { title: 'Lifetime Warranty', description: 'Complete coverage on manufacturing defects', icon: 'award', order: 3 },
-          { title: 'Easy Returns', description: '30-day hassle-free return policy', icon: 'refresh', order: 4 },
         ];
         break;
 

@@ -175,11 +175,6 @@ const defaultContent = [
               title: 'Lifetime Support',
               description: 'Enjoy complimentary cleaning, resizing, and maintenance services for as long as you own your jewelry.',
               icon: 'heart'
-            },
-            {
-              title: 'Easy Returns',
-              description: 'Not satisfied? Return your purchase within 30 days for a full refund, no questions asked.',
-              icon: 'refresh'
             }
           ]
         },
