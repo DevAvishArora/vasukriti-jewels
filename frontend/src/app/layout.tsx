@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { preconnect } from "react-dom";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/providers/auth-provider";
 import { MotionProvider } from "@/components/providers/motion-provider";
+import { API_URL } from "@/lib/api-config";
 
 // The site's one typeface, Inter (SIL Open Font License 1.1; see app/fonts/README.md), served by
 // next/font from this app. It is a variable font: one 48 KB file covers every weight the pages
@@ -48,6 +50,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // The browser calls the API as soon as a page has loaded (store settings, the signed-in
+  // session, a product's current stock): open that connection while the page is still loading.
+  // Credentialed, as the API client sends cookies
+  preconnect(new URL(API_URL).origin, { crossOrigin: "use-credentials" });
+
   return (
     <html lang="en" className="motion-safe:scroll-smooth overflow-x-hidden">
       <body
