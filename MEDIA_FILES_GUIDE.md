@@ -30,33 +30,9 @@
 ffmpeg -i input.mp4 -c:v libx264 -crf 23 -preset medium -c:a aac -b:a 128k output.mp4
 ```
 
-### 2. Background Music
-**Location:** `/frontend/public/audio/ambient-music.mp3`
-
-**Requirements:**
-- **Format:** MP3
-- **Duration:** 2-5 minutes (loops automatically)
-- **Style:** Ambient, elegant, calming instrumental
-- **Volume:** Balanced (not too loud)
-- **File Size:** Under 5MB
-
-**Where to Get (Royalty-Free):**
-1. **Free Music:**
-   - [Pixabay Music](https://pixabay.com/music/) - Completely free
-   - [Free Music Archive](https://freemusicarchive.org/) - Creative Commons
-   - [YouTube Audio Library](https://www.youtube.com/audiolibrary/) - Free downloads
-   - [Uppbeat](https://uppbeat.io/) - Free with attribution
-
-2. **Recommended Search Terms:**
-   - "ambient piano luxury"
-   - "elegant instrumental"
-   - "calm classical"
-   - "luxury shopping music"
-
-3. **Premium Options (Paid):**
-   - Epidemic Sound
-   - Artlist
-   - AudioJungle
+### 2. Background Music (removed)
+The site no longer plays background music. The 16 MB track was downloaded on every page and slowed
+the first view on phones, so the player, the header toggle and `public/audio/` were removed (Dec 2026).
 
 **Optimization:**
 ```bash
@@ -85,23 +61,16 @@ frontend/
 1. **Download Sample Video:**
    ```bash
    cd /Users/avish/Projects/Practice/vasukriti-jewels/frontend/public
-   mkdir -p videos audio
+   mkdir -p videos
    
    # Download from Pexels (example)
    curl -o videos/jewelry-craftsmanship.mp4 "YOUR_VIDEO_URL"
-   ```
-
-2. **Download Sample Music:**
-   ```bash
-   # Download from Pixabay Music (example)
-   curl -o audio/ambient-music.mp3 "YOUR_MUSIC_URL"
    ```
 
 ### Option 2: Using Placeholder Until You Get Real Files
 
 The components will gracefully handle missing files:
 - Video section shows dark gradient background if video not found
-- Music player won't start if audio file is missing
 - No errors will be thrown
 
 ## Recommendations for Luxury Jewelry Brand
@@ -113,12 +82,6 @@ The components will gracefully handle missing files:
 4. **Process:** From raw materials to finished piece
 5. **Brand Story:** Your workshop, team, or heritage
 
-### Music Style:
-1. **Classical Piano:** Elegant and timeless
-2. **Soft Strings:** Luxurious feel
-3. **Ambient Soundscapes:** Modern and sophisticated
-4. **Light Jazz:** Upscale shopping atmosphere
-
 ## Testing
 
 After adding files:
@@ -129,16 +92,6 @@ After adding files:
    - Video should autoplay (muted)
    - Controls should work
 
-2. **Check Music:**
-   - Music player appears bottom-right
-   - Click play button
-   - Adjust volume
-   - Test mute/unmute
-
-3. Speaker icon in the nav
-   - The site includes a hidden global audio element at `/public/audio/ambient-music.mp3`.
-   - A small speaker icon is available in the header (top-right). Click it to toggle music play/pause (no visible player UI).
-   - If the audio doesn't start because of browser autoplay policies, click the speaker icon once to grant a user gesture; the audio will then play.
 
 ## License Compliance
 

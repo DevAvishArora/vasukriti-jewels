@@ -12,8 +12,6 @@ import {
   ShoppingCart,
   Heart,
   User,
-  Music,
-  Music2,
   LogOut,
   Package,
   Settings,
@@ -39,7 +37,6 @@ export function LuxuryNavbar({ onMobileMenuToggle }: LuxuryNavbarProps) {
   const [scrolled, setScrolled] = useState(false);
   const [shopMenuOpen, setShopMenuOpen] = useState(false);
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
-  const [musicPlaying, setMusicPlaying] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -57,13 +54,6 @@ export function LuxuryNavbar({ onMobileMenuToggle }: LuxuryNavbarProps) {
 
   // Check if on hero page
   const isOnHeroPage = pathname === '/';
-
-  const toggleMusic = () => {
-    setMusicPlaying(!musicPlaying);
-    if (globalThis.window !== undefined) {
-      globalThis.window.dispatchEvent(new CustomEvent('toggleMusic'));
-    }
-  };
 
   const handleLogout = () => {
     logout();
@@ -279,7 +269,6 @@ export function LuxuryNavbar({ onMobileMenuToggle }: LuxuryNavbarProps) {
                 </Link>
               )}
 
-              {/* Music Control - Hidden for minimal design */}
             </div>
           </div>
         </div>
