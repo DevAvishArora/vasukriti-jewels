@@ -35,22 +35,68 @@ const axiosInstance = axios.create({
 
 type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 
-let refreshPromise: Promise<string> | null = null;
+/**
+ * The session changed (logout, or another login) while a refresh was in flight. The refresh's
+ * result belongs to the old session and is dropped; the new session must not be cleared.
+ */
+export class SessionChangedError extends Error {
+  constructor() {
+    super('Your session changed. Please try again.');
+    this.name = 'SessionChangedError';
+  }
+}
 
-/** Exchanges the stored refresh token for a new access token, once for all waiting requests. */
+let refreshPromise: Promise<string> | null = null;
+let refreshAbort: AbortController | null = null;
+
+/**
+ * Cancels a token refresh in flight. The auth store calls it on login, register and logout, so
+ * the old session's refresh can never write its tokens over the new session.
+ */
+export function abortTokenRefresh(): void {
+  refreshAbort?.abort();
+  refreshAbort = null;
+  refreshPromise = null;
+}
+
+/**
+ * Exchanges the stored refresh token for a new access token. Concurrent 401s share one refresh.
+ * The new tokens are written only if localStorage still holds the refresh token that was sent,
+ * so a logout or another login during the request is never undone.
+ */
 function refreshAccessToken(): Promise<string> {
   if (!refreshPromise) {
-    refreshPromise = (async () => {
-      const refreshToken = globalThis.window.localStorage.getItem('refreshToken');
-      if (!refreshToken) throw new Error('Your session has ended. Please log in again.');
-      const response = await axios.post(`${API_URL}/auth/refresh-token`, { refreshToken });
+    const controller = new AbortController();
+    refreshAbort = controller;
+    const promise = (async () => {
+      const storage = globalThis.window.localStorage;
+      const sentRefreshToken = storage.getItem('refreshToken');
+      if (!sentRefreshToken) throw new Error('Your session has ended. Please log in again.');
+      let response;
+      try {
+        response = await axios.post(
+          `${API_URL}/auth/refresh-token`,
+          { refreshToken: sentRefreshToken },
+          { signal: controller.signal }
+        );
+      } catch (error) {
+        if (controller.signal.aborted || storage.getItem('refreshToken') !== sentRefreshToken) {
+          throw new SessionChangedError();
+        }
+        throw error;
+      }
+      if (controller.signal.aborted || storage.getItem('refreshToken') !== sentRefreshToken) {
+        throw new SessionChangedError();
+      }
       const { token, refreshToken: newRefreshToken } = response.data.data;
-      globalThis.window.localStorage.setItem('token', token);
-      globalThis.window.localStorage.setItem('refreshToken', newRefreshToken);
+      storage.setItem('token', token);
+      storage.setItem('refreshToken', newRefreshToken);
       return token as string;
     })().finally(() => {
-      refreshPromise = null;
+      if (refreshPromise === promise) refreshPromise = null;
+      if (refreshAbort === controller) refreshAbort = null;
     });
+    refreshPromise = promise;
   }
   return refreshPromise;
 }
@@ -113,7 +159,11 @@ axiosInstance.interceptors.response.use(
       const token = await refreshAccessToken();
       originalRequest.headers.Authorization = `Bearer ${token}`;
       return axiosInstance(originalRequest);
-    } catch {
+    } catch (refreshError) {
+      // Another session took over while refreshing: leave it alone
+      if (refreshError instanceof SessionChangedError) {
+        return rejectWithServerMessage(error);
+      }
       clearStoredSession();
       const path = globalThis.window.location.pathname;
       if (path.startsWith('/admin')) {

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import axiosInstance, { AUTH_EXPIRED_EVENT } from '@/lib/axios-instance';
+import axiosInstance, { AUTH_EXPIRED_EVENT, abortTokenRefresh } from '@/lib/axios-instance';
 import type { User, AuthState, LoginCredentials, RegisterData } from '@/types';
 
 interface AuthStore extends AuthState {
@@ -22,6 +22,8 @@ export const useAuthStore = create<AuthStore>()(
       isLoading: false,
 
       setAuth: (user, token, refreshToken) => {
+        // A refresh started by the previous session must not write over this change
+        abortTokenRefresh();
         localStorage.setItem('token', token);
         localStorage.setItem('refreshToken', refreshToken);
         set({
@@ -33,6 +35,8 @@ export const useAuthStore = create<AuthStore>()(
       },
 
       login: async (credentials) => {
+        // A refresh started by the previous session must not write over this change
+        abortTokenRefresh();
         set({ isLoading: true });
         try {
           const response = await axiosInstance.post('/auth/login', credentials);
@@ -55,6 +59,8 @@ export const useAuthStore = create<AuthStore>()(
       },
 
       register: async (data) => {
+        // A refresh started by the previous session must not write over this change
+        abortTokenRefresh();
         set({ isLoading: true });
         try {
           const response = await axiosInstance.post('/auth/register', data);
@@ -77,6 +83,8 @@ export const useAuthStore = create<AuthStore>()(
       },
 
       logout: () => {
+        // A refresh started by the previous session must not write over this change
+        abortTokenRefresh();
         // Only the session keys: the cart and wishlist stay
         localStorage.removeItem('token');
         localStorage.removeItem('refreshToken');
