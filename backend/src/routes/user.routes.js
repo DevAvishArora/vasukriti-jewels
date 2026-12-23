@@ -76,8 +76,16 @@ router.route('/profile')
   .get(getProfile)
   .put(validateProfile, validate, limitEmailChange, updateProfile);
 
-// Change password route
-router.put('/change-password', changePassword);
+// Change password route: the new password follows the registration rules
+const validateChangePassword = [
+  body('currentPassword').isString().notEmpty().withMessage('Current password is required'),
+  body('newPassword')
+    .isString()
+    .withMessage('New password is required')
+    .isLength({ min: 6, max: 128 })
+    .withMessage('Password must be between 6 and 128 characters'),
+];
+router.put('/change-password', validateChangePassword, validate, changePassword);
 
 // User management is admin-only: staff run the shop but do not manage accounts
 router.use(adminOnly);
