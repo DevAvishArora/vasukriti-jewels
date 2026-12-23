@@ -2,6 +2,101 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const logger = require('../utils/logger');
 const { sendOrderConfirmation, sendShippingUpdate } = require('../utils/emailService');
+const { runInBackground } = require('../utils/backgroundTask');
+const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
+const { roundMoney } = require('../utils/money');
+const { generateOrderNumber } = require('../utils/orderNumber');
+const { evaluateCoupon, redeemCoupon, releaseCoupon } = require('../utils/couponRules');
+const { loadPricingRules, priceOrder, codRefusal } = require('../utils/orderPricing');
+const { isPanelUser } = require('../middleware/auth.middleware');
+
+const ORDER_SORT_FIELDS = ['createdAt', 'updatedAt', 'totalAmount', 'orderNumber', 'orderStatus', 'paymentStatus'];
+const MAX_ORDER_NUMBER_ATTEMPTS = 5;
+
+/**
+ * The order status moves an admin may make. 'cancelled' and 'delivered' are final:
+ * leaving 'cancelled' would need the stock taken again, so it is not allowed.
+ */
+const ORDER_TRANSITIONS = Object.freeze({
+  pending: ['confirmed', 'processing', 'shipped', 'cancelled'],
+  confirmed: ['processing', 'shipped', 'cancelled'],
+  processing: ['shipped', 'cancelled'],
+  shipped: ['delivered'],
+  delivered: [],
+  cancelled: [],
+});
+
+const canTransition = (from, to) => (ORDER_TRANSITIONS[from] || []).includes(to);
+
+const httpError = (status, message) => Object.assign(new Error(message), { status });
+
+/**
+ * Merges order lines per product and checks each quantity is a whole number of at least 1.
+ * @returns {Array<{ product: string, quantity: number }>}
+ */
+const mergeOrderLines = (items) => {
+  const quantities = new Map();
+  for (const item of items) {
+    const quantity = Number(item?.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throw httpError(400, 'Quantity must be a whole number of at least 1');
+    }
+    const productId = String(item.product);
+    quantities.set(productId, (quantities.get(productId) || 0) + quantity);
+  }
+  return [...quantities].map(([product, quantity]) => ({ product, quantity }));
+};
+
+/** Puts stock back for lines whose decrement already happened. Logs any line it cannot restore. */
+const restoreStock = async (lines) => {
+  for (const line of lines) {
+    try {
+      await Product.updateOne({ _id: line.product }, { $inc: { stock: line.quantity } });
+    } catch (error) {
+      logger.error(
+        `Stock restore failed for product ${line.product} (+${line.quantity}); fix it by hand: ${error.message}`
+      );
+    }
+  }
+};
+
+/**
+ * Takes stock for every line. Each decrement is conditional on enough stock and an active
+ * product, in one database operation, so two buyers cannot both take the last piece.
+ * If a line fails, the lines already taken are put back and a 400 is thrown.
+ */
+const reserveStock = async (lines) => {
+  const reserved = [];
+  for (const line of lines) {
+    const updated = await Product.findOneAndUpdate(
+      { _id: line.product, isActive: true, stock: { $gte: line.quantity } },
+      { $inc: { stock: -line.quantity } },
+      { returnDocument: 'after', projection: { _id: 1 } }
+    );
+    if (!updated) {
+      await restoreStock(reserved);
+      const current = await Product.findById(line.product).select('name stock isActive').lean();
+      if (!current || !current.isActive) {
+        throw httpError(400, `${line.name} is no longer available`);
+      }
+      throw httpError(400, `Only ${Math.max(0, current.stock)} left of ${current.name}`);
+    }
+    reserved.push(line);
+  }
+  return reserved;
+};
+
+/** Creates the order, retrying with a new order number on the rare duplicate. */
+const createWithUniqueOrderNumber = async (data) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await Order.create({ ...data, orderNumber: generateOrderNumber() });
+    } catch (error) {
+      const duplicateNumber = error?.code === 11000 && error.keyPattern?.orderNumber;
+      if (!duplicateNumber || attempt >= MAX_ORDER_NUMBER_ATTEMPTS) throw error;
+    }
+  }
+};
 
 // @desc    Get all orders (Admin)
 // @route   GET /api/orders
@@ -9,8 +104,6 @@ const { sendOrderConfirmation, sendShippingUpdate } = require('../utils/emailSer
 const getOrders = async (req, res, next) => {
   try {
     const {
-      page = 1,
-      limit = 10,
       status,
       paymentStatus,
       search,
@@ -19,24 +112,26 @@ const getOrders = async (req, res, next) => {
       sortBy = 'createdAt',
       sortOrder = 'desc',
     } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10 });
 
     const query = {};
 
     // Filter by order status
-    if (status) {
+    if (typeof status === 'string' && status) {
       query.orderStatus = status;
     }
 
     // Filter by payment status
-    if (paymentStatus) {
+    if (typeof paymentStatus === 'string' && paymentStatus) {
       query.paymentStatus = paymentStatus;
     }
 
     // Search by order number or customer name
-    if (search) {
+    const pattern = escapeRegex(search);
+    if (pattern) {
       query.$or = [
-        { orderNumber: { $regex: search, $options: 'i' } },
-        { 'shippingAddress.fullName': { $regex: search, $options: 'i' } },
+        { orderNumber: { $regex: pattern, $options: 'i' } },
+        { 'shippingAddress.fullName': { $regex: pattern, $options: 'i' } },
       ];
     }
 
@@ -47,13 +142,13 @@ const getOrders = async (req, res, next) => {
       if (endDate) query.createdAt.$lte = new Date(endDate);
     }
 
-    const skip = (page - 1) * limit;
-    const sort = { [sortBy]: sortOrder === 'asc' ? 1 : -1 };
+    const sortField = ORDER_SORT_FIELDS.includes(sortBy) ? sortBy : 'createdAt';
+    const sort = { [sortField]: sortOrder === 'asc' ? 1 : -1 };
 
     const orders = await Order.find(query)
       .populate('user', 'fullName email phone')
       .sort(sort)
-      .limit(parseInt(limit))
+      .limit(limit)
       .skip(skip);
 
     const total = await Order.countDocuments(query);
@@ -64,9 +159,9 @@ const getOrders = async (req, res, next) => {
         orders,
         pagination: {
           total,
-          page: parseInt(page),
+          page,
           pages: Math.ceil(total / limit),
-          limit: parseInt(limit),
+          limit,
         },
       },
     });
@@ -92,8 +187,9 @@ const getOrder = async (req, res, next) => {
       });
     }
 
-    // Check if user is admin or order owner
-    if (req.user.role !== 'admin' && order.user._id.toString() !== req.user.id) {
+    // Check if user is admin or order owner (the owner may have been deleted: populate gives null)
+    const ownerId = order.user?._id?.toString();
+    if (!isPanelUser(req.user) && ownerId !== req.user.id) {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to view this order',
@@ -115,19 +211,18 @@ const getOrder = async (req, res, next) => {
 // @access  Private
 const getMyOrders = async (req, res, next) => {
   try {
-    const { page = 1, limit = 10, status } = req.query;
+    const { status } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10 });
 
     const query = { user: req.user.id };
 
-    if (status) {
+    if (typeof status === 'string' && status) {
       query.orderStatus = status;
     }
 
-    const skip = (page - 1) * limit;
-
     const orders = await Order.find(query)
       .sort({ createdAt: -1 })
-      .limit(parseInt(limit))
+      .limit(limit)
       .skip(skip);
 
     const total = await Order.countDocuments(query);
@@ -138,9 +233,9 @@ const getMyOrders = async (req, res, next) => {
         orders,
         pagination: {
           total,
-          page: parseInt(page),
+          page,
           pages: Math.ceil(total / limit),
-          limit: parseInt(limit),
+          limit,
         },
       },
     });
@@ -170,110 +265,136 @@ const createOrder = async (req, res, next) => {
       });
     }
 
-    if (!items || items.length === 0) {
+    if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({
         success: false,
         message: 'No order items provided',
       });
     }
 
-    // Calculate order totals
+    // One line per product, so two lines of the same piece cannot each pass the stock check
+    const lines = mergeOrderLines(items);
+
+    const products = await Product.find({ _id: { $in: lines.map((line) => line.product) } }).lean();
+    const productsById = new Map(products.map((product) => [product._id.toString(), product]));
+
+    // Price every line from the database; prices sent by the client are ignored
     let subtotal = 0;
     const orderItems = [];
-
-    for (const item of items) {
-      const product = await Product.findById(item.product);
-
+    for (const line of lines) {
+      const product = productsById.get(line.product);
       if (!product) {
         return res.status(404).json({
           success: false,
-          message: `Product not found: ${item.product}`,
+          message: `Product not found: ${line.product}`,
         });
       }
-
-      if (product.stock < item.quantity) {
+      if (!product.isActive) {
         return res.status(400).json({
           success: false,
-          message: `Insufficient stock for ${product.name}`,
+          message: `${product.name} is no longer available`,
+        });
+      }
+      if (product.stock < line.quantity) {
+        return res.status(400).json({
+          success: false,
+          message: `Only ${Math.max(0, product.stock)} left of ${product.name}`,
         });
       }
 
       // Calculate final price (after discount)
-      const finalPrice = product.discount > 0 
-        ? product.price - (product.price * product.discount) / 100 
-        : product.price;
-
-      const itemSubtotal = finalPrice * item.quantity;
-      subtotal += itemSubtotal;
+      const finalPrice = roundMoney(
+        product.discount > 0 ? product.price - (product.price * product.discount) / 100 : product.price
+      );
+      const itemSubtotal = roundMoney(finalPrice * line.quantity);
+      subtotal = roundMoney(subtotal + itemSubtotal);
+      line.name = product.name;
 
       orderItems.push({
         product: product._id,
         name: product.name,
-        image: product.images[0]?.url || '',
+        image: product.images?.[0]?.url || '',
         price: finalPrice,
-        quantity: item.quantity,
+        quantity: line.quantity,
         subtotal: itemSubtotal,
       });
     }
 
-    // Calculate shipping (free above 5000, otherwise 200)
-    const shippingCharge = subtotal >= 5000 ? 0 : 200;
-
-    // Apply coupon discount (to be implemented with Coupon model)
-    const discount = 0;
-
-    const totalAmount = subtotal + shippingCharge - discount;
-
-    // Generate order number
-    const date = new Date();
-    const year = date.getFullYear().toString().slice(-2);
-    const month = (date.getMonth() + 1).toString().padStart(2, '0');
-    const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
-    const orderNumber = `VJ${year}${month}${random}`;
-
-    // Create order
-    const order = await Order.create({
-      orderNumber,
-      user: req.user.id,
-      items: orderItems,
-      shippingAddress,
-      paymentMethod,
-      couponCode,
-      subtotal,
-      discount,
-      shippingCharge,
-      tax: 0,
-      totalAmount,
-      paymentStatus: 'pending',
-      orderStatus: 'pending',
-    });
-
-    // Reduce stock quantity
-    for (const item of items) {
-      await Product.findByIdAndUpdate(item.product, {
-        $inc: { stock: -item.quantity },
-      });
+    // Coupon: same rules as POST /coupons/validate, applied to the server-side subtotal
+    let coupon = null;
+    let discount = 0;
+    if (couponCode !== undefined && couponCode !== null && couponCode !== '') {
+      try {
+        const result = await evaluateCoupon(couponCode, subtotal);
+        coupon = result.coupon;
+        discount = result.discountAmount;
+      } catch (error) {
+        if (error.name !== 'CouponError') throw error;
+        // An unusable coupon is a bad request here, whatever validate would answer
+        return res.status(400).json({ success: false, message: error.message });
+      }
     }
 
-    // Populate order items for email template
+    const rules = await loadPricingRules();
+    const { shippingCharge, tax, totalAmount } = priceOrder({ subtotal, discount }, rules);
+
+    if (paymentMethod === 'cod') {
+      const refusal = codRefusal(totalAmount, rules);
+      if (refusal) {
+        return res.status(400).json({ success: false, message: refusal });
+      }
+    }
+
+    // Take the stock, then the coupon use, then save; undo the earlier steps if a later one fails
+    const reserved = await reserveStock(lines);
+    let couponRedeemed = false;
+    let order;
+    try {
+      if (coupon) {
+        couponRedeemed = await redeemCoupon(coupon._id);
+        if (!couponRedeemed) {
+          throw httpError(400, 'This coupon has reached its usage limit');
+        }
+      }
+
+      order = await createWithUniqueOrderNumber({
+        user: req.user.id,
+        items: orderItems,
+        shippingAddress,
+        paymentMethod,
+        couponCode: coupon ? coupon.code : undefined,
+        subtotal,
+        discount,
+        shippingCharge,
+        tax,
+        totalAmount,
+        paymentStatus: 'pending',
+        orderStatus: 'pending',
+      });
+    } catch (error) {
+      await restoreStock(reserved);
+      if (couponRedeemed) {
+        await releaseCoupon(coupon._id).catch((releaseError) =>
+          logger.error(`Coupon ${coupon.code} use could not be released: ${releaseError.message}`)
+        );
+      }
+      throw error;
+    }
+
+    // Populate order items for the response and the email template
     await order.populate('items.product', 'name images');
 
-    // Send order confirmation email
-    try {
-      await sendOrderConfirmation(
-        {
-          ...order.toObject(),
-          itemsPrice: subtotal,
-          shippingPrice: shippingCharge,
-          taxPrice: tax,
-          discountAmount: discount,
-        },
-        { email: req.user.email, name: req.user.fullName }
-      );
-    } catch (emailError) {
-      logger.error('Failed to send order confirmation email:', emailError);
-      // Don't fail order creation if email fails
-    }
+    // Send order confirmation email without making the customer wait for the mail server
+    const emailOrder = {
+      ...order.toObject(),
+      itemsPrice: subtotal,
+      shippingPrice: shippingCharge,
+      taxPrice: tax,
+      discountAmount: discount,
+    };
+    runInBackground('Order confirmation email', () =>
+      sendOrderConfirmation(emailOrder, { email: req.user.email, name: req.user.fullName })
+    );
 
     res.status(201).json({
       success: true,
@@ -281,6 +402,9 @@ const createOrder = async (req, res, next) => {
       data: { order },
     });
   } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ success: false, message: error.message });
+    }
     logger.error('Error creating order:', error);
     next(error);
   }
@@ -293,8 +417,7 @@ const updateOrderStatus = async (req, res, next) => {
   try {
     const { status, note } = req.body;
 
-    const validStatuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
-    if (!validStatuses.includes(status)) {
+    if (!Object.hasOwn(ORDER_TRANSITIONS, status)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid order status',
@@ -310,52 +433,69 @@ const updateOrderStatus = async (req, res, next) => {
       });
     }
 
-    order.orderStatus = status;
-
-    // Add status to history
-    order.statusHistory.push({
-      status,
-      timestamp: new Date(),
-      note: note || `Status updated to ${status}`,
-    });
-
-    // Update specific fields based on status
-    if (status === 'delivered') {
-      order.deliveredAt = new Date();
-      order.paymentStatus = 'completed';
-    } else if (status === 'cancelled') {
-      order.cancelledAt = new Date();
-      order.cancellationReason = note;
-
-      // Restore stock
-      for (const item of order.items) {
-        await Product.findByIdAndUpdate(item.product, {
-          $inc: { stock: item.quantity },
-        });
-      }
+    const from = order.orderStatus;
+    if (!canTransition(from, status)) {
+      return res.status(400).json({
+        success: false,
+        message:
+          from === status
+            ? `Order is already ${status}`
+            : `Cannot change an order from ${from} to ${status}`,
+      });
     }
 
-    await order.save();
+    const now = new Date();
+    const set = { orderStatus: status };
+    if (status === 'delivered') {
+      set.deliveredAt = now;
+      // Cash is collected on delivery; an online payment is marked paid only by its verification
+      if (order.paymentMethod === 'cod') set.paymentStatus = 'completed';
+    } else if (status === 'cancelled') {
+      set.cancelledAt = now;
+      set.cancellationReason = note;
+    }
+
+    // Conditional on the status read above: of two concurrent requests only one moves the order,
+    // so a double-clicked cancel restores the stock once
+    const updated = await Order.findOneAndUpdate(
+      { _id: order._id, orderStatus: from },
+      {
+        $set: set,
+        $push: {
+          statusHistory: { status, timestamp: now, note: note || `Status updated to ${status}` },
+        },
+      },
+      { returnDocument: 'after' }
+    );
+
+    if (!updated) {
+      return res.status(409).json({
+        success: false,
+        message: 'The order was changed by someone else. Reload it and try again.',
+      });
+    }
+
+    if (status === 'cancelled') {
+      await restoreStock(updated.items.map((item) => ({ product: item.product, quantity: item.quantity })));
+    }
 
     // Send shipping update email when order is shipped or delivered
     if (status === 'shipped' || status === 'delivered') {
-      try {
-        await order.populate('user', 'email fullName');
+      runInBackground('Shipping update email', async () => {
+        await updated.populate('user', 'email fullName');
+        if (!updated.user) return;
         await sendShippingUpdate(
-          order,
-          { email: order.user.email, name: order.user.fullName },
-          order.trackingNumber ? { carrier: order.courier, trackingNumber: order.trackingNumber } : null
+          updated,
+          { email: updated.user.email, name: updated.user.fullName },
+          updated.trackingNumber ? { carrier: updated.courier, trackingNumber: updated.trackingNumber } : null
         );
-      } catch (emailError) {
-        logger.error('Failed to send shipping update email:', emailError);
-        // Don't fail status update if email fails
-      }
+      });
     }
 
     res.status(200).json({
       success: true,
       message: 'Order status updated successfully',
-      data: { order },
+      data: { order: updated },
     });
   } catch (error) {
     logger.error('Error updating order status:', error);
@@ -410,6 +550,14 @@ const addTrackingInfo = async (req, res, next) => {
       return res.status(404).json({
         success: false,
         message: 'Order not found',
+      });
+    }
+
+    // Adding tracking ships the order, so it follows the same transition rules
+    if (order.orderStatus !== 'shipped' && !canTransition(order.orderStatus, 'shipped')) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot ship an order that is ${order.orderStatus}`,
       });
     }
 
@@ -480,6 +628,7 @@ const getOrderStats = async (req, res, next) => {
 };
 
 module.exports = {
+  ORDER_TRANSITIONS,
   getOrders,
   getOrder,
   getMyOrders,

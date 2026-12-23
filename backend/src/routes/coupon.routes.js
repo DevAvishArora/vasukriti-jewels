@@ -10,10 +10,27 @@ const {
   validateCoupon,
   getCouponStats,
 } = require('../controllers/couponController');
+const { body } = require('express-validator');
 const { protect, admin } = require('../middleware/auth.middleware');
+const { validate } = require('../middleware/validate.middleware');
+
+const validateCouponRequest = [
+  body('code')
+    .isString()
+    .withMessage('Coupon code must be text')
+    .trim()
+    .notEmpty()
+    .withMessage('Coupon code is required')
+    .isLength({ max: 50 })
+    .withMessage('Coupon code is too long'),
+  body('orderAmount')
+    .isFloat({ gt: 0 })
+    .withMessage('Order amount must be a positive number')
+    .toFloat(),
+];
 
 // Public route for validating coupons
-router.post('/validate', protect, validateCoupon);
+router.post('/validate', protect, validateCouponRequest, validate, validateCoupon);
 
 // Admin routes
 router.use(protect);

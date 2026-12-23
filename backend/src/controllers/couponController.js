@@ -1,4 +1,8 @@
 const Coupon = require('../models/Coupon');
+const { evaluateCoupon } = require('../utils/couponRules');
+const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
+
+const COUPON_SORT_FIELDS = ['createdAt', 'updatedAt', 'code', 'validFrom', 'validUntil', 'usedCount', 'discountValue'];
 
 /**
  * @desc    Get all coupons with filters
@@ -7,15 +11,8 @@ const Coupon = require('../models/Coupon');
  */
 exports.getAllCoupons = async (req, res, next) => {
   try {
-    const {
-      page = 1,
-      limit = 20,
-      status,
-      type,
-      search,
-      sortBy = 'createdAt',
-      order = 'desc',
-    } = req.query;
+    const { status, type, search, sortBy = 'createdAt', order = 'desc' } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 20 });
 
     const query = {};
 
@@ -33,25 +30,26 @@ exports.getAllCoupons = async (req, res, next) => {
     }
 
     // Type filter
-    if (type) {
+    if (typeof type === 'string' && type) {
       query.discountType = type;
     }
 
     // Search filter
-    if (search) {
+    const pattern = escapeRegex(search);
+    if (pattern) {
       query.$or = [
-        { code: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
+        { code: { $regex: pattern, $options: 'i' } },
+        { description: { $regex: pattern, $options: 'i' } },
       ];
     }
 
-    const skip = (Number.parseInt(page) - 1) * Number.parseInt(limit);
     const sortOrder = order === 'desc' ? -1 : 1;
+    const sortField = COUPON_SORT_FIELDS.includes(sortBy) ? sortBy : 'createdAt';
 
     const [coupons, total] = await Promise.all([
       Coupon.find(query)
-        .sort({ [sortBy]: sortOrder })
-        .limit(Number.parseInt(limit))
+        .sort({ [sortField]: sortOrder })
+        .limit(limit)
         .skip(skip)
         .lean(),
       Coupon.countDocuments(query),
@@ -62,10 +60,10 @@ exports.getAllCoupons = async (req, res, next) => {
       data: {
         coupons,
         pagination: {
-          current: Number.parseInt(page),
-          pages: Math.ceil(total / Number.parseInt(limit)),
+          current: page,
+          pages: Math.ceil(total / limit),
           total,
-          limit: Number.parseInt(limit),
+          limit,
         },
       },
     });
@@ -287,61 +285,11 @@ exports.toggleCouponStatus = async (req, res, next) => {
  */
 exports.validateCoupon = async (req, res, next) => {
   try {
+    // code is a string and orderAmount a positive number: the route validates both
     const { code, orderAmount } = req.body;
 
-    if (!code || !orderAmount) {
-      res.status(400);
-      throw new Error('Coupon code and order amount are required');
-    }
-
-    const coupon = await Coupon.findOne({ code: code.toUpperCase() });
-
-    if (!coupon) {
-      res.status(404);
-      throw new Error('Invalid coupon code');
-    }
-
-    // Check if coupon is active
-    if (!coupon.isActive) {
-      res.status(400);
-      throw new Error('This coupon is not active');
-    }
-
-    // Check if coupon is valid (date range)
-    const now = new Date();
-    if (coupon.validFrom > now) {
-      res.status(400);
-      throw new Error('This coupon is not yet valid');
-    }
-    if (coupon.validUntil < now) {
-      res.status(400);
-      throw new Error('This coupon has expired');
-    }
-
-    // Check usage limit
-    if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) {
-      res.status(400);
-      throw new Error('This coupon has reached its usage limit');
-    }
-
-    // Check minimum order amount
-    if (orderAmount < coupon.minimumOrderValue) {
-      res.status(400);
-      throw new Error(
-        `Minimum order amount of ₹${coupon.minimumOrderValue} required`
-      );
-    }
-
-    // Calculate discount
-    let discountAmount = 0;
-    if (coupon.discountType === 'percentage') {
-      discountAmount = (orderAmount * coupon.discountValue) / 100;
-      if (coupon.maximumDiscount && discountAmount > coupon.maximumDiscount) {
-        discountAmount = coupon.maximumDiscount;
-      }
-    } else {
-      discountAmount = coupon.discountValue;
-    }
+    // A CouponError carries its HTTP status (404 unknown code, 400 otherwise) to the error handler
+    const { coupon, discountAmount } = await evaluateCoupon(code, orderAmount);
 
     const finalAmount = Math.max(0, orderAmount - discountAmount);
 

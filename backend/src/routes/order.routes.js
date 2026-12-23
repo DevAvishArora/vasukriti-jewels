@@ -12,15 +12,26 @@ const {
 } = require('../controllers/orderController');
 const { protect, admin } = require('../middleware/auth.middleware');
 const { body, param } = require('express-validator');
+const { validate } = require('../middleware/validate.middleware');
+const { ORDER_TRANSITIONS } = require('../controllers/orderController');
+
+const validateOrderId = [param('id').isMongoId().withMessage('Invalid order ID')];
 
 // Public routes
 router.post(
   '/',
   protect,
   [
-    body('items').isArray({ min: 1 }).withMessage('Order must have at least one item'),
+    body('items')
+      .isArray({ min: 1, max: 50 })
+      .withMessage('Order must have between 1 and 50 items'),
     body('items.*.product').isMongoId().withMessage('Invalid product ID'),
-    body('items.*.quantity').isInt({ min: 1 }).withMessage('Quantity must be at least 1'),
+    // Whole numbers only: '1.5' or 1.5 is refused, not rounded
+    body('items.*.quantity')
+      .isInt({ min: 1, max: 100 })
+      .withMessage('Quantity must be a whole number between 1 and 100')
+      .toInt(),
+    body('shippingAddress').isObject().withMessage('Shipping address is required'),
     body('shippingAddress.fullName').trim().notEmpty().withMessage('Full name is required'),
     body('shippingAddress.phone').trim().notEmpty().withMessage('Phone is required'),
     body('shippingAddress.addressLine1').trim().notEmpty().withMessage('Address is required'),
@@ -30,7 +41,15 @@ router.post(
     body('paymentMethod')
       .isIn(['razorpay', 'cod'])
       .withMessage('Payment method must be razorpay or cod'),
+    body('couponCode')
+      .optional({ values: 'falsy' })
+      .isString()
+      .withMessage('Coupon code must be text')
+      .trim()
+      .isLength({ max: 50 })
+      .withMessage('Coupon code is too long'),
   ],
+  validate,
   createOrder
 );
 
@@ -40,7 +59,8 @@ router.get('/stats', protect, admin, getOrderStats);
 router.get(
   '/:id',
   protect,
-  [param('id').isMongoId().withMessage('Invalid order ID')],
+  validateOrderId,
+  validate,
   getOrder
 );
 
@@ -52,11 +72,11 @@ router.put(
   protect,
   admin,
   [
-    param('id').isMongoId().withMessage('Invalid order ID'),
-    body('status')
-      .isIn(['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'])
-      .withMessage('Invalid status'),
+    ...validateOrderId,
+    body('status').isIn(Object.keys(ORDER_TRANSITIONS)).withMessage('Invalid status'),
+    body('note').optional({ values: 'null' }).isString().isLength({ max: 500 }),
   ],
+  validate,
   updateOrderStatus
 );
 
@@ -65,11 +85,12 @@ router.put(
   protect,
   admin,
   [
-    param('id').isMongoId().withMessage('Invalid order ID'),
+    ...validateOrderId,
     body('paymentStatus')
       .isIn(['pending', 'completed', 'failed', 'refunded'])
       .withMessage('Invalid payment status'),
   ],
+  validate,
   updatePaymentStatus
 );
 
@@ -78,10 +99,11 @@ router.put(
   protect,
   admin,
   [
-    param('id').isMongoId().withMessage('Invalid order ID'),
-    body('trackingNumber').trim().notEmpty().withMessage('Tracking number is required'),
-    body('courier').trim().notEmpty().withMessage('Courier is required'),
+    ...validateOrderId,
+    body('trackingNumber').isString().trim().notEmpty().withMessage('Tracking number is required'),
+    body('courier').isString().trim().notEmpty().withMessage('Courier is required'),
   ],
+  validate,
   addTrackingInfo
 );
 

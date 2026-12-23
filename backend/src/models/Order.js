@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { generateOrderNumber } = require('../utils/orderNumber');
 
 const orderItemSchema = new mongoose.Schema({
   product: {
@@ -10,9 +11,10 @@ const orderItemSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  // A product may have no images yet: an empty string is allowed
   image: {
     type: String,
-    required: true,
+    default: '',
   },
   price: {
     type: Number,
@@ -98,9 +100,14 @@ const orderSchema = new mongoose.Schema(
     },
     paymentDetails: {
       razorpayOrderId: String,
+      // Amount of the Razorpay order, in paise, as sent to Razorpay
+      razorpayAmount: Number,
       razorpayPaymentId: String,
       razorpaySignature: String,
+      // How the payment was confirmed: 'checkout' (client verify call) or 'webhook'
+      confirmedBy: String,
     },
+    paidAt: Date,
     orderStatus: {
       type: String,
       enum: ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'],
@@ -141,8 +148,8 @@ const orderSchema = new mongoose.Schema(
   }
 );
 
-// Indexes
-orderSchema.index({ orderNumber: 1 });
+// Indexes (orderNumber is indexed by its unique: true)
+orderSchema.index({ 'paymentDetails.razorpayOrderId': 1 }, { sparse: true });
 orderSchema.index({ user: 1, createdAt: -1 });
 orderSchema.index({ orderStatus: 1 });
 orderSchema.index({ paymentStatus: 1 });
@@ -151,13 +158,7 @@ orderSchema.index({ createdAt: -1 });
 // Generate order number before saving
 orderSchema.pre('save', async function () {
   if (this.isNew && !this.orderNumber) {
-    const date = new Date();
-    const year = date.getFullYear().toString().slice(-2);
-    const month = (date.getMonth() + 1).toString().padStart(2, '0');
-    const random = Math.floor(Math.random() * 10000)
-      .toString()
-      .padStart(4, '0');
-    this.orderNumber = `VJ${year}${month}${random}`;
+    this.orderNumber = generateOrderNumber();
 
     // Add initial status to history
     if (this.statusHistory.length === 0) {
