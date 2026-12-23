@@ -207,6 +207,9 @@ const createProduct = async (req, res, next) => {
 // @desc    Update product
 // @route   PUT /api/products/:id
 // @access  Private/Admin
+/** Product fields an edit never sets: ids, timestamps and the review-derived rating. */
+const SERVER_OWNED_PRODUCT_FIELDS = ['_id', '__v', 'createdAt', 'updatedAt', 'rating', 'reviews'];
+
 const updateProduct = async (req, res, next) => {
   try {
     const product = await Product.findById(req.params.id);
@@ -218,6 +221,8 @@ const updateProduct = async (req, res, next) => {
 
     // Normalize stock field (accept both 'stock' and 'stockQuantity')
     const updateData = { ...req.body };
+    // The review rating and count come only from approved reviews (Review.calcAverageRating)
+    for (const field of SERVER_OWNED_PRODUCT_FIELDS) delete updateData[field];
     if (updateData.stockQuantity !== undefined && updateData.stock === undefined) {
       updateData.stock = updateData.stockQuantity;
       delete updateData.stockQuantity;
