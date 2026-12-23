@@ -1,7 +1,8 @@
 /**
  * Reset Admin Password
  * 
- * Usage: node src/scripts/reset-admin-password.js
+ * Usage: MONGODB_URI=... ADMIN_PASSWORD='<new password, 12+ chars>' node src/scripts/reset-admin-password.js
+ * The password is read from the environment and never printed.
  */
 
 require('dotenv').config();
@@ -10,7 +11,11 @@ const bcrypt = require('bcrypt');
 const User = require('../models/User');
 
 const ADMIN_EMAIL = 'admin@vasukritijewels.com';
-const NEW_PASSWORD = 'Admin@123';
+const NEW_PASSWORD = process.env.ADMIN_PASSWORD;
+if (!process.env.MONGODB_URI || !NEW_PASSWORD || NEW_PASSWORD.length < 12) {
+  console.error('❌ Set MONGODB_URI and ADMIN_PASSWORD (at least 12 characters) in the environment first.');
+  process.exit(1);
+}
 
 async function resetPassword() {
   try {
@@ -41,7 +46,7 @@ async function resetPassword() {
     console.log('\n✅ Password reset successfully!\n');
     console.log('🔐 New Credentials:');
     console.log(`   Email: ${ADMIN_EMAIL}`);
-    console.log(`   Password: ${NEW_PASSWORD}\n`);
+    console.log('   Password: (the ADMIN_PASSWORD you set)\n');
     console.log('✅ You can now login with these credentials\n');
     
     process.exit(0);
