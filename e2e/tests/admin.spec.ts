@@ -309,6 +309,9 @@ test.describe('admin as admin', () => {
 
   test('users: verified accounts say Verified', async ({ page }) => {
     await page.goto('/admin/users');
+    // Other tests register customers all the time: find the account rather than rely on page 1
+    await page.getByPlaceholder('Search by name, email, or phone...').fill('staff@shop.e2e.test');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
     const row = page.getByRole('row').filter({ hasText: 'staff@shop.e2e.test' });
     await expect(row.getByText('Verified', { exact: true })).toBeVisible();
     await expect(row.getByText('Pending', { exact: true })).toHaveCount(0);

@@ -1,0 +1,85 @@
+# End-to-end tests
+
+Playwright tests that run the real shop: the Express backend on an in-memory MongoDB and the
+production build of the Next.js frontend. Every spec runs twice, as a phone (Pixel 7, 390x844)
+and as a desktop (1440x900). The backend API's own tests live in `backend/test`; its route
+coverage table is in [backend/test/README.md](../backend/test/README.md).
+
+## Run
+
+```bash
+npm ci --prefix backend && npm ci --prefix frontend && npm ci --prefix e2e
+cd e2e
+npx playwright install chromium   # once
+npx playwright test               # both projects; or: npm run test:phone / npm run test:desktop
+npx playwright show-report        # after a run
+```
+
+`global-setup.ts` starts everything and the returned teardown stops it:
+
+1. `stack/backend.js` starts MongoDB in memory, seeds it through the backend's own models
+   (`stack/seed.js`) and starts the API on a free port (5055 if free) with `NODE_ENV=development`,
+   `AUTO_VERIFY_EMAIL=true` and dummy JWT, Razorpay and Cloudinary secrets. No `.env` file is read.
+2. `next build` runs with `NEXT_PUBLIC_API_URL` pointing at that API, then `next start`
+   (3055 if free). Set `E2E_SKIP_BUILD=1` to reuse a build made for the same API URL.
+
+Logs go to `test-results/stack-logs/`. A full run takes about 6 minutes on a laptop.
+
+### Faster loop while writing tests
+
+```bash
+export E2E_ADMIN_PASSWORD=... E2E_STAFF_PASSWORD=... E2E_CUSTOMER_PASSWORD=...   # any strong values
+node stack/stack.js                       # keeps the stack up; Ctrl-C stops it
+E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
+```
+
+## What is fake, and what is never reached
+
+- **Passwords** for the seeded admin, staff and customer are generated per run and reach the
+  tests through `process.env` only. They are never written to disk or printed.
+- **Mail** never leaves the process: the transport keeps each message, and the tests read them
+  from a mailbox on a separate local port (`mailTo`, `linkInMail` in `fixtures.ts`), for example
+  to follow a password-reset link.
+- **Cloudinary**: uploads are accepted in memory and answered with one of the frontend's own
+  images. **Razorpay**: the backend gets a stub client; in the browser the tests define
+  `window.Razorpay` themselves (`checkout-online.spec.ts`), so the real script never loads.
+- **Blocked hosts**: every test aborts requests to `onrender.com`, `vasukriti.store` and
+  `checkout.razorpay.com`.
+
+## Writing tests
+
+- Import `test`, `expect` and the helpers from `fixtures.ts`.
+- Each test has its own client IP (`X-Forwarded-For`), so the API's per-IP rate limits
+  (5 registrations an hour, 10 orders an hour) never cross tests.
+- The seed (`stack/seed.js`) is read-only for tests: specs count on its 15 products, 5
+  categories, coupons and settings. A test that orders, changes stock or edits a product creates
+  its own with `createProduct()`; those go into the "Gift Sets" category.
+- Sign in with `signIn(context, await registerCustomer(api))` (or `adminLogin`/`staffLogin`), and
+  fill the cart with `fillCart()`, instead of clicking through login and product pages.
+- No retries: a flaky test is fixed, not retried. The suite runs with reduced motion.
+
+## Specs
+
+| Spec | Covers |
+|---|---|
+| `home` | every CMS section, CMS-empty and API-down fallbacks, no removed claims or returns promise, footer contact from Settings, trending flag, promo bar on scroll, launch overlay |
+| `navigation` | mega menu, price bands, phone menu and bottom bar, every category link, footer links |
+| `search` | live results, results page, no match, special characters, case, retired products |
+| `shop` | listing, pagination, single and multi-category filters, sort, price, empty and error states |
+| `product` | gallery, quantity and stock caps, stock 1, sold out, related, reviews, tabs, share, title and Open Graph tags, not found, wishlist |
+| `cart` | add, update, remove, stock caps, persistence, drawer totals, GST included, shipping threshold |
+| `coupons` | valid, wrong case, follows the cart, removed, unknown, expired, used up, below minimum, guest |
+| `auth` | register (plus-address, validation), login, wrong password, redirect back, open-redirect, logout, token refresh, rate limit, forgot and reset password |
+| `account` | profile, email change with password, password change, addresses CRUD, default, IDOR |
+| `checkout-cod` | totals equal the server quote, order, thank-you, history, stock taken, last piece refused, saved address by keyboard |
+| `checkout-online` | create-order body is only `orderId`, verify 200 / 202 / 409, dismissed window, failure |
+| `orders` | detail, list, another customer's order, unknown ids, awaiting payment, cancelled, delivered |
+| `reviews` | guest login link, moderation, duplicates, validation, helpful |
+| `pages` | contact from Settings, empty fields hidden, contact form, policies, returns, old policy URLs, FAQ, about, 404 |
+| `admin` | dashboard, products CRUD and re-activation, uploads (JPEG yes, SVG no), categories, order status moves, tracking, coupons, customers, users, inventory, review moderation, CMS, settings; staff limits; customer and guest refused |
+| `accessibility` | axe-core WCAG 2.1 A/AA on key pages, keyboard use of header, cart drawer, cart and a whole checkout |
+
+### Waiting on an owner decision (`test.fixme`)
+
+- `pages`: the contact page shows fixed business hours that are not in Settings.
+- `admin`: the dashboard's "Total Orders" counts only orders that already count as revenue.
