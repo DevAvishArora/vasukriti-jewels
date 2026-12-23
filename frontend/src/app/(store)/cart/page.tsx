@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { m, AnimatePresence, LazyMotion, domMax } from 'framer-motion';
+import { m, AnimatePresence, LazyMotion } from 'framer-motion';
 import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Tag, Heart, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,8 @@ import axiosInstance from '@/lib/axios-instance';
 import { errorMessage } from '@/lib/api-error';
 import { formatRupees, freeShippingLine, gstIncludedLine, priceOrder } from '@/lib/pricing';
 import { toast } from 'sonner';
+
+const loadDomMax = () => import('@/lib/motion-max').then((mod) => mod.default);
 
 interface AppliedCoupon {
   code: string;
@@ -203,8 +205,8 @@ export default function CartPage() {
           {/* Cart Items */}
           <div className="lg:col-span-2 space-y-4">
             {/* The items re-flow with a layout animation when one is removed: that needs domMax,
-                loaded only here (the site's other animations use domAnimation, see MotionProvider) */}
-            <LazyMotion features={domMax}>
+                loaded after the page and only here (the site's other animations use domAnimation) */}
+            <LazyMotion features={loadDomMax}>
             <AnimatePresence mode="popLayout">
               {items.map((item, index) => (
                 <m.div
