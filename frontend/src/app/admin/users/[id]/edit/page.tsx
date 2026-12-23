@@ -30,7 +30,7 @@ export default function EditUserPage() {
     phone: '',
     role: 'staff',
     isActive: true,
-    isEmailVerified: false,
+    isVerified: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -50,7 +50,7 @@ export default function EditUserPage() {
         phone: user.phone || '',
         role: user.role,
         isActive: user.isActive,
-        isEmailVerified: user.isEmailVerified,
+        isVerified: user.isVerified,
       });
     } catch (error) {
       console.error('Error fetching user:', error);
@@ -196,8 +196,8 @@ export default function EditUserPage() {
                 <p className="text-sm text-gray-500">Mark email as verified</p>
               </div>
               <Switch
-                checked={formData.isEmailVerified}
-                onCheckedChange={(checked: boolean) => setFormData({ ...formData, isEmailVerified: checked })}
+                checked={formData.isVerified}
+                onCheckedChange={(checked: boolean) => setFormData({ ...formData, isVerified: checked })}
               />
             </div>
 

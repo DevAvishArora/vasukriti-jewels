@@ -36,7 +36,7 @@ interface User {
   phone?: string;
   role: string;
   isActive: boolean;
-  isEmailVerified: boolean;
+  isVerified: boolean;
   createdAt: string;
 }
 
@@ -231,7 +231,7 @@ export default function UsersPage() {
                 onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                 className="flex-1"
               />
-              <Button onClick={handleSearch} className="bg-amber-600 hover:bg-amber-700">
+              <Button onClick={handleSearch} aria-label="Search" className="bg-amber-600 hover:bg-amber-700">
                 <Search className="h-4 w-4" />
               </Button>
             </div>
@@ -310,7 +310,7 @@ export default function UsersPage() {
                 mobileLabel: 'Verified',
                 hideOnMobile: true,
                 render: (user) => (
-                  user.isEmailVerified ? (
+                  user.isVerified ? (
                     <Badge className="bg-blue-100 text-blue-800">Verified</Badge>
                   ) : (
                     <Badge className="bg-yellow-100 text-yellow-800">Pending</Badge>
@@ -334,6 +334,7 @@ export default function UsersPage() {
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`View ${user.fullName}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         router.push(`/admin/users/${user._id}`);
@@ -344,6 +345,7 @@ export default function UsersPage() {
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`Edit ${user.fullName}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         router.push(`/admin/users/${user._id}/edit`);
@@ -354,6 +356,7 @@ export default function UsersPage() {
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={user.isActive ? `Deactivate ${user.fullName}` : `Activate ${user.fullName}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         handleToggleStatus(user._id);
@@ -368,6 +371,7 @@ export default function UsersPage() {
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`Delete ${user.fullName}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         handleDelete(user._id);
