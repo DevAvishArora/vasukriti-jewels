@@ -1,6 +1,5 @@
 'use client';
 
-import { useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
@@ -13,7 +12,8 @@ import {
   SheetFooter,
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { useCartStore } from '@/store/cart-store';
+import { cartSubtotal, useCartStore } from '@/store/cart-store';
+import { categoryName } from '@/lib/product';
 
 interface CartDrawerProps {
   readonly open: boolean;
@@ -21,10 +21,12 @@ interface CartDrawerProps {
 }
 
 export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
-  const { items, updateQuantity, removeItem, getSubtotal } = useCartStore();
+  const items = useCartStore((state) => state.items);
+  const updateQuantity = useCartStore((state) => state.updateQuantity);
+  const removeItem = useCartStore((state) => state.removeItem);
 
-  // Calculate subtotal using useMemo
-  const subtotal = useMemo(() => getSubtotal(), [getSubtotal]);
+  // Derived from the items on every render, so it follows every add, remove and quantity change
+  const subtotal = cartSubtotal(items);
 
   const handleQuantityChange = (productId: string, newQuantity: number) => {
     if (newQuantity >= 1) {
@@ -107,11 +109,11 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                           >
                             {item.product.name}
                           </Link>
-                          <p className="mt-1 text-xs text-gray-400 font-light uppercase tracking-wider">
-                            {typeof item.product.category === 'string' 
-                              ? item.product.category 
-                              : item.product.category?.name || 'Jewelry'}
-                          </p>
+                          {categoryName(item.product) && (
+                            <p className="mt-1 text-xs text-gray-400 font-light uppercase tracking-wider">
+                              {categoryName(item.product)}
+                            </p>
+                          )}
                         </div>
 
                         {/* Remove Button */}

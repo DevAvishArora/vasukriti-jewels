@@ -24,6 +24,12 @@ import { ProductReviews } from '@/components/product/product-reviews';
 import axiosInstance from '@/lib/axios-instance';
 import type { Product } from '@/types';
 import { toast } from 'sonner';
+import Link from 'next/link';
+import { announceAddToCart } from '@/lib/cart-feedback';
+import { categoryId, categoryName, remainingStock } from '@/lib/product';
+import { errorStatus } from '@/lib/api-error';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+import { freeShippingLine } from '@/lib/pricing';
 
 // Lazy load 3D viewer for better performance
 const Product3DViewer = lazy(() => import('@/components/product/Product3DViewer'));
@@ -31,12 +37,15 @@ const Product3DViewer = lazy(() => import('@/components/product/Product3DViewer'
 export default function ProductDetailsPage() {
   const params = useParams();
   const router = useRouter();
-  const { addItem } = useCartStore();
+  const addItem = useCartStore((state) => state.addItem);
+  const cartItems = useCartStore((state) => state.items);
+  const { rules } = useStoreSettings();
   const { addItem: addToWishlist, removeItem: removeFromWishlist, isInWishlist } = useWishlistStore();
   
   const [product, setProduct] = useState<Product | null>(null);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<'not-found' | 'failed' | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [viewMode, setViewMode] = useState<'images' | '3d'>('images');
   const [activeTab, setActiveTab] = useState<'description' | 'specifications' | 'care' | 'reviews'>('description');
@@ -46,23 +55,29 @@ export default function ProductDetailsPage() {
     const loadProduct = async (slug: string) => {
       try {
         setLoading(true);
+        setLoadError(null);
         const response = await axiosInstance.get(`/products/${slug}`);
-        const productData = response.data.data?.product || response.data.data;
+        const productData: Product = response.data.data?.product || response.data.data;
         setProduct(productData);
 
-        // Fetch related products
-        if (productData.category) {
-          const relatedResponse = await axiosInstance.get(
-            `/products?category=${productData.category._id || productData.category}&limit=4`
-          );
-          const data = relatedResponse.data.data;
-          const productList = Array.isArray(data) ? data : (data?.products || []);
-          const filtered = productList.filter((p: Product) => p._id !== productData._id);
-          setRelatedProducts(filtered.slice(0, 4));
+        // Related products: only when the product has a category (a missing one is not an error)
+        const relatedCategory = categoryId(productData);
+        if (relatedCategory) {
+          try {
+            const relatedResponse = await axiosInstance.get(
+              `/products?category=${encodeURIComponent(relatedCategory)}&limit=5`
+            );
+            const data = relatedResponse.data.data;
+            const productList = Array.isArray(data) ? data : (data?.products || []);
+            const filtered = productList.filter((p: Product) => p._id !== productData._id);
+            setRelatedProducts(filtered.slice(0, 4));
+          } catch {
+            setRelatedProducts([]);
+          }
         }
       } catch (error) {
-        console.error('Failed to fetch product:', error);
-        router.push('/shop');
+        setProduct(null);
+        setLoadError(errorStatus(error) === 404 ? 'not-found' : 'failed');
       } finally {
         setLoading(false);
       }
@@ -75,16 +90,18 @@ export default function ProductDetailsPage() {
 
   const handleAddToCart = () => {
     if (!product) return;
-    addItem(product, quantity);
-    toast.success('Added to cart', {
-      description: `${quantity} x ${product.name}`,
-    });
+    announceAddToCart(product.name, addItem(product, quantity));
     setQuantity(1);
   };
 
+  const inCart = cartItems.find((item) => item.product._id === product?._id)?.quantity ?? 0;
+  const isSoldOut = !product || (product.stock ?? 0) <= 0;
+  // What can still go in the cart: stock minus what is already there
+  const maxQuantity = product ? remainingStock(product, inCart) : 0;
+
   const handleQuantityChange = (change: number) => {
     const newQuantity = quantity + change;
-    if (newQuantity >= 1 && newQuantity <= (product?.stock || 99)) {
+    if (newQuantity >= 1 && newQuantity <= maxQuantity) {
       setQuantity(newQuantity);
     }
   };
@@ -123,7 +140,23 @@ export default function ProductDetailsPage() {
   }
 
   if (!product) {
-    return null;
+    return (
+      <ClientLayout>
+        <div className="max-w-3xl mx-auto px-6 py-24 text-center space-y-4">
+          <h1 className="text-2xl font-light text-black">
+            {loadError === 'failed' ? 'This product could not be loaded' : 'Product not found'}
+          </h1>
+          <p className="text-sm text-gray-600">
+            {loadError === 'failed'
+              ? 'Please check your connection and try again.'
+              : 'This piece may have been removed, or the link is wrong.'}
+          </p>
+          <Link href="/shop" className="inline-block text-sm underline">
+            Browse the shop
+          </Link>
+        </div>
+      </ClientLayout>
+    );
   }
 
   // Extract image URLs
@@ -150,10 +183,10 @@ export default function ProductDetailsPage() {
               <button onClick={() => router.push('/shop')} className="hover:text-black transition-colors">
                 Shop
               </button>
-              {product.category && typeof product.category === 'object' && product.category.name && (
+              {categoryName(product) && (
                 <>
                   <ChevronRight className="w-3 h-3" />
-                  <span className="text-black">{product.category.name}</span>
+                  <span className="text-black">{categoryName(product)}</span>
                 </>
               )}
             </div>
@@ -207,9 +240,9 @@ export default function ProductDetailsPage() {
               {/* Category & Actions Bar */}
               <div className="flex items-center justify-between">
                 {/* Category */}
-                {product.category && typeof product.category === 'object' && product.category.name && (
+                {categoryName(product) && (
                   <div className="text-xs tracking-widest text-gray-500 uppercase">
-                    {product.category.name}
+                    {categoryName(product)}
                   </div>
                 )}
                 
@@ -364,7 +397,17 @@ export default function ProductDetailsPage() {
                 </p>
               )}
 
+              {isSoldOut && (
+                <p className="text-sm font-medium text-[#7e1219] uppercase tracking-wider">Sold out</p>
+              )}
+              {!isSoldOut && maxQuantity === 0 && (
+                <p className="text-sm text-gray-600">
+                  All {product.stock} available {product.stock === 1 ? 'piece is' : 'pieces are'} in your cart.
+                </p>
+              )}
+
               {/* Quantity Selector */}
+              {!isSoldOut && maxQuantity > 0 && (
               <div className="space-y-2">
                 <label className="text-xs text-gray-500 uppercase tracking-wider">
                   Quantity
@@ -373,6 +416,7 @@ export default function ProductDetailsPage() {
                   <button
                     onClick={() => handleQuantityChange(-1)}
                     disabled={quantity <= 1}
+                    aria-label="Decrease quantity"
                     className="w-9 h-9 flex items-center justify-center border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                   >
                     <Minus className="w-3 h-3" />
@@ -380,29 +424,31 @@ export default function ProductDetailsPage() {
                   <span className="w-10 text-center">{quantity}</span>
                   <button
                     onClick={() => handleQuantityChange(1)}
-                    disabled={quantity >= (product.stock || 99)}
+                    disabled={quantity >= maxQuantity}
+                    aria-label="Increase quantity"
                     className="w-9 h-9 flex items-center justify-center border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                   >
                     <Plus className="w-3 h-3" />
                   </button>
                 </div>
               </div>
+              )}
 
               {/* Action Buttons */}
               <Button
                 onClick={handleAddToCart}
-                disabled={!product.stock || product.stock === 0}
+                disabled={isSoldOut || maxQuantity === 0}
                 className="w-full h-11 bg-[#7e1219] hover:bg-[#6a0f15] text-white text-sm tracking-wider transition-colors disabled:opacity-50"
               >
                 <ShoppingCart className="w-4 h-4 mr-2" />
-                ADD TO CART
+                {isSoldOut ? 'SOLD OUT' : 'ADD TO CART'}
               </Button>
 
               {/* Trust Badges */}
               <div className="pt-5 border-t border-gray-100 space-y-2.5">
                 <div className="flex items-center gap-2.5 text-xs text-gray-600">
                   <Truck className="w-4 h-4 text-black" />
-                  <span>Free Delivery</span>
+                  <span>{freeShippingLine(rules) ?? 'Shipping calculated at checkout'}</span>
                 </div>
                 <div className="flex items-center gap-2.5 text-xs text-gray-600">
                   <Award className="w-4 h-4 text-black" />

@@ -8,6 +8,8 @@ import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { toast } from 'sonner';
 import type { Product } from '@/types';
+import { announceAddToCart } from '@/lib/cart-feedback';
+import { categoryName } from '@/lib/product';
 
 interface ProductCardProps {
   readonly product: Product;
@@ -23,10 +25,7 @@ export function ProductCard({ product, index = 0, showNewBadge = false }: Produc
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
-    addItem(product, 1);
-    toast.success('Added to cart!', {
-      description: product.name,
-    });
+    announceAddToCart(product.name, addItem(product, 1));
   };
 
   const handleToggleWishlist = (e: React.MouseEvent) => {
@@ -114,9 +113,9 @@ export function ProductCard({ product, index = 0, showNewBadge = false }: Produc
         {/* Product Info */}
         <div className="space-y-1">
           {/* Category */}
-          <p className="text-xs text-gray-500 uppercase tracking-wider">
-            {typeof product.category === 'object' ? product.category?.name : 'Jewelry'}
-          </p>
+          {categoryName(product) && (
+            <p className="text-xs text-gray-500 uppercase tracking-wider">{categoryName(product)}</p>
+          )}
 
           {/* Product Name */}
           <h3 className="text-sm font-medium text-gray-900 line-clamp-2 group-hover:text-gray-600 transition-colors">

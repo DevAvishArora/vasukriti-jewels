@@ -1,36 +1,79 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Tag, Heart } from 'lucide-react';
+import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Tag, Heart, Loader2 } from 'lucide-react';
 import { ClientLayout } from '@/components/client/client-layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useCartStore } from '@/store/cart-store';
+import { cartSubtotal, useCartStore } from '@/store/cart-store';
+import { useAuthStore } from '@/store/auth-store';
 import { useWishlistStore } from '@/store/wishlist-store';
+import { useStoreSettings } from '@/hooks/use-store-settings';
+import axiosInstance from '@/lib/axios-instance';
+import { errorMessage } from '@/lib/api-error';
+import { formatRupees, freeShippingLine, gstIncludedLine, priceOrder } from '@/lib/pricing';
 import { toast } from 'sonner';
+
+interface AppliedCoupon {
+  code: string;
+  discountAmount: number;
+}
 
 export default function CartPage() {
   const router = useRouter();
-  const { items, updateQuantity, removeItem, getSubtotal } = useCartStore();
+  const items = useCartStore((state) => state.items);
+  const updateQuantity = useCartStore((state) => state.updateQuantity);
+  const removeItem = useCartStore((state) => state.removeItem);
+  const storedCouponCode = useCartStore((state) => state.couponCode);
+  const setStoredCouponCode = useCartStore((state) => state.setCouponCode);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const { addItem: addToWishlist, isInWishlist } = useWishlistStore();
-  const [couponCode, setCouponCode] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
-  const [discount, setDiscount] = useState(0);
+  const { rules } = useStoreSettings();
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [isCheckingCoupon, setIsCheckingCoupon] = useState(false);
 
-  // Calculate totals
-  const subtotal = useMemo(() => getSubtotal(), [getSubtotal]);
-  
-  const getShipping = (amount: number) => {
-    if (amount === 0) return 0;
-    return amount >= 3500 ? 0 : 200;
+  // Derived from the items on every render, so it follows every change
+  const subtotal = cartSubtotal(items);
+  const discount = appliedCoupon?.discountAmount ?? 0;
+  // The same rules the server prices the order with (GET /settings/public)
+  const { shippingCharge: shipping, tax, totalAmount: total } = priceOrder({ subtotal, discount }, rules);
+  const shippingLine = freeShippingLine(rules);
+
+  /** Asks the server whether the code applies to this subtotal (POST /coupons/validate). */
+  const checkCoupon = async (code: string, amount: number): Promise<AppliedCoupon> => {
+    const response = await axiosInstance.post('/coupons/validate', { code, orderAmount: amount });
+    const data = response.data.data;
+    return { code: data.code, discountAmount: Number(data.discountAmount) || 0 };
   };
-  
-  const shipping = getShipping(subtotal);
-  const total = subtotal - discount + shipping;
+
+  // A coupon depends on the subtotal (minimum order, percentage): check it again when the cart changes
+  useEffect(() => {
+    if (!storedCouponCode || !isAuthenticated || subtotal <= 0) {
+      setAppliedCoupon(null);
+      return;
+    }
+    let active = true;
+    checkCoupon(storedCouponCode, subtotal)
+      .then((coupon) => {
+        if (!active) return;
+        setAppliedCoupon(coupon);
+        setCouponError(null);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setAppliedCoupon(null);
+        setCouponError(errorMessage(error, 'This coupon cannot be used'));
+      });
+    return () => {
+      active = false;
+    };
+  }, [storedCouponCode, subtotal, isAuthenticated]);
 
   const handleQuantityChange = (productId: string, newQuantity: number) => {
     if (newQuantity >= 1) {
@@ -62,53 +105,36 @@ export default function CartPage() {
     });
   };
 
-  const handleApplyCoupon = () => {
-    if (!couponCode.trim()) {
-      toast.error('Please enter a coupon code');
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      setCouponError('Please enter a coupon code');
+      return;
+    }
+    if (!isAuthenticated) {
+      setCouponError('Please log in to use a coupon');
       return;
     }
 
-    // Mock coupon validation - multiple coupons
-    const code = couponCode.toUpperCase();
-    const coupons: Record<string, { discount: number; type: 'percentage' | 'fixed' }> = {
-      'SAVE10': { discount: 0.1, type: 'percentage' },
-      'SAVE15': { discount: 0.15, type: 'percentage' },
-      'SAVE20': { discount: 0.2, type: 'percentage' },
-      'FLAT500': { discount: 500, type: 'fixed' },
-      'FLAT1000': { discount: 1000, type: 'fixed' },
-      'WELCOME': { discount: 0.05, type: 'percentage' },
-      'FIRSTORDER': { discount: 0.12, type: 'percentage' },
-      'JEWELRY25': { discount: 0.25, type: 'percentage' },
-    };
-
-    const validCoupon = coupons[code];
-    
-    if (validCoupon) {
-      let discountAmount: number;
-      
-      if (validCoupon.type === 'percentage') {
-        discountAmount = subtotal * validCoupon.discount;
-      } else {
-        discountAmount = Math.min(validCoupon.discount, subtotal); // Don't exceed subtotal
-      }
-      
-      setDiscount(discountAmount);
-      setAppliedCoupon(code);
-      toast.success('Coupon applied!', {
-        description: `You saved ₹${discountAmount.toLocaleString('en-IN')}`,
-      });
-      setCouponCode('');
-    } else {
-      toast.error('Invalid coupon code', {
-        description: 'Please check the code and try again',
-      });
+    setIsCheckingCoupon(true);
+    setCouponError(null);
+    try {
+      const coupon = await checkCoupon(code, subtotal);
+      setAppliedCoupon(coupon);
+      setStoredCouponCode(coupon.code);
+      setCouponInput('');
+      toast.success('Coupon applied', { description: `You save ${formatRupees(coupon.discountAmount)}` });
+    } catch (error) {
+      setCouponError(errorMessage(error, 'This coupon cannot be used'));
+    } finally {
+      setIsCheckingCoupon(false);
     }
   };
 
   const handleRemoveCoupon = () => {
-    setDiscount(0);
     setAppliedCoupon(null);
-    toast.info('Coupon removed');
+    setStoredCouponCode(null);
+    setCouponError(null);
   };
 
   if (items.length === 0) {
@@ -247,6 +273,7 @@ export default function CartPage() {
                                 )
                               }
                               disabled={item.quantity <= 1}
+                              aria-label="Decrease quantity"
                               className="p-2 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                             >
                               <Minus className="h-4 w-4" />
@@ -262,6 +289,7 @@ export default function CartPage() {
                                 )
                               }
                               disabled={item.quantity >= (item.product.stock || 0)}
+                              aria-label="Increase quantity"
                               className="p-2 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                             >
                               <Plus className="h-4 w-4" />
@@ -305,11 +333,15 @@ export default function CartPage() {
                       </div>
 
                       {/* Stock Warning */}
-                      {/* {item.quantity >= item.product.stock && (
-                        <p className="text-sm text-orange-600 mt-2">
-                          Maximum available quantity
-                        </p>
-                      )} */}
+                      {(item.product.stock ?? 0) <= 0 ? (
+                        <p className="text-sm text-[#7e1219] mt-2">Sold out: remove it to check out</p>
+                      ) : (
+                        item.quantity >= item.product.stock && (
+                          <p className="text-xs text-gray-500 mt-2">
+                            Only {item.product.stock} available
+                          </p>
+                        )
+                      )}
 
                       {/* Move to Wishlist Button */}
                       <div className="mt-4 pt-4 border-t border-gray-100">
@@ -356,24 +388,42 @@ export default function CartPage() {
                   <Input
                     type="text"
                     placeholder="Enter code"
-                    value={couponCode}
-                    onChange={(e) => setCouponCode(e.target.value)}
-                    disabled={!!appliedCoupon}
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleApplyCoupon();
+                    }}
+                    disabled={!!storedCouponCode || isCheckingCoupon}
+                    aria-label="Coupon code"
                     className="flex-1"
                   />
                   <Button
                     onClick={handleApplyCoupon}
-                    disabled={!!appliedCoupon}
+                    disabled={!!storedCouponCode || isCheckingCoupon}
                     variant="outline"
                   >
-                    Apply
+                    {isCheckingCoupon ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Apply'}
                   </Button>
                 </div>
-                {appliedCoupon && (
+                {couponError && (
+                  <p className="text-xs text-red-600" role="alert">
+                    {couponError}
+                    {!isAuthenticated && (
+                      <>
+                        {' '}
+                        <Link href="/login?redirect=/cart" className="underline">
+                          Log in
+                        </Link>
+                      </>
+                    )}
+                  </p>
+                )}
+                {storedCouponCode && (
                   <div className="flex items-center justify-between text-xs bg-gray-100 border border-gray-200 p-3">
                     <span className="text-gray-700 font-light flex items-center gap-2">
                       <Tag className="h-3 w-3" />
-                      {appliedCoupon}
+                      {storedCouponCode}
+                      {!appliedCoupon && <span className="text-red-600">(not applied)</span>}
                     </span>
                     <button
                       onClick={handleRemoveCoupon}
@@ -391,13 +441,13 @@ export default function CartPage() {
               <div className="space-y-4 border-t border-gray-200 pt-6">
                 <div className="flex justify-between text-gray-600 font-light">
                   <span className="text-xs uppercase tracking-wider">Subtotal</span>
-                  <span className="text-sm">₹{subtotal.toLocaleString('en-IN')}</span>
+                  <span className="text-sm">{formatRupees(subtotal)}</span>
                 </div>
 
                 {discount > 0 && (
                   <div className="flex justify-between text-gray-600 font-light">
                     <span className="text-xs uppercase tracking-wider">Discount</span>
-                    <span className="text-sm">-₹{discount.toLocaleString('en-IN')}</span>
+                    <span className="text-sm">-{formatRupees(discount)}</span>
                   </div>
                 )}
 
@@ -407,22 +457,22 @@ export default function CartPage() {
                     {shipping === 0 ? (
                       <span className="text-gray-600 font-light">Free</span>
                     ) : (
-                      `₹${shipping.toLocaleString('en-IN')}`
+                      formatRupees(shipping)
                     )}
                   </span>
                 </div>
 
-                {/* {subtotal > 0 && subtotal < 3500 && (
+                {shipping > 0 && Number.isFinite(rules.freeShippingThreshold) && (
                   <p className="text-xs text-gray-500">
-                    Add ₹{(3500 - subtotal).toLocaleString('en-IN')} more for
-                    free shipping
+                    Add {formatRupees(rules.freeShippingThreshold - subtotal)} more for free shipping
                   </p>
-                )} */}
+                )}
 
                 <div className="flex justify-between text-base font-light text-gray-900 border-t border-gray-200 pt-4">
                   <span className="uppercase tracking-wider">Total</span>
-                  <span>₹{total.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                  <span>{formatRupees(total)}</span>
                 </div>
+                <p className="text-xs text-gray-500">{gstIncludedLine(tax)}</p>
               </div>
 
               {/* Action Buttons */}
@@ -453,10 +503,12 @@ export default function CartPage() {
                   <span className="text-gray-400">✓</span>
                   Secure checkout
                 </p>
-                <p className="flex items-center gap-2">
-                  <span className="text-gray-400">✓</span>
-                  Free shipping on orders over ₹3,500
-                </p>
+                {shippingLine && (
+                  <p className="flex items-center gap-2">
+                    <span className="text-gray-400">✓</span>
+                    {shippingLine}
+                  </p>
+                )}
                 <p className="flex items-center gap-2">
                   <span className="text-gray-400">✓</span>
                   Easy returns within 30 days

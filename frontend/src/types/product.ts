@@ -4,7 +4,8 @@ export interface Product {
   slug: string;
   description: string;
   shortDescription?: string;
-  category: string | Category;
+  // null when the category was deleted or never linked: always guard it (see lib/product.ts)
+  category: string | Category | null;
   subCategory?: string;
   price: number;
   comparePrice?: number;
