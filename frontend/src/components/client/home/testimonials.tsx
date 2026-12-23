@@ -76,7 +76,7 @@ export function Testimonials() {
             What Our Customers Say
           </h2>
           <p className="text-xs font-light uppercase tracking-wider" style={{ color: '#7e1219' }}>
-            Trusted by thousands for their special moments
+            In their own words
           </p>
         </motion.div>
 
