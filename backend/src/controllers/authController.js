@@ -3,6 +3,30 @@ const User = require('../models/User');
 const { generateToken, generateRefreshToken, generateRandomToken, hashToken } = require('../utils/tokenUtils');
 const logger = require('../utils/logger');
 const { sendWelcomeEmail, sendPasswordReset, sendVerificationEmail } = require('../utils/emailService');
+const { runInBackground } = require('../utils/backgroundTask');
+
+let warnedAutoVerifyInProduction = false;
+
+/**
+ * AUTO_VERIFY_EMAIL=true marks new accounts verified at once, for dev and staging where mail
+ * does not deliver. It is refused in production, where it would let anyone order from any address.
+ */
+const shouldAutoVerifyEmail = () => {
+  if (process.env.AUTO_VERIFY_EMAIL !== 'true') return false;
+  if (process.env.NODE_ENV === 'production') {
+    if (!warnedAutoVerifyInProduction) {
+      logger.warn('AUTO_VERIFY_EMAIL=true is ignored in production: new accounts must verify their email');
+      warnedAutoVerifyInProduction = true;
+    }
+    return false;
+  }
+  return true;
+};
+
+const PASSWORD_RESET_RESPONSE = {
+  success: true,
+  message: 'If an account exists with that email, a password reset link has been sent.',
+};
 
 // @desc    Register new user
 // @route   POST /api/auth/register
@@ -18,65 +42,52 @@ const register = async (req, res, next) => {
       throw new Error('User already exists with this email');
     }
 
-    // Create user
+    const autoVerify = shouldAutoVerifyEmail();
+    const verificationToken = autoVerify ? null : generateRandomToken();
+
+    // Create user, with its verification token, in one write
     const user = await User.create({
       fullName,
       email,
       password,
       phone,
+      isVerified: autoVerify,
+      ...(verificationToken
+        ? {
+            verificationToken: hashToken(verificationToken),
+            verificationTokenExpires: Date.now() + 24 * 60 * 60 * 1000, // 24 hours
+          }
+        : {}),
     });
 
-    if (user) {
-      // Generate verification token
-      const verificationToken = generateRandomToken();
-      user.verificationToken = hashToken(verificationToken);
-      user.verificationTokenExpires = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
-      await user.save();
-
-      // Send verification email
+    // Emails go out in the background: a slow or broken mail server must not hold up signup
+    if (verificationToken) {
       const verificationUrl = `${process.env.FRONTEND_URL}/verify-email?token=${verificationToken}`;
-      try {
-        await sendVerificationEmail(
-          { email: user.email, name: user.fullName },
-          verificationToken,
-          verificationUrl
-        );
-        logger.info(`Verification email sent to: ${user.email}`);
-      } catch (emailError) {
-        logger.error('Failed to send verification email:', emailError);
-        // Don't fail registration if email fails, but log it
-      }
-
-      // Send welcome email
-      try {
-        await sendWelcomeEmail({ email: user.email, name: user.fullName });
-        logger.info(`Welcome email sent to: ${user.email}`);
-      } catch (emailError) {
-        logger.error('Failed to send welcome email:', emailError);
-        // Don't fail registration if email fails
-      }
-
-      logger.info(`New user registered: ${user.email}`);
-
-      res.status(201).json({
-        success: true,
-        message: 'Registration successful. Please check your email to verify your account.',
-        data: {
-          user: {
-            id: user._id,
-            fullName: user.fullName,
-            email: user.email,
-            role: user.role,
-            isVerified: user.isVerified,
-          },
-          token: generateToken(user._id),
-          refreshToken: generateRefreshToken(user._id),
-        },
-      });
-    } else {
-      res.status(400);
-      throw new Error('Invalid user data');
+      runInBackground('Verification email', () =>
+        sendVerificationEmail({ email: user.email, name: user.fullName }, verificationToken, verificationUrl)
+      );
     }
+    runInBackground('Welcome email', () => sendWelcomeEmail({ email: user.email, name: user.fullName }));
+
+    logger.info(`New user registered: ${user._id}${autoVerify ? ' (auto-verified)' : ''}`);
+
+    res.status(201).json({
+      success: true,
+      message: autoVerify
+        ? 'Registration successful.'
+        : 'Registration successful. Please check your email to verify your account.',
+      data: {
+        user: {
+          id: user._id,
+          fullName: user.fullName,
+          email: user.email,
+          role: user.role,
+          isVerified: user.isVerified,
+        },
+        token: generateToken(user._id),
+        refreshToken: generateRefreshToken(user._id),
+      },
+    });
   } catch (error) {
     next(error);
   }
@@ -206,46 +217,22 @@ const forgotPassword = async (req, res, next) => {
     const { email } = req.body;
 
     const user = await User.findOne({ email });
-    if (!user) {
-      // Return success even if user doesn't exist (security best practice)
-      return res.status(200).json({
-        success: true,
-        message: 'If an account exists with that email, a password reset link has been sent.',
-      });
-    }
 
-    // Generate reset token
-    const resetToken = generateRandomToken();
-    user.resetPasswordToken = hashToken(resetToken);
-    user.resetPasswordExpires = Date.now() + 60 * 60 * 1000; // 1 hour
-    await user.save();
-
-    // Send password reset email
-    const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
-    try {
-      await sendPasswordReset(
-        { email: user.email, name: user.fullName },
-        resetToken,
-        resetUrl
-      );
-      logger.info(`Password reset email sent to: ${user.email}`);
-    } catch (emailError) {
-      logger.error('Failed to send password reset email:', emailError);
-      // Clear reset token if email fails
-      user.resetPasswordToken = undefined;
-      user.resetPasswordExpires = undefined;
+    // Same answer whether or not the account exists, and whether or not the mail goes out,
+    // so the endpoint cannot be used to find out which emails have accounts
+    if (user && user.isActive) {
+      const resetToken = generateRandomToken();
+      user.resetPasswordToken = hashToken(resetToken);
+      user.resetPasswordExpires = Date.now() + 60 * 60 * 1000; // 1 hour
       await user.save();
-      
-      return res.status(500).json({
-        success: false,
-        message: 'Failed to send password reset email. Please try again.',
-      });
+
+      const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
+      runInBackground('Password reset email', () =>
+        sendPasswordReset({ email: user.email, name: user.fullName }, resetToken, resetUrl)
+      );
     }
 
-    res.status(200).json({
-      success: true,
-      message: 'If an account exists with that email, a password reset link has been sent.',
-    });
+    res.status(200).json(PASSWORD_RESET_RESPONSE);
   } catch (error) {
     next(error);
   }

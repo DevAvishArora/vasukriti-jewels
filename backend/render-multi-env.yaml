@@ -36,6 +36,8 @@ services:
         sync: false
       - key: RAZORPAY_KEY_SECRET
         sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false  # From the Razorpay dashboard's webhook settings; marks orders paid from payment.captured / order.paid
       - key: EMAIL_HOST
         value: smtp.gmail.com
       - key: EMAIL_PORT
@@ -75,10 +77,16 @@ services:
         sync: false  # Use test key
       - key: RAZORPAY_KEY_SECRET
         sync: false  # Use test secret
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false  # Test-mode webhook secret
       - key: EMAIL_HOST
         value: smtp.ethereal.email
       - key: EMAIL_PORT
         value: 587
+      # Mail does not deliver here (Ethereal), so new accounts are marked verified at signup.
+      # The backend ignores this flag when NODE_ENV is production. Never set it on prod.
+      - key: AUTO_VERIFY_EMAIL
+        value: "true"
 
   # ==================== DEVELOPMENT ====================
   - type: web
@@ -114,7 +122,13 @@ services:
         sync: false  # Use test key
       - key: RAZORPAY_KEY_SECRET
         sync: false  # Use test secret
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false  # Test-mode webhook secret
       - key: EMAIL_HOST
         value: smtp.ethereal.email
       - key: EMAIL_PORT
         value: 587
+      # Mail does not deliver here (Ethereal), so new accounts are marked verified at signup.
+      # The backend ignores this flag when NODE_ENV is production. Never set it on prod.
+      - key: AUTO_VERIFY_EMAIL
+        value: "true"

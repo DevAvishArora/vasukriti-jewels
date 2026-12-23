@@ -9,7 +9,10 @@ const {
   getCustomerStats,
   deleteCustomer,
 } = require('../controllers/customerController');
-const { protect, admin } = require('../middleware/auth.middleware');
+const { protect, admin, adminOnly } = require('../middleware/auth.middleware');
+const { validate } = require('../middleware/validate.middleware');
+
+const validateCustomerId = [param('id').isMongoId().withMessage('Invalid customer ID')];
 
 // All routes are protected and require admin access
 router.use(protect);
@@ -28,16 +31,12 @@ router.get('/', getCustomers);
 // @route   GET /api/customers/:id
 // @desc    Get single customer with detailed info
 // @access  Private/Admin
-router.get(
-  '/:id',
-  [param('id').isMongoId().withMessage('Invalid customer ID')],
-  getCustomer
-);
+router.get('/:id', validateCustomerId, validate, getCustomer);
 
 // @route   GET /api/customers/:id/orders
 // @desc    Get customer's order history
 // @access  Private/Admin
-router.get('/:id/orders', getCustomerOrders);
+router.get('/:id/orders', validateCustomerId, validate, getCustomerOrders);
 
 // @route   PUT /api/customers/:id/status
 // @desc    Update customer status (active/inactive)
@@ -45,19 +44,16 @@ router.get('/:id/orders', getCustomerOrders);
 router.put(
   '/:id/status',
   [
-    param('id').isMongoId().withMessage('Invalid customer ID'),
+    ...validateCustomerId,
     body('isActive').isBoolean().withMessage('isActive must be a boolean'),
   ],
+  validate,
   updateCustomerStatus
 );
 
 // @route   DELETE /api/customers/:id
 // @desc    Delete (deactivate) customer
-// @access  Private/Admin
-router.delete(
-  '/:id',
-  [param('id').isMongoId().withMessage('Invalid customer ID')],
-  deleteCustomer
-);
+// @access  Private/Admin (not staff)
+router.delete('/:id', adminOnly, validateCustomerId, validate, deleteCustomer);
 
 module.exports = router;

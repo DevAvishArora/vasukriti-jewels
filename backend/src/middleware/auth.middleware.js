@@ -36,7 +36,6 @@ const protect = async (req, res, next) => {
 
       next();
     } catch (error) {
-      console.error('Auth error:', error.message);
       return res.status(401).json({
         success: false,
         message: error.name === 'TokenExpiredError' 
@@ -52,16 +51,51 @@ const protect = async (req, res, next) => {
   }
 };
 
-// Admin middleware
+/**
+ * Roles that may use the admin panel. 'staff' runs the shop (catalogue, orders, CMS)
+ * but cannot manage users or settings: those routes use adminOnly.
+ */
+const PANEL_ROLES = ['admin', 'staff'];
+
+const isPanelUser = (user) => Boolean(user && PANEL_ROLES.includes(user.role));
+
+// Admin panel middleware: admin or staff
 const admin = (req, res, next) => {
-  if (req.user && req.user.role === 'admin') {
-    next();
-  } else {
-    return res.status(403).json({
-      success: false,
-      message: 'Not authorized as admin',
-    });
+  if (isPanelUser(req.user)) {
+    return next();
   }
+  return res.status(403).json({
+    success: false,
+    message: 'Not authorized as admin',
+  });
 };
 
-module.exports = { protect, admin };
+// Admin-only middleware: user management and store settings
+const adminOnly = (req, res, next) => {
+  if (req.user && req.user.role === 'admin') {
+    return next();
+  }
+  return res.status(403).json({
+    success: false,
+    message: 'Not authorized as admin',
+  });
+};
+
+/**
+ * Sets req.user when a valid, active user's Bearer token is present, and otherwise carries on
+ * as an anonymous request. Never fails the request: public routes use it to show admins more.
+ */
+const optionalAuth = async (req, res, next) => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return next();
+  try {
+    const decoded = jwt.verify(header.split(' ')[1], process.env.JWT_SECRET);
+    const user = await User.findById(decoded.id).select('-password');
+    if (user && user.isActive) req.user = user;
+  } catch {
+    // An invalid or expired token is treated as anonymous
+  }
+  return next();
+};
+
+module.exports = { protect, admin, adminOnly, optionalAuth, isPanelUser, PANEL_ROLES };

@@ -12,7 +12,46 @@ const {
   getProfile,
   changePassword,
 } = require('../controllers/userController');
-const { protect, admin } = require('../middleware/auth.middleware');
+const { body, param } = require('express-validator');
+const { protect, adminOnly } = require('../middleware/auth.middleware');
+const { validate } = require('../middleware/validate.middleware');
+const { USER_ROLES } = require('../models/User');
+
+const validateProfile = [
+  body('fullName')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Full name must be between 2 and 100 characters'),
+  // Normalised the same way as at registration, so one mailbox cannot back two accounts
+  body('email')
+    .optional()
+    .isString()
+    .trim()
+    .isEmail()
+    .withMessage('Please provide a valid email')
+    .normalizeEmail(),
+  body('phone').optional({ values: 'null' }).isString().trim().isLength({ max: 20 }),
+];
+
+const validateUserId = [param('id').isMongoId().withMessage('Invalid user ID')];
+
+const validateCreateUser = [
+  body('fullName').isString().trim().notEmpty().withMessage('Full name is required'),
+  body('email').isString().trim().isEmail().withMessage('Please provide a valid email').normalizeEmail(),
+  body('password')
+    .isString()
+    .isLength({ min: 6, max: 128 })
+    .withMessage('Password must be between 6 and 128 characters'),
+  body('role').isIn(['admin', 'staff']).withMessage('Role must be admin or staff'),
+];
+
+const validateUpdateUser = [
+  ...validateUserId,
+  body('email').optional().isString().trim().isEmail().withMessage('Please provide a valid email').normalizeEmail(),
+  body('role').optional().isIn(USER_ROLES).withMessage(`Role must be one of: ${USER_ROLES.join(', ')}`),
+];
 
 // All routes require authentication and admin role
 router.use(protect);
@@ -20,27 +59,27 @@ router.use(protect);
 // Profile routes (for authenticated users, must be before admin middleware)
 router.route('/profile')
   .get(getProfile)
-  .put(updateProfile);
+  .put(validateProfile, validate, updateProfile);
 
 // Change password route
 router.put('/change-password', changePassword);
 
-// Admin-only routes
-router.use(admin);
+// User management is admin-only: staff run the shop but do not manage accounts
+router.use(adminOnly);
 
 // Stats route (must be before :id routes)
 router.get('/stats', getUserStats);
 
 // Main CRUD routes
-router.route('/').get(getAllUsers).post(createUser);
+router.route('/').get(getAllUsers).post(validateCreateUser, validate, createUser);
 
 router
   .route('/:id')
-  .get(getUserById)
-  .put(updateUser)
-  .delete(deleteUser);
+  .get(validateUserId, validate, getUserById)
+  .put(validateUpdateUser, validate, updateUser)
+  .delete(validateUserId, validate, deleteUser);
 
 // Toggle active status
-router.patch('/:id/toggle-status', toggleUserStatus);
+router.patch('/:id/toggle-status', validateUserId, validate, toggleUserStatus);
 
 module.exports = router;

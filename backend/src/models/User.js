@@ -1,5 +1,8 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
+const isEmail = require('validator/lib/isEmail');
+
+const USER_ROLES = ['customer', 'staff', 'admin'];
 
 const addressSchema = new mongoose.Schema({
   label: {
@@ -51,10 +54,11 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      match: [
-        /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/,
-        'Please provide a valid email',
-      ],
+      // validator's isEmail accepts plus-addresses and long TLDs (.store, .online)
+      validate: {
+        validator: (value) => isEmail(value),
+        message: 'Please provide a valid email',
+      },
     },
     password: {
       type: String,
@@ -72,7 +76,7 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['customer', 'admin'],
+      enum: USER_ROLES,
       default: 'customer',
     },
     addresses: [addressSchema],
@@ -90,10 +94,11 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    verificationToken: String,
-    verificationTokenExpires: Date,
-    resetPasswordToken: String,
-    resetPasswordExpires: Date,
+    // Token hashes never leave the server: select: false keeps them out of every response
+    verificationToken: { type: String, select: false },
+    verificationTokenExpires: { type: Date, select: false },
+    resetPasswordToken: { type: String, select: false },
+    resetPasswordExpires: { type: Date, select: false },
   },
   {
     timestamps: true,
@@ -138,3 +143,4 @@ userSchema.pre('save', function () {
 const User = mongoose.model('User', userSchema);
 
 module.exports = User;
+module.exports.USER_ROLES = USER_ROLES;

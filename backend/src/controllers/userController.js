@@ -1,5 +1,15 @@
 const User = require('../models/User');
 const Order = require('../models/Order');
+const logger = require('../utils/logger');
+const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
+const { generateRandomToken, hashToken } = require('../utils/tokenUtils');
+const { sendVerificationEmail } = require('../utils/emailService');
+const { runInBackground } = require('../utils/backgroundTask');
+const normalizeEmail = require('validator/lib/normalizeEmail');
+
+const { USER_ROLES } = User;
+const STAFF_ROLES = ['admin', 'staff'];
+const USER_SORT_FIELDS = ['createdAt', 'updatedAt', 'fullName', 'email', 'role'];
 
 /**
  * @desc    Get all users with filters (admin only)
@@ -8,20 +18,13 @@ const Order = require('../models/Order');
  */
 exports.getAllUsers = async (req, res, next) => {
   try {
-  const {
-    page = 1,
-    limit = 20,
-    role,
-    isActive,
-    search,
-    sortBy = 'createdAt',
-    order = 'desc',
-  } = req.query;
+  const { role, isActive, search, sortBy = 'createdAt', order = 'desc' } = req.query;
+  const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 20 });
 
   const query = {};
 
   // Role filter
-  if (role) {
+  if (typeof role === 'string' && USER_ROLES.includes(role)) {
     query.role = role;
   }
 
@@ -31,22 +34,23 @@ exports.getAllUsers = async (req, res, next) => {
   }
 
   // Search by name or email
-  if (search) {
+  const pattern = escapeRegex(search);
+  if (pattern) {
     query.$or = [
-      { fullName: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
-      { phone: { $regex: search, $options: 'i' } },
+      { fullName: { $regex: pattern, $options: 'i' } },
+      { email: { $regex: pattern, $options: 'i' } },
+      { phone: { $regex: pattern, $options: 'i' } },
     ];
   }
 
-  const skip = (Number.parseInt(page) - 1) * Number.parseInt(limit);
   const sortOrder = order === 'desc' ? -1 : 1;
+  const sortField = USER_SORT_FIELDS.includes(sortBy) ? sortBy : 'createdAt';
 
   const [users, total] = await Promise.all([
     User.find(query)
-      .select('-password -refreshToken')
-      .sort({ [sortBy]: sortOrder })
-      .limit(Number.parseInt(limit))
+      .select('-password')
+      .sort({ [sortField]: sortOrder })
+      .limit(limit)
       .skip(skip)
       .lean(),
     User.countDocuments(query),
@@ -57,10 +61,10 @@ exports.getAllUsers = async (req, res, next) => {
     data: {
       users,
       pagination: {
-        current: Number.parseInt(page),
-        pages: Math.ceil(total / Number.parseInt(limit)),
+        current: page,
+        pages: Math.ceil(total / limit),
         total,
-        limit: Number.parseInt(limit),
+        limit,
       },
     },
   });
@@ -77,7 +81,7 @@ exports.getAllUsers = async (req, res, next) => {
 exports.getUserById = async (req, res, next) => {
   try {
   const user = await User.findById(req.params.id)
-    .select('-password -refreshToken')
+    .select('-password')
     .lean();
 
   if (!user) {
@@ -94,7 +98,7 @@ exports.getUserById = async (req, res, next) => {
         totalOrders: { $sum: 1 },
         totalSpent: { $sum: '$totalAmount' },
         completedOrders: {
-          $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] },
+          $sum: { $cond: [{ $eq: ['$orderStatus', 'delivered'] }, 1, 0] },
         },
       },
     },
@@ -110,7 +114,7 @@ exports.getUserById = async (req, res, next) => {
   const recentOrders = await Order.find({ user: user._id })
     .sort({ createdAt: -1 })
     .limit(5)
-    .select('orderNumber totalAmount status createdAt')
+    .select('orderNumber totalAmount orderStatus paymentStatus createdAt')
     .lean();
 
   res.status(200).json({
@@ -143,7 +147,7 @@ exports.createUser = async (req, res, next) => {
   }
 
   // Only allow creating admin/staff users through this endpoint
-  if (!['admin', 'staff'].includes(role)) {
+  if (!STAFF_ROLES.includes(role)) {
     res.status(400);
     throw new Error('Can only create admin or staff users through this endpoint');
   }
@@ -155,12 +159,11 @@ exports.createUser = async (req, res, next) => {
     password,
     role,
     isActive: isActive === undefined ? true : isActive,
-    isEmailVerified: true, // Admin-created users are pre-verified
+    isVerified: true, // Admin-created users are pre-verified
   });
 
   const userResponse = user.toObject();
   delete userResponse.password;
-  delete userResponse.refreshToken;
 
   res.status(201).json({
     success: true,
@@ -178,7 +181,9 @@ exports.createUser = async (req, res, next) => {
  */
 exports.updateUser = async (req, res, next) => {
   try {
-  const { fullName, email, phone, role, isActive, isEmailVerified } = req.body;
+  const { fullName, email, phone, role, isActive } = req.body;
+  // The admin UI sends isEmailVerified; the schema field is isVerified
+  const isVerified = req.body.isVerified ?? req.body.isEmailVerified;
 
   const user = await User.findById(req.params.id);
 
@@ -187,8 +192,13 @@ exports.updateUser = async (req, res, next) => {
     throw new Error('User not found');
   }
 
+  if (role !== undefined && !USER_ROLES.includes(role)) {
+    res.status(400);
+    throw new Error(`Role must be one of: ${USER_ROLES.join(', ')}`);
+  }
+
   // Prevent admin from demoting themselves
-  if (user._id.toString() === req.user._id.toString() && role !== 'admin') {
+  if (user._id.toString() === req.user._id.toString() && role !== undefined && role !== 'admin') {
     res.status(400);
     throw new Error('Cannot change your own admin role');
   }
@@ -199,13 +209,12 @@ exports.updateUser = async (req, res, next) => {
   if (phone) user.phone = phone;
   if (role) user.role = role;
   if (isActive !== undefined) user.isActive = isActive;
-  if (isEmailVerified !== undefined) user.isEmailVerified = isEmailVerified;
+  if (isVerified !== undefined) user.isVerified = isVerified;
 
   await user.save();
 
   const userResponse = user.toObject();
   delete userResponse.password;
-  delete userResponse.refreshToken;
 
   res.status(200).json({
     success: true,
@@ -322,7 +331,7 @@ exports.getUserStats = async (req, res, next) => {
         verifiedVsUnverified: [
           {
             $group: {
-              _id: '$isEmailVerified',
+              _id: '$isVerified',
               count: { $sum: 1 },
             },
           },
@@ -366,7 +375,7 @@ exports.getUserStats = async (req, res, next) => {
  */
 exports.getProfile = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id).select('-password -refreshToken');
+    const user = await User.findById(req.user._id).select('-password');
     
     if (!user) {
       return res.status(404).json({
@@ -391,10 +400,18 @@ exports.getProfile = async (req, res, next) => {
  */
 exports.updateProfile = async (req, res, next) => {
   try {
+    // email arrives trimmed and normalised by the route's validator, like at registration
     const { fullName, email, phone } = req.body;
 
-    // Check if email is being changed and if it's already taken
-    if (email && email !== req.user.email) {
+    const update = {};
+    if (fullName !== undefined) update.fullName = fullName;
+    if (phone !== undefined) update.phone = phone;
+
+    let verificationToken = null;
+    // Accounts made before normalisation may hold the un-normalised form of the same address
+    const emailChanged =
+      email !== undefined && email !== req.user.email && email !== normalizeEmail(req.user.email || '');
+    if (emailChanged) {
       const emailExists = await User.findOne({ email, _id: { $ne: req.user._id } });
       if (emailExists) {
         return res.status(400).json({
@@ -402,20 +419,18 @@ exports.updateProfile = async (req, res, next) => {
           message: 'Email already in use',
         });
       }
+      // A new address must be proven again before the account can order
+      verificationToken = generateRandomToken();
+      update.email = email;
+      update.isVerified = false;
+      update.verificationToken = hashToken(verificationToken);
+      update.verificationTokenExpires = Date.now() + 24 * 60 * 60 * 1000;
     }
 
-    const user = await User.findByIdAndUpdate(
-      req.user._id,
-      {
-        fullName,
-        email,
-        phone,
-      },
-      {
-        returnDocument: 'after',
-        runValidators: true,
-      }
-    ).select('-password -refreshToken');
+    const user = await User.findByIdAndUpdate(req.user._id, update, {
+      returnDocument: 'after',
+      runValidators: true,
+    }).select('-password');
 
     if (!user) {
       return res.status(404).json({
@@ -424,10 +439,20 @@ exports.updateProfile = async (req, res, next) => {
       });
     }
 
+    if (verificationToken) {
+      const verificationUrl = `${process.env.FRONTEND_URL}/verify-email?token=${verificationToken}`;
+      runInBackground('Verification email after email change', () =>
+        sendVerificationEmail({ email: user.email, name: user.fullName }, verificationToken, verificationUrl)
+      );
+      logger.info(`User ${user._id} changed email; verification required again`);
+    }
+
     res.status(200).json({
       success: true,
       data: { user },
-      message: 'Profile updated successfully',
+      message: emailChanged
+        ? 'Profile updated. Please verify your new email address.'
+        : 'Profile updated successfully',
     });
   } catch (error) {
     next(error);
