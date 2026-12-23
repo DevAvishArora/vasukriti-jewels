@@ -28,7 +28,6 @@ interface PromotionalBar {
 
 export default function PromotionalBar() {
   const [isVisible, setIsVisible] = useState(true);
-  const [scrolled, setScrolled] = useState(false);
   const [barData, setBarData] = useState<PromotionalBar | null>(null);
   const [loading, setLoading] = useState(true);
   const [currentMessageIndex, setCurrentMessageIndex] = useState(0);
@@ -50,14 +49,6 @@ export default function PromotionalBar() {
     fetchPromotionalBar();
   }, []);
 
-  useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 50);
-    };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
   // Rotating message interval
   useEffect(() => {
     if (!barData || barData.design.type !== 'rotating') return;
@@ -69,8 +60,9 @@ export default function PromotionalBar() {
     return () => clearInterval(interval);
   }, [barData]);
 
-  // Don't render if no data, loading, not visible, or scrolled
-  if (loading || !barData || !isVisible || scrolled) return null;
+  // The bar stays in the page and scrolls away with it. It used to unmount after 50px of
+  // scrolling, which pulled the whole page up by its height and could flip back and forth
+  if (loading || !barData || !isVisible) return null;
 
   const messages = barData.messages.map(msg => 
     `${msg.icon ? msg.icon + ' ' : ''}${msg.text}`

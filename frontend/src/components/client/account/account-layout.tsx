@@ -92,7 +92,7 @@ function AccountShell({ children }: { readonly children: React.ReactNode }) {
         {/* Page Header */}
         <div className="mb-12">
           <h1 className="text-3xl font-light tracking-wide text-gray-900 mb-2">My Account</h1>
-          <p className="text-sm font-light uppercase tracking-wider text-gray-400">
+          <p className="text-sm font-light uppercase tracking-wider text-gray-500">
             Manage your account, orders, and preferences
           </p>
         </div>
@@ -114,7 +114,7 @@ function AccountShell({ children }: { readonly children: React.ReactNode }) {
                     <p className="font-light text-gray-900 truncate tracking-wide">
                       {user?.fullName}
                     </p>
-                    <p className="text-xs font-light text-gray-400 truncate">
+                    <p className="text-xs font-light text-gray-500 truncate">
                       {user?.email}
                     </p>
                   </div>
@@ -155,7 +155,8 @@ function AccountShell({ children }: { readonly children: React.ReactNode }) {
           </div>
 
           {/* Mobile Menu Button */}
-          <div className="lg:hidden fixed bottom-4 right-4 z-50">
+          {/* Above the phone bottom navigation (h-16), not on top of its Account tab */}
+          <div className="lg:hidden fixed bottom-20 right-4 z-50">
             <button
               type="button"
               aria-label={mobileMenuOpen ? 'Close account menu' : 'Account menu'}
@@ -202,7 +203,7 @@ function AccountShell({ children }: { readonly children: React.ReactNode }) {
                       <p className="font-light text-gray-900 truncate tracking-wide">
                         {user?.fullName}
                       </p>
-                      <p className="text-xs font-light text-gray-400 truncate">
+                      <p className="text-xs font-light text-gray-500 truncate">
                         {user?.email}
                       </p>
                     </div>

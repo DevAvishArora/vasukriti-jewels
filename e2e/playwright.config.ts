@@ -18,6 +18,9 @@ export default defineConfig({
     ? [['list'], ['html', { open: 'never' }], ['github']]
     : [['list'], ['html', { open: 'never' }]],
   use: {
+    // Smooth scrolling and CSS motion are off, as for a visitor who asks for reduced motion:
+    // an element that is still scrolling into view cannot be clicked reliably
+    reducedMotion: 'reduce',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     actionTimeout: 15_000,
