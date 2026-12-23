@@ -1,4 +1,7 @@
 const Product = require('../models/Product');
+const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
+
+const INVENTORY_SORTS = ['stock', 'name', 'sku', 'price', 'createdAt', 'updatedAt'];
 
 /**
  * @desc    Get inventory overview with low stock alerts
@@ -8,14 +11,13 @@ const Product = require('../models/Product');
 exports.getInventoryOverview = async (req, res, next) => {
   try {
     const {
-      page = 1,
-      limit = 20,
-      category,
+                  category,
       stockStatus,
       search,
-      sortBy = 'stockQuantity',
+      sortBy = 'stock',
       order = 'asc',
     } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 20 });
 
     const query = {};
 
@@ -34,21 +36,20 @@ exports.getInventoryOverview = async (req, res, next) => {
     }
 
     // Search filter
-    if (search) {
+    const pattern = escapeRegex(search);
+    if (pattern) {
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { sku: { $regex: search, $options: 'i' } },
+        { name: { $regex: pattern, $options: 'i' } },
+        { sku: { $regex: pattern, $options: 'i' } },
       ];
     }
-
-    const skip = (Number.parseInt(page) - 1) * Number.parseInt(limit);
     const sortOrder = order === 'desc' ? -1 : 1;
 
     const [products, total, stats] = await Promise.all([
       Product.find(query)
         .populate('category', 'name')
-        .sort({ [sortBy]: sortOrder })
-        .limit(Number.parseInt(limit))
+        .sort({ [INVENTORY_SORTS.includes(sortBy) ? sortBy : 'stock']: sortOrder })
+        .limit(limit)
         .skip(skip)
         .lean(),
       Product.countDocuments(query),
@@ -90,10 +91,10 @@ exports.getInventoryOverview = async (req, res, next) => {
         products,
         stats: inventoryStats,
         pagination: {
-          current: Number.parseInt(page),
-          pages: Math.ceil(total / Number.parseInt(limit)),
+          current: page,
+          pages: Math.ceil(total / limit),
           total,
-          limit: Number.parseInt(limit),
+          limit: limit,
         },
       },
     });

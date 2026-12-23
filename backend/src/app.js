@@ -5,10 +5,22 @@ const morgan = require('morgan');
 const compression = require('compression');
 const cookieParser = require('cookie-parser');
 const { notFound, errorHandler } = require('./middleware/error.middleware');
-const { apiLimiter } = require('./middleware/rateLimit.middleware');
+const {
+  apiLimiter,
+  loginIpLimiter,
+  registerLimiter,
+  passwordResetLimiter,
+  resendVerificationLimiter,
+} = require('./middleware/rateLimit.middleware');
+const { invalidateCacheOnWrite } = require('./middleware/cache.middleware');
 const logger = require('./utils/logger');
 
 const app = express();
+
+// Render puts exactly one proxy hop in front of the app and appends the client address to
+// X-Forwarded-For. Trusting one hop makes req.ip the real client, so rate limits are per client.
+// Do not use `true`: then any client could pick its own IP by sending X-Forwarded-For.
+app.set('trust proxy', 1);
 
 // Compression middleware - compress all responses
 app.use(compression());
@@ -36,11 +48,25 @@ app.use(cors({
     if (allowedOrigins.indexOf(origin) !== -1 || origin.endsWith('.vercel.app') || origin.endsWith('.vasukriti.store')) {
       callback(null, true);
     } else {
-      callback(new Error('Not allowed by CORS'));
+      const error = new Error('Not allowed by CORS');
+      error.status = 403;
+      callback(error);
     }
   },
   credentials: true,
 }));
+
+// Rate limiting, before the body parsers so that malformed or oversized bodies count too.
+// Login adds a second, per-account limiter after parsing (routes/auth.routes.js).
+app.use('/api', apiLimiter);
+app.post('/api/auth/register', registerLimiter);
+app.post('/api/auth/login', loginIpLimiter);
+app.post(['/api/auth/forgot-password', '/api/auth/reset-password'], passwordResetLimiter);
+app.post('/api/auth/resend-verification', resendVerificationLimiter);
+
+// Razorpay signs the exact bytes it sends, so the webhook keeps its raw body.
+// express.json() below then skips this request because its body is already read.
+app.post('/api/payment/webhook', express.raw({ type: '*/*', limit: '1mb' }));
 
 app.use(express.json()); // Body parser
 app.use(express.urlencoded({ extended: true }));
@@ -57,9 +83,6 @@ if (process.env.NODE_ENV === 'development') {
   }));
 }
 
-// Rate limiting
-app.use('/api', apiLimiter);
-
 // Health check routes (before auth middleware)
 app.use('/api', require('./routes/health.routes'));
 
@@ -75,6 +98,9 @@ app.get('/health', (req, res) => {
 // Routes
 // Every route below needs the database: fail fast with 503 while it is down
 app.use('/api', require('./middleware/requireDatabase.middleware'));
+
+// Drop cached public responses after any successful write that makes them stale
+app.use('/api', invalidateCacheOnWrite);
 
 app.use('/api/auth', require('./routes/auth.routes'));
 app.use('/api/products', require('./routes/product.routes'));

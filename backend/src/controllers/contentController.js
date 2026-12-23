@@ -1,6 +1,7 @@
 const HeroSection = require('../models/HeroSection');
 const StaticContent = require('../models/StaticContent');
 const FAQ = require('../models/FAQ');
+const { parsePagination } = require('../utils/queryHelpers');
 
 // ==================== HERO SECTION ====================
 
@@ -332,14 +333,15 @@ exports.getActiveFAQs = async (req, res) => {
 // Get all FAQs (Admin)
 exports.getAllFAQs = async (req, res) => {
   try {
-    const { category, page = 1, limit = 50 } = req.query;
-    
-    const query = category ? { category } : {};
+    const { category } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 50 });
+
+    const query = typeof category === 'string' && category ? { category } : {};
 
     const faqs = await FAQ.find(query)
       .sort({ category: 1, order: 1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .limit(limit)
+      .skip(skip);
 
     const count = await FAQ.countDocuments(query);
 

@@ -8,6 +8,7 @@ const {
   setDefaultAddress,
 } = require('../controllers/addressController');
 const { protect } = require('../middleware/auth.middleware');
+const { validate } = require('../middleware/validate.middleware');
 
 const router = express.Router();
 
@@ -55,10 +56,10 @@ router.use(protect);
 // Routes
 router.route('/')
   .get(getAddresses)
-  .post(validateAddress, addAddress);
+  .post(validateAddress, validate, addAddress);
 
 router.route('/:id')
-  .put(updateAddress)
+  .put(validateAddress, validate, updateAddress)
   .delete(deleteAddress);
 
 router.patch('/:id/set-default', setDefaultAddress);

@@ -11,7 +11,8 @@ const {
   resendVerificationEmail,
 } = require('../controllers/authController');
 const { protect } = require('../middleware/auth.middleware');
-const { authLimiter } = require('../middleware/rateLimit.middleware');
+const { loginLimiter } = require('../middleware/rateLimit.middleware');
+const { validate } = require('../middleware/validate.middleware');
 
 const router = express.Router();
 
@@ -31,13 +32,17 @@ const validateRegister = [
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
   body('password')
+    .isString()
+    .withMessage('Password is required')
     .notEmpty()
     .withMessage('Password is required')
-    .isLength({ min: 6 })
-    .withMessage('Password must be at least 6 characters'),
+    .isLength({ min: 6, max: 128 })
+    .withMessage('Password must be between 6 and 128 characters'),
   body('phone')
-    .optional()
+    .optional({ values: 'falsy' })
     .trim()
+    // The signup form allows spaces, dashes and brackets: drop them before checking
+    .customSanitizer((value) => (typeof value === 'string' ? value.replace(/[\s()-]/g, '') : value))
     .isMobilePhone('en-IN')
     .withMessage('Please provide a valid phone number'),
 ];
@@ -50,7 +55,7 @@ const validateLogin = [
     .isEmail()
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
-  body('password').notEmpty().withMessage('Password is required'),
+  body('password').isString().notEmpty().withMessage('Password is required'),
 ];
 
 const validateForgotPassword = [
@@ -64,22 +69,29 @@ const validateForgotPassword = [
 ];
 
 const validateResetPassword = [
-  body('token').notEmpty().withMessage('Reset token is required'),
+  body('token').isString().notEmpty().withMessage('Reset token is required'),
   body('newPassword')
+    .isString()
+    .withMessage('New password is required')
     .notEmpty()
     .withMessage('New password is required')
-    .isLength({ min: 6 })
-    .withMessage('Password must be at least 6 characters'),
+    .isLength({ min: 6, max: 128 })
+    .withMessage('Password must be between 6 and 128 characters'),
+];
+
+const validateRefreshToken = [
+  body('refreshToken').isString().notEmpty().withMessage('Refresh token is required'),
 ];
 
 // Routes
-router.post('/register', authLimiter, validateRegister, register);
-router.post('/login', authLimiter, validateLogin, login);
+// The per-IP limiters for these routes run in app.js, before the body is parsed
+router.post('/register', validateRegister, validate, register);
+router.post('/login', validateLogin, validate, loginLimiter, login);
 router.get('/me', protect, getMe);
-router.post('/refresh-token', refreshToken);
-router.post('/forgot-password', authLimiter, validateForgotPassword, forgotPassword);
-router.post('/reset-password', authLimiter, validateResetPassword, resetPassword);
+router.post('/refresh-token', validateRefreshToken, validate, refreshToken);
+router.post('/forgot-password', validateForgotPassword, validate, forgotPassword);
+router.post('/reset-password', validateResetPassword, validate, resetPassword);
 router.get('/verify-email/:token', verifyEmail);
-router.post('/resend-verification', protect, authLimiter, resendVerificationEmail);
+router.post('/resend-verification', protect, resendVerificationEmail);
 
 module.exports = router;

@@ -1,6 +1,11 @@
+const mongoose = require('mongoose');
 const Review = require('../models/Review');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
+const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
+
+const PRODUCT_REVIEW_SORTS = ['createdAt', 'rating', 'helpful'];
+const REVIEW_SORTS = ['createdAt', 'updatedAt', 'rating', 'status'];
 
 /**
  * @desc    Get all reviews with filters
@@ -10,15 +15,14 @@ const Order = require('../models/Order');
 exports.getAllReviews = async (req, res, next) => {
   try {
     const {
-      page = 1,
-      limit = 20,
-      status,
+                  status,
       rating,
       search,
       product,
       sortBy = 'createdAt',
       order = 'desc',
     } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 20 });
 
     const query = {};
 
@@ -38,22 +42,23 @@ exports.getAllReviews = async (req, res, next) => {
     }
 
     // Search filter
-    if (search) {
+    const pattern = escapeRegex(search);
+    if (pattern) {
       query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { comment: { $regex: search, $options: 'i' } },
+        { title: { $regex: pattern, $options: 'i' } },
+        { comment: { $regex: pattern, $options: 'i' } },
       ];
     }
 
-    const skip = (Number.parseInt(page) - 1) * Number.parseInt(limit);
     const sortOrder = order === 'desc' ? -1 : 1;
+    const sortField = REVIEW_SORTS.includes(sortBy) ? sortBy : 'createdAt';
 
     const [reviews, total] = await Promise.all([
       Review.find(query)
         .populate('user', 'fullName email')
         .populate('product', 'name images')
-        .sort({ [sortBy]: sortOrder })
-        .limit(Number.parseInt(limit))
+        .sort({ [sortField]: sortOrder })
+        .limit(limit)
         .skip(skip)
         .lean(),
       Review.countDocuments(query),
@@ -64,10 +69,10 @@ exports.getAllReviews = async (req, res, next) => {
       data: {
         reviews,
         pagination: {
-          current: Number.parseInt(page),
-          pages: Math.ceil(total / Number.parseInt(limit)),
+          current: page,
+          pages: Math.ceil(total / limit),
           total,
-          limit: Number.parseInt(limit),
+          limit: limit,
         },
       },
     });
@@ -135,17 +140,19 @@ exports.createReview = async (req, res, next) => {
     let isVerifiedPurchase = false;
     let order = null;
 
-    if (orderId) {
-      order = await Order.findOne({
-        _id: orderId,
-        user: req.user._id,
-        'items.product': product,
-        status: 'delivered',
-      });
-
-      if (order) {
-        isVerifiedPurchase = true;
-      }
+    // A delivered order of this product by this user makes the review a verified purchase.
+    // orderId, when sent and valid, picks that order; otherwise any delivered order counts.
+    const purchaseQuery = {
+      user: req.user._id,
+      'items.product': product,
+      orderStatus: 'delivered',
+    };
+    if (orderId && mongoose.isValidObjectId(orderId)) {
+      purchaseQuery._id = orderId;
+    }
+    order = await Order.findOne(purchaseQuery).select('_id');
+    if (order) {
+      isVerifiedPurchase = true;
     }
 
     const review = await Review.create({
@@ -291,16 +298,16 @@ exports.deleteReview = async (req, res, next) => {
  */
 exports.getProductReviews = async (req, res, next) => {
   try {
-    const { page = 1, limit = 10, sortBy = 'createdAt' } = req.query;
-
-    const skip = (Number.parseInt(page) - 1) * Number.parseInt(limit);
+    const { sortBy = 'createdAt' } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10 });
+    const sortField = PRODUCT_REVIEW_SORTS.includes(sortBy) ? sortBy : 'createdAt';
 
     const [reviews, total] = await Promise.all([
       Review.find({ product: req.params.productId, status: 'approved' })
         .populate('user', 'fullName')
         .populate('adminResponse.respondedBy', 'fullName')
-        .sort({ [sortBy]: -1 })
-        .limit(Number.parseInt(limit))
+        .sort({ [sortField]: -1 })
+        .limit(limit)
         .skip(skip)
         .lean(),
       Review.countDocuments({
@@ -314,10 +321,10 @@ exports.getProductReviews = async (req, res, next) => {
       data: {
         reviews,
         pagination: {
-          current: Number.parseInt(page),
-          pages: Math.ceil(total / Number.parseInt(limit)),
+          current: page,
+          pages: Math.ceil(total / limit),
           total,
-          limit: Number.parseInt(limit),
+          limit: limit,
         },
       },
     });

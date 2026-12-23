@@ -1,4 +1,5 @@
 const Contact = require('../models/Contact');
+const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
 
 // @desc    Submit contact form
 // @route   POST /api/contact
@@ -42,7 +43,8 @@ exports.submitContactForm = async (req, res) => {
 // @access  Private/Admin
 exports.getAllContacts = async (req, res) => {
   try {
-    const { status, page = 1, limit = 20, search } = req.query;
+    const { status, search } = req.query;
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 20 });
 
     const query = {};
     
@@ -50,19 +52,20 @@ exports.getAllContacts = async (req, res) => {
       query.status = status;
     }
 
-    if (search) {
+    const pattern = escapeRegex(search);
+    if (pattern) {
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { subject: { $regex: search, $options: 'i' } },
+        { name: { $regex: pattern, $options: 'i' } },
+        { email: { $regex: pattern, $options: 'i' } },
+        { subject: { $regex: pattern, $options: 'i' } },
       ];
     }
 
     const contacts = await Contact.find(query)
       .populate('respondedBy', 'name email')
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .limit(limit)
+      .skip(skip);
 
     const total = await Contact.countDocuments(query);
 
@@ -70,8 +73,8 @@ exports.getAllContacts = async (req, res) => {
       success: true,
       data: contacts,
       pagination: {
-        page: Number.parseInt(page),
-        limit: Number.parseInt(limit),
+        page: page,
+        limit: limit,
         total,
         pages: Math.ceil(total / limit),
       },

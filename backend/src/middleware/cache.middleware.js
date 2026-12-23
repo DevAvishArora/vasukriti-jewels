@@ -64,8 +64,9 @@ const cacheService = new CacheService();
  */
 const cache = (duration = 300, keyGenerator = null) => {
   return (req, res, next) => {
-    // Skip cache for admin requests and mutations
-    if (req.method !== 'GET' || req.user?.role === 'admin') {
+    // Only anonymous GETs share the cache. A request with an Authorization header
+    // (an admin editing, a customer's own view) always reads fresh data and is never stored.
+    if (req.method !== 'GET' || req.headers.authorization) {
       return next();
     }
 
@@ -114,6 +115,56 @@ const clearCache = (pattern) => {
 };
 
 /**
+ * Which cached URL prefixes a successful write under a given prefix makes stale.
+ * Orders and inventory change stock, reviews change product ratings, settings hold the brand story.
+ */
+const INVALIDATION_RULES = [
+  {
+    writes: ['/api/products', '/api/categories', '/api/inventory', '/api/orders', '/api/reviews'],
+    clears: ['/api/products', '/api/categories'],
+  },
+  {
+    writes: ['/api/cms', '/api/settings', '/api/page-content', '/api/why-choose-us'],
+    clears: ['/api/cms', '/api/settings', '/api/page-content', '/api/why-choose-us'],
+  },
+];
+
+/**
+ * Clears the affected cache entries after any successful (status < 400) non-GET request,
+ * so admins and shoppers see an edit at once instead of after the cache TTL.
+ * The cache is per process: with several instances, each clears only its own copy.
+ */
+const invalidateCacheOnWrite = (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+
+  const url = req.originalUrl || req.url;
+  const prefixes = new Set();
+  for (const rule of INVALIDATION_RULES) {
+    if (rule.writes.some((prefix) => url.startsWith(prefix))) {
+      rule.clears.forEach((prefix) => prefixes.add(prefix));
+    }
+  }
+  if (prefixes.size === 0) return next();
+
+  res.on('finish', () => {
+    if (res.statusCode < 400) prefixes.forEach((prefix) => clearCache(prefix));
+  });
+  return next();
+};
+
+/**
+ * Sets a public CDN/browser Cache-Control header for anonymous requests only.
+ * An authenticated response is marked private and uncacheable, so an admin never sees a stale copy.
+ */
+const setPublicCacheHeaders = (req, res, maxAge = 300) => {
+  if (req.headers.authorization) {
+    res.set('Cache-Control', 'private, no-store');
+    return;
+  }
+  res.set('Cache-Control', `public, max-age=${maxAge}, s-maxage=${maxAge}, stale-while-revalidate=${maxAge * 2}`);
+};
+
+/**
  * Cache stats endpoint
  */
 const cacheStats = (req, res) => {
@@ -126,6 +177,8 @@ const cacheStats = (req, res) => {
 module.exports = {
   cache,
   clearCache,
+  invalidateCacheOnWrite,
+  setPublicCacheHeaders,
   cacheStats,
   cacheService,
 };

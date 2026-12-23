@@ -1,4 +1,5 @@
 const transporter = require('../config/email');
+const logger = require('./logger');
 const {
   orderConfirmationTemplate,
   shippingUpdateTemplate,
@@ -22,10 +23,10 @@ const sendOrderConfirmation = async (order, user) => {
     };
 
     const info = await transporter.sendMail(mailOptions);
-    console.log(`✅ Order confirmation email sent to ${user.email}: ${info.messageId}`);
+    logger.info(`Order confirmation email sent: ${info.messageId}`);
     return info;
   } catch (error) {
-    console.error('❌ Error sending order confirmation email:', error);
+    logger.error(`Error sending order confirmation email: ${error.message}`);
     // Don't throw error - email failure shouldn't break order flow
   }
 };
@@ -46,10 +47,10 @@ const sendShippingUpdate = async (order, user, trackingInfo = null) => {
     };
 
     const info = await transporter.sendMail(mailOptions);
-    console.log(`✅ Shipping update email sent to ${user.email}: ${info.messageId}`);
+    logger.info(`Shipping update email sent: ${info.messageId}`);
     return info;
   } catch (error) {
-    console.error('❌ Error sending shipping update email:', error);
+    logger.error(`Error sending shipping update email: ${error.message}`);
     // Don't throw error - email failure shouldn't break order flow
   }
 };
@@ -70,10 +71,10 @@ const sendPasswordReset = async (user, resetToken, resetUrl) => {
     };
 
     const info = await transporter.sendMail(mailOptions);
-    console.log(`✅ Password reset email sent to ${user.email}: ${info.messageId}`);
+    logger.info(`Password reset email sent: ${info.messageId}`);
     return info;
   } catch (error) {
-    console.error('❌ Error sending password reset email:', error);
+    logger.error(`Error sending password reset email: ${error.message}`);
     throw error; // Throw error for password reset - user needs to know if it failed
   }
 };
@@ -92,10 +93,10 @@ const sendWelcomeEmail = async (user) => {
     };
 
     const info = await transporter.sendMail(mailOptions);
-    console.log(`✅ Welcome email sent to ${user.email}: ${info.messageId}`);
+    logger.info(`Welcome email sent: ${info.messageId}`);
     return info;
   } catch (error) {
-    console.error('❌ Error sending welcome email:', error);
+    logger.error(`Error sending welcome email: ${error.message}`);
     // Don't throw error - email failure shouldn't break registration flow
   }
 };
@@ -116,17 +117,17 @@ const sendVerificationEmail = async (user, verificationToken, verificationUrl) =
     };
 
     const info = await transporter.sendMail(mailOptions);
-    console.log(`✅ Verification email sent to ${user.email}: ${info.messageId}`);
+    logger.info(`Verification email sent: ${info.messageId}`);
     
     // If using Ethereal, log the preview URL
     if (process.env.EMAIL_HOST === 'smtp.ethereal.email') {
       const previewUrl = require('nodemailer').getTestMessageUrl(info);
-      console.log('📧 Preview email at:', previewUrl);
+      logger.info(`Ethereal preview: ${previewUrl}`);
     }
     
     return info;
   } catch (error) {
-    console.error('❌ Error sending verification email:', error);
+    logger.error(`Error sending verification email: ${error.message}`);
     throw error; // Throw error so caller knows email failed
   }
 };
