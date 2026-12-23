@@ -73,6 +73,22 @@ const couponSchema = new mongoose.Schema(
 // Indexes (code is indexed by unique: true)
 couponSchema.index({ isActive: 1, validFrom: 1, validUntil: 1 });
 
+/**
+ * Rules on the coupon as a whole, checked on create and on every save (so an update that changes
+ * only the value, or only the type, is checked against the other fields it keeps).
+ */
+couponSchema.pre('validate', function () {
+  if (!(this.discountValue > 0)) {
+    this.invalidate('discountValue', 'Discount value must be more than 0', this.discountValue);
+  }
+  if (this.discountType === 'percentage' && this.discountValue > 100) {
+    this.invalidate('discountValue', 'Percentage discount cannot exceed 100%', this.discountValue);
+  }
+  if (this.validFrom && this.validUntil && this.validUntil <= this.validFrom) {
+    this.invalidate('validUntil', 'The end date must be after the start date', this.validUntil);
+  }
+});
+
 // Virtual for checking if coupon is valid
 couponSchema.virtual('isValid').get(function () {
   const now = new Date();

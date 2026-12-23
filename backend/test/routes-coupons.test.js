@@ -112,6 +112,40 @@ describe('admin coupon CRUD', () => {
   });
 });
 
+describe('coupon rules hold after an update', () => {
+  const create = async (overrides) => (await api(app, admin.token).post('/api/coupons').send(couponForm(overrides))).body.data;
+
+  it('refuses a value-only update that takes a percentage coupon past 100%', async () => {
+    const coupon = await create({ discountType: 'percentage', discountValue: 10 });
+    const res = await api(app, admin.token).put(`/api/coupons/${coupon._id}`).send({ discountValue: 150 });
+    assert.equal(res.status, 400);
+    assert.equal((await Coupon.findById(coupon._id)).discountValue, 10);
+  });
+
+  it('refuses a type-only update from fixed 500 to percentage', async () => {
+    const coupon = await create({ code: 'FLAT500', discountType: 'fixed', discountValue: 500 });
+    const res = await api(app, admin.token).put(`/api/coupons/${coupon._id}`).send({ discountType: 'percentage' });
+    assert.equal(res.status, 400);
+    assert.equal((await Coupon.findById(coupon._id)).discountType, 'fixed');
+  });
+
+  it('refuses an end date on or before the start date, on create and on update', async () => {
+    const start = inDays(10);
+    const bad = await api(app, admin.token).post('/api/coupons').send(couponForm({ validFrom: start, validUntil: inDays(5) }));
+    assert.equal(bad.status, 400);
+    const coupon = await create({ validFrom: inDays(1), validUntil: inDays(30) });
+    const res = await api(app, admin.token).put(`/api/coupons/${coupon._id}`).send({ validFrom: inDays(40) });
+    assert.equal(res.status, 400);
+  });
+
+  it('still accepts a normal update', async () => {
+    const coupon = await create({ discountType: 'percentage', discountValue: 10 });
+    const res = await api(app, admin.token).put(`/api/coupons/${coupon._id}`).send({ discountValue: 100, validUntil: inDays(60) });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.discountValue, 100);
+  });
+});
+
 describe('coupon flags are real booleans', () => {
   it("refuses isActive given as text ('false', '0', 'true') on create and update, so 'false' never means active", async () => {
     for (const isActive of ['false', '0', 'true', 1]) {
@@ -139,7 +173,7 @@ describe('POST /coupons/validate', () => {
 
   it('answers 404 for an unknown code and 400 for an expired, inactive or used-up one', async () => {
     await Coupon.create([
-      { code: 'OLD', discountType: 'fixed', discountValue: 100, validUntil: inDays(-1) },
+      { code: 'OLD', discountType: 'fixed', discountValue: 100, validFrom: inDays(-10), validUntil: inDays(-1) },
       { code: 'OFF', discountType: 'fixed', discountValue: 100, validUntil: inDays(5), isActive: false },
       { code: 'USED', discountType: 'fixed', discountValue: 100, validUntil: inDays(5), usageLimit: 1, usedCount: 1 },
       { code: 'BIG', discountType: 'fixed', discountValue: 100, validUntil: inDays(5), minimumOrderValue: 5000 },
