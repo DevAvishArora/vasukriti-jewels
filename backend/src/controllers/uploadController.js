@@ -1,3 +1,5 @@
+const http = require('node:http');
+const https = require('node:https');
 const cloudinary = require('../config/cloudinary');
 const multer = require('multer');
 const logger = require('../utils/logger');
@@ -72,14 +74,31 @@ const destroyQuietly = async (publicId) => {
 };
 
 /**
+ * A connection pool of its own for one upload, so a failed upload can close its request at once
+ * (agent.destroy()) instead of leaving it open until Cloudinary's timeout. Cloudinary's client
+ * picks http or https from the configured upload prefix; the agent must match it.
+ */
+const agentForUpload = () => {
+  const prefix = String(cloudinary.config().upload_prefix || 'https://api.cloudinary.com');
+  const transport = prefix.startsWith('http:') ? http : https;
+  return new transport.Agent({ keepAlive: false, maxSockets: 1 });
+};
+
+/**
  * A multer storage engine that streams each file straight to Cloudinary instead of holding it in
  * memory: the server keeps only the first few bytes (to check they really are an image) and the
  * chunk in flight, so several large photos at once cannot run a small instance out of memory.
  *
  * Every way out calls back exactly once: bytes that are not an image (400), a file over the size
- * limit (413), a Cloudinary error (502) or a Cloudinary that does not answer within
- * UPLOAD_TIMEOUT_MS (504). The upload stream is destroyed on each failure and the rest of the file
- * is drained, and an image Cloudinary stored for a request that then failed is removed again.
+ * limit (413), a Cloudinary error (502), a Cloudinary that does not answer within
+ * UPLOAD_TIMEOUT_MS (504) or a client that goes away mid-file. On each failure the upload stream
+ * is destroyed, its HTTP request closed (the per-upload agent) and the rest of the file drained,
+ * and an image Cloudinary stored for a request that then failed is removed again.
+ *
+ * Cloudinary's client also creates a promise for every upload, which nothing can await when it
+ * streams; a failed upload would reject it unhandled (its promise library reports that to the
+ * process, which shut the API down). `disable_promises` turns it off: errors arrive only through
+ * the callback.
  *
  * The folder is read from the fields sent before the file, so the admin panel sends `folder`
  * first. A folder that arrives after the file is checked by the controller (checkLateFolder).
@@ -91,6 +110,7 @@ const cloudinaryStreamStorage = {
     let settled = false;
     let head = Buffer.alloc(0);
     let upload = null;
+    let agent = null;
     let timer = null;
 
     function finish(error, info) {
@@ -100,13 +120,28 @@ const cloudinaryStreamStorage = {
       stream.removeListener('data', onData);
       stream.removeListener('end', onEnd);
       stream.removeListener('limit', onLimit);
+      stream.removeListener('error', onStreamError);
+      stream.removeListener('close', onStreamClose);
       if (error) {
         stream.unpipe();
         if (upload && !upload.destroyed) upload.destroy();
+        // Close Cloudinary's request now rather than at its timeout
+        agent?.destroy();
         // Let the rest of the file flow past instead of piling up
-        stream.resume();
+        if (!stream.destroyed) stream.resume();
+      } else {
+        agent?.destroy();
       }
       cb(error, info);
+    }
+
+    function onStreamError() {
+      finish(httpError(400, 'The upload was interrupted. Please try again.'));
+    }
+
+    function onStreamClose() {
+      // The client went away before the file was complete
+      if (!stream.readableEnded) finish(httpError(400, 'The upload was interrupted. Please try again.'));
     }
 
     function onLimit() {
@@ -119,8 +154,9 @@ const cloudinaryStreamStorage = {
         return false;
       }
       try {
+        agent = agentForUpload();
         upload = cloudinary.uploader.upload_stream(
-          { folder, resource_type: 'image', timeout: UPLOAD_TIMEOUT_MS },
+          { folder, resource_type: 'image', timeout: UPLOAD_TIMEOUT_MS, disable_promises: true, agent },
           (error, result) => {
             if (error || !result) {
               logger.error(`Cloudinary upload error: ${error?.message || 'no result'}`);
@@ -175,6 +211,8 @@ const cloudinaryStreamStorage = {
     }
 
     stream.on('limit', onLimit);
+    stream.on('error', onStreamError);
+    stream.on('close', onStreamClose);
     stream.on('data', onData);
     stream.on('end', onEnd);
   },

@@ -100,11 +100,13 @@ const retryConnectionInBackground = () => {
 // Start the server
 startServer();
 
-// Handle unhandled promise rejections
-process.on('unhandledRejection', (err) => {
-  logger.error(`Unhandled Rejection: ${err.message}`);
-  console.log('Shutting down server due to unhandled promise rejection');
-  server.close(() => process.exit(1));
+// An unhandled promise rejection is logged in full and the server keeps serving. It used to shut
+// the server down, which turned one stray rejection (a third-party client's promise nobody
+// awaits, as Cloudinary's upload stream made on every failed upload) into an outage for every
+// visitor. An uncaught exception still exits below: the process state is unknown after one.
+process.on('unhandledRejection', (reason) => {
+  const detail = reason instanceof Error ? reason.stack || reason.message : require('node:util').inspect(reason, { depth: 3 });
+  logger.error(`Unhandled Rejection: ${detail}`);
 });
 
 // Handle uncaught exceptions
