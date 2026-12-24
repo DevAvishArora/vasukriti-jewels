@@ -1,12 +1,15 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { API_URL } from './api-config';
+import { NO_REFRESH_TOKEN, refreshFailureEndsSession } from './session-end';
 
 /**
  * The app's one HTTP client. lib/axios.ts re-exports it, so every caller shares:
  *   - the Bearer token from localStorage,
  *   - one token refresh on a 401 (concurrent 401s wait for the same refresh),
- *   - on a failed refresh, only the auth keys are removed (never the cart or wishlist), and an
- *     'auth:expired' event tells the auth store to log out,
+ *   - only a refresh the server refuses (401/403, or no refresh token) ends the session: then only
+ *     the auth keys are removed (never the cart or wishlist), and an 'auth:expired' event tells
+ *     the auth store to log out. A network error, timeout or 5xx during a refresh (the API waking
+ *     or restarting) keeps the session, and the request fails with its own message,
  *   - rejections are the AxiosError with `message` set to the server's message, so both
  *     `error.message` and `error.response?.data?.message` show what the server said.
  */
@@ -46,6 +49,9 @@ export class SessionChangedError extends Error {
   }
 }
 
+/** How long a token refresh may take before it counts as a network fault (the session is kept). */
+const REFRESH_TIMEOUT_MS = 70_000;
+
 let refreshPromise: Promise<string> | null = null;
 let refreshAbort: AbortController | null = null;
 
@@ -71,13 +77,16 @@ function refreshAccessToken(): Promise<string> {
     const promise = (async () => {
       const storage = globalThis.window.localStorage;
       const sentRefreshToken = storage.getItem('refreshToken');
-      if (!sentRefreshToken) throw new Error('Your session has ended. Please log in again.');
+      if (!sentRefreshToken) {
+        throw Object.assign(new Error('Your session has ended. Please log in again.'), { code: NO_REFRESH_TOKEN });
+      }
       let response;
       try {
         response = await axios.post(
           `${API_URL}/auth/refresh-token`,
           { refreshToken: sentRefreshToken },
-          { signal: controller.signal }
+          // A sleeping API can take a while to wake; past this the refresh is a passing fault
+          { signal: controller.signal, timeout: REFRESH_TIMEOUT_MS }
         );
       } catch (error) {
         if (controller.signal.aborted || storage.getItem('refreshToken') !== sentRefreshToken) {
@@ -160,9 +169,15 @@ axiosInstance.interceptors.response.use(
       originalRequest.headers.Authorization = `Bearer ${token}`;
       return axiosInstance(originalRequest);
     } catch (refreshError) {
-      // Another session took over while refreshing: leave it alone
+      // Another session took over while refreshing, or the refresh met a passing fault (network,
+      // timeout, the API restarting): keep the session and fail only this request
       if (refreshError instanceof SessionChangedError) {
         return rejectWithServerMessage(error);
+      }
+      // The refresh's own failure (a 5xx or no answer) is the reason, never the stale 401, so no
+      // caller mistakes a passing fault for a refused session
+      if (!refreshFailureEndsSession(refreshError)) {
+        return rejectWithServerMessage(axios.isAxiosError(refreshError) ? refreshError : error);
       }
       clearStoredSession();
       const path = globalThis.window.location.pathname;
