@@ -2,210 +2,172 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { cn } from '@/lib/utils';
-import { 
-  LayoutDashboard, 
-  Package, 
-  FolderTree, 
-  ShoppingCart, 
-  Users, 
+import {
+  LayoutDashboard,
+  Package,
+  FolderTree,
+  ShoppingCart,
+  Users,
   UserCog,
   Warehouse,
   Ticket,
   MessageSquare,
-  BarChart3, 
+  BarChart3,
   Settings,
   LogOut,
   Store,
   Layers,
-  X,
   Palette,
-  FileText
+  type LucideIcon,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/store/auth-store';
-import { Sheet, SheetContent } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 
 interface SidebarProps {
   isMobileOpen?: boolean;
   onMobileClose?: () => void;
 }
 
-const navItems = [
-  {
-    title: 'Dashboard',
-    href: '/admin',
-    icon: LayoutDashboard,
-  },
-  {
-    title: 'Categories',
-    href: '/admin/categories',
-    icon: FolderTree,
-  },
-  {
-    title: 'Subcategories',
-    href: '/admin/subcategories',
-    icon: Layers,
-  },
-  {
-    title: 'Products',
-    href: '/admin/products',
-    icon: Package,
-  },
+interface NavItem {
+  readonly title: string;
+  readonly href: string;
+  readonly icon: LucideIcon;
+  readonly adminOnly?: boolean;
+}
 
-    {
-    title: 'Inventory',
-    href: '/admin/inventory',
-    icon: Warehouse,
-  },
-
+/** The sections of the panel, grouped by the job they serve. */
+const NAV_GROUPS: ReadonlyArray<{ readonly heading: string; readonly items: readonly NavItem[] }> = [
   {
-    title: 'Orders',
-    href: '/admin/orders',
-    icon: ShoppingCart,
+    heading: 'Overview',
+    items: [
+      { title: 'Dashboard', href: '/admin', icon: LayoutDashboard },
+      { title: 'Analytics', href: '/admin/analytics', icon: BarChart3 },
+    ],
   },
   {
-    title: 'Customers',
-    href: '/admin/customers',
-    icon: Users,
+    heading: 'Catalogue',
+    items: [
+      { title: 'Products', href: '/admin/products', icon: Package },
+      { title: 'Categories', href: '/admin/categories', icon: FolderTree },
+      { title: 'Subcategories', href: '/admin/subcategories', icon: Layers },
+      { title: 'Inventory', href: '/admin/inventory', icon: Warehouse },
+    ],
   },
   {
-    title: 'Users & Staff',
-    href: '/admin/users',
-    icon: UserCog,
-    adminOnly: true,
-  },
-
-  {
-    title: 'Coupons',
-    href: '/admin/coupons',
-    icon: Ticket,
+    heading: 'Sales',
+    items: [
+      { title: 'Orders', href: '/admin/orders', icon: ShoppingCart },
+      { title: 'Customers', href: '/admin/customers', icon: Users },
+      { title: 'Coupons', href: '/admin/coupons', icon: Ticket },
+      { title: 'Reviews', href: '/admin/reviews', icon: MessageSquare },
+    ],
   },
   {
-    title: 'Reviews',
-    href: '/admin/reviews',
-    icon: MessageSquare,
-  },
-  {
-    title: 'CMS',
-    href: '/admin/cms',
-    icon: Palette,
-  },
- 
-  {
-    title: 'Settings',
-    href: '/admin/settings',
-    icon: Settings,
-    adminOnly: true,
+    heading: 'Shop',
+    items: [
+      { title: 'CMS', href: '/admin/cms', icon: Palette },
+      { title: 'Users & Staff', href: '/admin/users', icon: UserCog, adminOnly: true },
+      { title: 'Settings', href: '/admin/settings', icon: Settings, adminOnly: true },
+    ],
   },
 ];
 
-export function Sidebar({ isMobileOpen = false, onMobileClose }: SidebarProps) {
+/** Whether `href` is the section the page at `pathname` belongs to. */
+function isCurrent(pathname: string, href: string): boolean {
+  if (href === '/admin') return pathname === '/admin';
+  // Why choose us is edited from the CMS section
+  if (href === '/admin/cms' && pathname.startsWith('/admin/why-choose-us')) return true;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function SidebarContent({ onNavigate }: Readonly<{ onNavigate?: () => void }>) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout } = useAuthStore();
+  const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
+  const isAdmin = user?.role === 'admin';
 
   const handleLogout = () => {
     logout();
     router.push('/login');
   };
 
-  const handleLinkClick = () => {
-    if (onMobileClose) {
-      onMobileClose();
-    }
-  };
+  return (
+    <div className="adm-sidebar">
+      <Link href="/admin" className="adm-sidebar-brand" onClick={onNavigate}>
+        <span className="adm-wordmark">Vasukriti</span>
+        <span className="adm-wordmark-sub">Back office</span>
+      </Link>
 
-  const SidebarContent = () => (
-    <div className="flex h-full flex-col bg-gradient-to-b from-gray-900 to-gray-800 text-white">
-      {/* Logo & Brand */}
-      <div className="border-b border-gray-700 px-6 py-5">
-        <Link href="/admin" className="flex items-center gap-3" onClick={handleLinkClick}>
-          <div className="rounded-lg bg-[#7e1219] p-2">
-            <Store className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold">Vasukriti</h1>
-            <p className="text-xs text-gray-400">Admin Panel</p>
-          </div>
-        </Link>
-      </div>
-
-      {/* User Info */}
-      <div className="border-b border-gray-700 px-6 py-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#7e1219] font-semibold">
-            {user?.fullName?.charAt(0).toUpperCase()}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium truncate">{user?.fullName}</p>
-            <p className="text-xs text-gray-400 truncate">{user?.email}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4">
-        <ul className="space-y-1">
-          {navItems.filter((item) => !('adminOnly' in item && item.adminOnly) || user?.role === 'admin').map((item) => {
-            const Icon = item.icon;
-            const isActive = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href));
-            
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  onClick={handleLinkClick}
-                  className={cn(
-                    'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all',
-                    isActive
-                      ? 'bg-[#7e1219] text-white shadow-lg'
-                      : 'text-gray-300 hover:bg-gray-700 hover:text-white'
-                  )}
-                >
-                  <Icon className="h-5 w-5" />
-                  {item.title}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+      <nav className="adm-nav" aria-label="Admin">
+        {NAV_GROUPS.map((group) => {
+          const items = group.items.filter((item) => !item.adminOnly || isAdmin);
+          if (items.length === 0) return null;
+          return (
+            <div key={group.heading} className="adm-nav-group">
+              <p className="adm-nav-heading" aria-hidden="true">
+                {group.heading}
+              </p>
+              <ul>
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={onNavigate}
+                        className="adm-nav-link"
+                        aria-current={isCurrent(pathname, item.href) ? 'page' : undefined}
+                      >
+                        <Icon aria-hidden="true" />
+                        {item.title}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
       </nav>
 
-      {/* Footer Actions */}
-      <div className="border-t border-gray-700 p-4 space-y-2">
-        <Link href="/" onClick={handleLinkClick}>
-          <Button 
-            variant="outline" 
-            className="w-full justify-start gap-2 border-gray-600 text-gray-300 hover:bg-gray-700 hover:text-white transition-all"
-          >
-            <Store className="h-4 w-4" />
-            View Store
-          </Button>
+      <div className="adm-sidebar-foot">
+        <div className="adm-user">
+          <span className="adm-avatar" aria-hidden="true">
+            {user?.fullName?.charAt(0).toUpperCase() ?? '·'}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold text-ivory">{user?.fullName}</p>
+            <p className="truncate text-xs text-jade-300">{user?.email}</p>
+          </div>
+        </div>
+        <Link href="/" className="adm-foot-link" onClick={onNavigate}>
+          <Store aria-hidden="true" />
+          View store
         </Link>
-        <Button 
-          variant="ghost" 
-          className="w-full justify-start gap-2 text-red-400 hover:bg-red-900/20 hover:text-red-300 transition-all"
-          onClick={handleLogout}
-        >
-          <LogOut className="h-4 w-4" />
-          Logout
-        </Button>
+        <button type="button" className="adm-foot-link" onClick={handleLogout}>
+          <LogOut aria-hidden="true" />
+          Log out
+        </button>
       </div>
     </div>
   );
+}
 
+export function Sidebar({ isMobileOpen = false, onMobileClose }: SidebarProps) {
   return (
     <>
-      {/* Desktop Sidebar - Always visible on large screens */}
-      <div className="hidden lg:flex h-screen w-64 flex-col">
+      {/* Desktop: always in view */}
+      <div className="hidden h-dvh w-[248px] flex-shrink-0 lg:block">
         <SidebarContent />
       </div>
 
-      {/* Mobile Sidebar - Drawer */}
-      <Sheet open={isMobileOpen} onOpenChange={onMobileClose}>
-        <SheetContent side="left" className="w-64 p-0 bg-transparent border-0">
-          <SidebarContent />
+      {/* Phone and tablet: a drawer */}
+      <Sheet open={isMobileOpen} onOpenChange={(open) => !open && onMobileClose?.()}>
+        <SheetContent side="left" className="w-[280px] max-w-[86vw] gap-0 border-0 bg-jade-900 p-0 text-ivory [&>button:last-child]:text-ivory">
+          <SheetTitle className="sr-only">Admin menu</SheetTitle>
+          <SheetDescription className="sr-only">Sections of the admin panel</SheetDescription>
+          <SidebarContent onNavigate={onMobileClose} />
         </SheetContent>
       </Sheet>
     </>

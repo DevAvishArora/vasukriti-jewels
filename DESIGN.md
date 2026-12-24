@@ -156,7 +156,7 @@ The storefront is a jewel room, not a fashion grid. Every piece is shown inside 
 
 The density is calm and gallery-like: square paper cards on ivory, generous section spacing, centred headings with a hairline-diamond-hairline ornament under them, and type in three voices (Playfair Display for anything spoken, Cinzel tracked capitals for anything that is a sign, Lato for reading). Motion is slow and settling, on one easing curve; it never blocks browsing, and all of it stops for a visitor who asks for reduced motion.
 
-The whole world lives under one scope, the `.sf` wrapper set on every customer-facing page. The admin panel sits outside it and keeps its own Inter look; nothing here applies to admin pages.
+The whole world lives under one scope, the `.sf` wrapper set on every customer-facing page. The admin panel is the same house in working clothes: it has its own scope (`.adm`) and stylesheet, described under "Admin panel" at the end, and nothing in the storefront sections applies to it.
 
 **Key Characteristics:**
 - Ivory page, emerald rooms, gold only as line, ornament and the one solid CTA on emerald.
@@ -312,7 +312,7 @@ One curve, `cubic-bezier(0.16, 1, 0.3, 1)`, for everything that settles.
 ## Do's and Don'ts
 
 ### Do:
-- **Do** wrap every customer-facing page in the `.sf` scope, and keep admin pages outside it.
+- **Do** wrap every customer-facing page in the `.sf` scope, and keep admin pages in their own `.adm` scope (see "Admin panel").
 - **Do** use gilt-500 for hairlines, arch and medallion outlines, diamond ornaments and the solid CTA on emerald; use gilt-700 for any small gold-coloured text on ivory.
 - **Do** make the primary action on ivory solid emerald (jade-800, ivory text), with an emerald outline for the secondary.
 - **Do** put every product photograph in an arch (999px 999px 0 0), shown unaltered, on deep ivory while it loads.
@@ -331,3 +331,40 @@ One curve, `cubic-bezier(0.16, 1, 0.3, 1)`, for everything that settles.
 - **Don't** let the 3D stage load with the page, replace or recolour the photographs, or block browsing or checkout.
 - **Don't** put the inset gold frame on a full-width emerald band; the frame belongs to inset panels and tiles.
 - **Don't** put a label above a section or hero title; the ornament under the title is the section's mark.
+
+## Admin panel
+
+**North Star: "The Counting House"**: the back room of the same jewel house, built for the owner's daily work on a laptop and still usable on a phone. It is an Operate surface: scanability, consistency and familiar admin patterns come first, and the house shows in precise details (the emerald sidebar, the gold diamond on the active item, Playfair page titles, square corners, warm paper). Everything lives in `frontend/src/app/admin/admin.css`, loaded only by the admin layout, scoped to `.adm` (and `body:has(.adm)` for portalled dialogs, menus and toasts), so no storefront page downloads or is touched by it. The shared shadcn variables (`--primary`, `--border`, `--radius` and so on) are redefined there as real colours, so every primitive in the admin takes the house palette.
+
+### Tokens
+- **Ground** `#f6f2e9` (the work surface, a paler ivory than the storefront's for long sessions), **Panel** `#fffdf8` (paper), **Sunken** `#f1ebdf` (table headers, inset rows), **Hover** `#faf6ec` (row hover), **Line** `#e6dcc8` (dividers and panel borders).
+- **Field border** `#958b77`: 3.3:1 on paper, so every input, select and checkbox edge meets WCAG's 3:1 for controls; hover `#6f6757`, focus jade-800 with a 3px jade halo, invalid ruby.
+- **Ink** `#1e2621` and **Muted** `#5a615b` (5.7:1 on ground). Primary action jade-800 with ivory text (hover jade-700); destructive ruby `#8e2a2a` (hover `#a33434`). Gold is never a fill or a text colour on paper: it appears only on the emerald sidebar and as outlines (state icons, the avatar ring).
+- **Night emerald** jade-900 for the sidebar and the phone top bar; its links jade-200, its group labels jade-300 Cinzel at 0.625rem, the active item jade-800 with ivory bold text, a gilt-500 icon and the 7px gold diamond at its right end.
+
+### Type
+One reading face: **Lato** 400 and 700 (the admin has its own family, `app/admin/fonts.ts`, with a real Bold that the storefront does not ship; ₹ comes from the 1 KB sans rupee file). **Playfair Display** 400 only for page titles (1.625rem, 2rem from 1024px) and dialog titles, in jade-800. **Cinzel** only for the sidebar's group labels and the "Back office" line under the wordmark. Body 0.9375rem; table text 0.875rem; table headers 0.75rem bold uppercase with 0.04em tracking in muted ink; tabular lining numerals in every table, total and KPI.
+
+### Layout
+A 248px emerald sidebar from 1024px (grouped: Overview, Catalogue, Sales, Shop), a drawer from a 56px emerald top bar below it. The content column is at most 1440px with 16/24/40px gutters. Every page opens with the same header: Playfair title, one-line description in muted ink, primary action on the right (full width on a phone), and a back link above the title on detail and edit pages.
+
+### Components (`frontend/src/components/admin/`)
+- **kit.tsx**: PageHeader, Panel (paper, 1px line, a head row with title and actions), FilterBar and SearchField, StatusChip and its order, payment, stock and active variants, EmptyState, ErrorState (with Try again), SkeletonLines and PageSkeleton, Pagination, FormSection, Field and SaveBar, and the INR and date formatters.
+- **data-table.tsx**: the list. From 768px a table in a scroll box with a sticky header, row hover, right-aligned numbers and amounts; below 768px each row becomes a record card (the primary column as its heading, the rest as label and value lines, the actions at its foot), so a phone never scrolls sideways. Loading shows skeleton rows, a failure an error with a retry, an empty list a sentence that says what to do next.
+- **Status chips**: a label, a 6px dot and a tinted fill, never colour alone: success green (`#1d5a34` on `#e3efe6`), info blue, progress violet, warning (`#6b4e19` on `#f7ecd2`, with a diamond instead of a dot), danger ruby (with a bar instead of a dot), neutral grey; every pair is at least 6.5:1. Orders map pending to warning, confirmed and processing to info, shipped to progress, delivered to success, cancelled to danger; stock is "In stock: n", "Low: n" (5 or fewer) or "Out of stock".
+- **KPI ledger**: the dashboard's four figures in one bordered strip divided by hairlines (two across on a phone), not four floating cards; growth shows an arrow and the word for screen readers, not colour alone.
+- **Forms**: titled sections (title and help beside the fields from 1024px, above them on a phone), labels in Lato bold with a ruby asterisk for required, help and inline errors under each field (`aria-invalid`, focus moves to the first error), and a sticky save bar at the foot of long forms (product, coupon, settings, every CMS editor).
+- **confirm.tsx**: every destructive action asks in an in-page dialog (`useConfirm`) that names the action on its button, starts focus on Cancel and closes on Escape; there is no `window.confirm` or `alert` in the admin.
+- **Toasts**: sonner only (the root layout's Toaster), paper with a line border; errors carry a ruby edge and icon.
+- **ImageUpload**: a dashed drop zone; photos are resized in the browser (long edge 2000px, quality 0.85) and sent one at a time, each with a progress bar, a timeout, and on failure its reason with Retry and Remove; uploaded images show as square tiles with the main image marked, a description field and "Make main".
+
+### Motion
+150ms colour and border transitions on the house curve, a 1px press on buttons, a skeleton sheen; no entrances, no 3D, and everything off under `prefers-reduced-motion`.
+
+### Admin do's and don'ts
+- **Do** use the kit for every new admin screen: the same header, panel, list, chips and save bar everywhere.
+- **Do** right-align amounts and counts, and format money with `formatINR` (prices include GST).
+- **Do** give every list its loading, empty and error states, and every destructive action an in-page confirmation.
+- **Don't** set data, labels or buttons in Playfair or Cinzel, or put gold text on paper.
+- **Don't** add hard-coded Tailwind greys, ambers or reds, gradients or emoji to admin pages; use the tokens above.
+- **Don't** import admin code or `admin.css` from a storefront component.

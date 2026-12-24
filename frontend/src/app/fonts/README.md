@@ -2,10 +2,8 @@
 
 All files are from Google Fonts, under the SIL Open Font License 1.1 (https://openfontlicense.org).
 
-Admin panel (`app/layout.tsx`, Inter):
+Rupee sign for sans text (`app/layout.tsx`):
 
-- `inter-latin.woff2`: Inter (variable, weights 100 to 900) by Rasmus Andersson, Google Fonts' Latin
-  subset, unchanged.
 - `inter-rupee.woff2`: only the rupee sign (U+20B9), cut from Inter's Latin Extended subset:
   `pyftsubset <latin-ext>.woff2 --unicodes=U+20B9 --flavor=woff2 --layout-features='*'`.
 
@@ -30,3 +28,12 @@ pyftsubset <latin>.woff2 --flavor=woff2 \
 - `lato-400-latin.woff2` (9 KB): Lato Regular by Łukasz Dziedzic.
 
 A character outside these sets falls back to the next font in the stack.
+
+Admin panel (`app/admin/fonts.ts`, Lato Regular and Bold): the admin is set in Lato, with the
+storefront's `lato-400-latin.woff2` and
+
+- `lato-700-latin.woff2` (9 KB): Lato Bold by Łukasz Dziedzic, from Google Fonts' Latin subset, cut
+  with the storefront's command above plus U+2190 and U+2192 (arrows). Only admin pages load it.
+
+Lato has no ₹: admin text takes it from `inter-rupee.woff2`, a sans rupee that matches Lato better
+than Playfair's.

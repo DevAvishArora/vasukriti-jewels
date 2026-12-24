@@ -1,16 +1,33 @@
 'use client';
 
+import './admin.css';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { Menu } from 'lucide-react';
 import { loginUrlFor } from '@/lib/redirect';
+import { useAuthStore } from '@/store/auth-store';
+import { Sidebar } from '@/components/admin/sidebar';
+import { ConfirmProvider } from '@/components/admin/confirm';
+import { latoAdmin } from './fonts';
 
 /** Roles that may open the admin panel; the API lets 'staff' do everything except these pages. */
 const PANEL_ROLES = new Set(['admin', 'staff']);
 const ADMIN_ONLY_PATHS = ['/admin/users', '/admin/settings'];
-import { useAuthStore } from '@/store/auth-store';
-import { Sidebar } from '@/components/admin/sidebar';
-import { Menu } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+
+/**
+ * The admin's face, Lato, then a sans ₹ (Lato has none), set on the body (admin.css reads it as
+ * --adm-sans) so dialogs, menus and toasts portalled outside the panel use it too.
+ */
+const [latoFamily, ...latoFallback] = latoAdmin.style.fontFamily.split(',').map((name) => name.trim());
+const ADMIN_FONT_RULE = `body:has(.adm){--adm-sans:${[latoFamily, 'var(--font-inter-rupee)', ...latoFallback].join(', ')}}`;
+
+function AdminLoading() {
+  return (
+    <div className="adm adm-shell items-center justify-center" role="status" aria-label="Loading the admin panel">
+      <span className="adm-wordmark text-jade-800">Vasukriti</span>
+    </div>
+  );
+}
 
 export default function AdminLayout({
   children,
@@ -21,8 +38,7 @@ export default function AdminLayout({
   const pathname = usePathname();
   const [isReady, setIsReady] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  
-  // Use a ref to get the latest auth state without causing re-renders
+
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const user = useAuthStore((state) => state.user);
 
@@ -30,8 +46,7 @@ export default function AdminLayout({
     // Wait a tick for Zustand to hydrate from localStorage
     const timer = setTimeout(() => {
       setIsReady(true);
-      
-      // Now check auth
+
       const currentAuth = useAuthStore.getState();
       const role = currentAuth.user?.role ?? '';
       if (!currentAuth.isAuthenticated) {
@@ -46,58 +61,48 @@ export default function AdminLayout({
     return () => clearTimeout(timer);
   }, [router, pathname]);
 
-  // Show loading while hydrating
+  const role = user?.role ?? '';
+  const allowed =
+    isAuthenticated &&
+    PANEL_ROLES.has(role) &&
+    !(role !== 'admin' && ADMIN_ONLY_PATHS.some((path) => pathname.startsWith(path)));
+
+  let body: React.ReactNode = null;
   if (!isReady) {
-    return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="text-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-gray-300 border-t-amber-600 mx-auto" />
-          <p className="mt-4 text-gray-600">Loading...</p>
+    body = <AdminLoading />;
+  } else if (allowed) {
+    body = (
+      <ConfirmProvider>
+        <div className="adm adm-shell">
+          {/* Phone and tablet: a top bar opens the menu */}
+          <header className="adm-topbar lg:hidden">
+            <button
+              type="button"
+              className="adm-icon-btn"
+              aria-label="Open the admin menu"
+              aria-expanded={isMobileSidebarOpen}
+              onClick={() => setIsMobileSidebarOpen(true)}
+            >
+              <Menu className="h-6 w-6" aria-hidden="true" />
+            </button>
+            <span className="adm-wordmark text-[1.25rem]">Vasukriti</span>
+            <span className="adm-wordmark-sub ml-2 !mt-0">Back office</span>
+          </header>
+
+          <Sidebar isMobileOpen={isMobileSidebarOpen} onMobileClose={() => setIsMobileSidebarOpen(false)} />
+
+          <main className="adm-main pt-14 lg:pt-0" id="admin-main">
+            <div className="adm-content">{children}</div>
+          </main>
         </div>
-      </div>
+      </ConfirmProvider>
     );
   }
 
-  // After hydration, check if user should be here
-  const role = user?.role ?? '';
-  if (
-    !isAuthenticated ||
-    !PANEL_ROLES.has(role) ||
-    (role !== 'admin' && ADMIN_ONLY_PATHS.some((path) => pathname.startsWith(path)))
-  ) {
-    return null; // Router will handle redirect
-  }
-
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-900">
-      {/* Mobile Header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-        <div className="flex items-center justify-between px-4 py-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setIsMobileSidebarOpen(true)}
-            className="text-gray-700 dark:text-gray-300"
-          >
-            <Menu className="h-6 w-6" />
-          </Button>
-          <h1 className="text-lg font-semibold text-gray-900 dark:text-white">Admin Panel</h1>
-          <div className="w-10" /> {/* Spacer for centering */}
-        </div>
-      </div>
-
-      {/* Sidebar - Desktop: Fixed, Mobile: Drawer */}
-      <Sidebar 
-        isMobileOpen={isMobileSidebarOpen} 
-        onMobileClose={() => setIsMobileSidebarOpen(false)} 
-      />
-      
-      {/* Main Content */}
-      <main className="flex-1 overflow-x-hidden overflow-y-auto pt-14 lg:pt-0">
-        <div className="px-4 sm:px-6 lg:px-8 py-6 sm:py-8 max-w-full">
-          {children}
-        </div>
-      </main>
-    </div>
+    <>
+      <style>{ADMIN_FONT_RULE}</style>
+      {body}
+    </>
   );
 }

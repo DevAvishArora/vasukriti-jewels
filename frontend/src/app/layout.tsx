@@ -7,19 +7,9 @@ import { AuthProvider } from "@/components/providers/auth-provider";
 import { MotionProvider } from "@/components/providers/motion-provider";
 import { API_URL } from "@/lib/api-config";
 
-// The admin panel's typeface, Inter (SIL Open Font License 1.1; see app/fonts/README.md), served by
-// next/font from this app: one 48 KB variable file for every weight (the Latin subset), plus a
-// 1 KB file of just ₹ cut from the same font. The storefront has its own three faces
-// (below). Inter is not preloaded, so a storefront page never downloads it.
-const interLatin = localFont({
-  src: "./fonts/inter-latin.woff2",
-  weight: "100 900",
-  style: "normal",
-  display: "swap",
-  preload: false,
-  variable: "--font-inter-latin",
-});
-
+// A 1 KB file of just ₹ cut from Inter (SIL Open Font License 1.1; see app/fonts/README.md): the
+// admin panel's Lato (app/admin/fonts.ts) has no rupee sign and takes this sans one. Not
+// preloaded, so a storefront page never downloads it.
 const interRupee = localFont({
   src: "./fonts/inter-rupee.woff2",
   weight: "100 900",
@@ -30,9 +20,8 @@ const interRupee = localFont({
   variable: "--font-inter-rupee",
 });
 
-// Inter, then the rupee file for ₹, then Inter's metric-matched fallback while it loads
-const [interFamily, ...interFallback] = interLatin.style.fontFamily.split(",").map((name) => name.trim());
-const fontStack = [interFamily, interRupee.style.fontFamily, ...interFallback].join(", ");
+// Text outside the storefront (.sf) and admin (.adm) scopes, which set their own faces
+const fontStack = `system-ui, -apple-system, 'Segoe UI', Roboto, ${interRupee.style.fontFamily}, sans-serif`;
 
 /**
  * The storefront's three faces (Emerald Darbar, see DESIGN.md), served by next/font from this
@@ -133,7 +122,7 @@ export default function RootLayout({
     <html lang="en" className="motion-safe:scroll-smooth overflow-x-hidden">
       <body
         style={{ "--font-inter": fontStack, ...storefrontFontStyle } as React.CSSProperties}
-        className={`${interLatin.variable} ${interRupee.variable} ${storefrontFontClasses} font-sans antialiased bg-ivory-50 text-charcoal-900 overflow-x-hidden`}
+        className={`${interRupee.variable} ${storefrontFontClasses} font-sans antialiased bg-ivory-50 text-charcoal-900 overflow-x-hidden`}
       >
         <AuthProvider>
           <MotionProvider>{children}</MotionProvider>
