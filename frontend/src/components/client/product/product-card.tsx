@@ -9,6 +9,7 @@ import { useWishlistStore } from '@/store/wishlist-store';
 import { toast } from 'sonner';
 import type { Product } from '@/types';
 import { announceAddToCart } from '@/lib/cart-feedback';
+import { priceDisplayOf } from '@/lib/pricing';
 
 interface ProductCardProps {
   readonly product: Product;
@@ -48,8 +49,8 @@ export function ProductCard({ product, showNewBadge = false, preload = false, si
     }
   };
 
-  const discount = product.discount || 0;
-  const finalPrice = product.finalPrice || product.price;
+  // The selling price after any discount, and what is struck through beside it (lib/pricing)
+  const { price: finalPrice, was, percentOff } = priceDisplayOf(product);
 
   return (
     // No entrance animation: a server-rendered card is visible from the first paint (an
@@ -71,9 +72,9 @@ export function ProductCard({ product, showNewBadge = false, preload = false, si
           ) : (
             <span className="absolute inset-0 flex items-center justify-center font-display italic text-gilt-700">Vasukriti</span>
           )}
-          {discount > 0 ? (
-            <span className="absolute left-1/2 top-[14%] -translate-x-1/2 bg-jade-800 px-2.5 py-1 font-label text-[0.625rem] tracking-[0.18em] text-gilt-300">
-              {discount}% OFF
+          {percentOff > 0 ? (
+            <span className="absolute left-1/2 top-[14%] -translate-x-1/2 bg-jade-800 px-2.5 py-1 font-label text-xs tracking-[0.18em] text-gilt-300">
+              {percentOff}% OFF
             </span>
           ) : (
             showNewBadge && (
@@ -86,8 +87,8 @@ export function ProductCard({ product, showNewBadge = false, preload = false, si
         <h3 className="mt-3.5 font-display text-[1.02rem] leading-snug text-ink line-clamp-2 sm:mt-4 sm:text-[1.1875rem]">{product.name}</h3>
         <p className="mt-1.5 flex flex-wrap items-baseline justify-center gap-x-2">
           <span className="sf-price text-[0.95rem] sm:text-base">{inr(finalPrice)}</span>
-          {discount > 0 && <span className="text-sm text-ink-muted line-through">{inr(product.price)}</span>}
-          <span className="text-[0.72rem] text-ink-muted">incl. GST</span>
+          {was !== null && <span className="text-sm text-ink-muted line-through">{inr(was)}</span>}
+          <span className="text-xs text-ink-muted">incl. GST</span>
         </p>
       </Link>
 

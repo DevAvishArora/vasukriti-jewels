@@ -8,6 +8,7 @@ import { Search, X, TrendingUp } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { loaderFor } from '@/lib/image-loader';
 import axiosInstance from '@/lib/axios';
+import { finalPriceOf } from '@/lib/pricing';
 
 interface SearchProduct {
   _id: string;
@@ -15,7 +16,7 @@ interface SearchProduct {
   slug: string;
   images: Array<{ url: string }>;
   price: number;
-  finalPrice?: number;
+  discount?: number;
   // null when the product's category was deleted or never linked
   category: {
     name: string;
@@ -179,7 +180,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
                         <span className="block truncate font-display text-[1.05rem] text-jade-800">{product.name}</span>
                         {product.category?.name && <span className="mt-0.5 block text-xs text-ink-muted">{product.category.name}</span>}
                       </span>
-                      <span className="sf-price text-sm">₹{(product.finalPrice || product.price).toLocaleString('en-IN')}</span>
+                      <span className="sf-price text-sm">₹{finalPriceOf(product).toLocaleString('en-IN')}</span>
                     </Link>
                   </li>
                 ))}

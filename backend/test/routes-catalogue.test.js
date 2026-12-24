@@ -37,6 +37,60 @@ const productForm = (category, overrides = {}) => ({
   ...overrides,
 });
 
+describe('price filters and sorts use the price after discount', () => {
+  it('finds a discounted piece by the price it sells for, not its list price', async () => {
+    const category = await createCategory();
+    await createProduct({ name: 'Plain Ring', price: 900, category: category._id });
+    await createProduct({ name: 'Offer Bangle', price: 1100, discount: 10, category: category._id }); // sells for 990
+    await createProduct({ name: 'Dear Choker', price: 1500, category: category._id });
+
+    const under1000 = await api(app).get('/api/products?minPrice=0&maxPrice=1000');
+    assert.equal(under1000.status, 200);
+    assert.deepEqual(under1000.body.data.products.map((p) => p.name).sort(), ['Offer Bangle', 'Plain Ring']);
+    assert.equal(under1000.body.data.pagination.total, 2);
+
+    const from1000 = await api(app).get('/api/products?minPrice=1000');
+    assert.deepEqual(from1000.body.data.products.map((p) => p.name), ['Dear Choker']);
+  });
+
+  it('sorts by the price after discount, both ways, with the category and pages as before', async () => {
+    const category = await createCategory({ name: 'Bangles', slug: 'bangles' });
+    await createProduct({ name: 'A 1200 less 50%', price: 1200, discount: 50, category: category._id }); // 600
+    await createProduct({ name: 'B 700', price: 700, category: category._id });
+    await createProduct({ name: 'C 1000 less 10%', price: 1000, discount: 10, category: category._id }); // 900
+    const orphan = await createProduct({ name: 'D 800, category deleted', price: 800 });
+    await Category.deleteOne({ _id: orphan.category });
+
+    const cheapest = await api(app).get('/api/products?sort=price');
+    assert.equal(cheapest.status, 200);
+    assert.deepEqual(cheapest.body.data.products.map((p) => p.name), ['A 1200 less 50%', 'B 700', 'D 800, category deleted', 'C 1000 less 10%']);
+    const first = cheapest.body.data.products[0];
+    assert.deepEqual(Object.keys(first.category).sort(), ['_id', 'name', 'slug']);
+    assert.equal(first.category.slug, 'bangles');
+    assert.equal(cheapest.body.data.products[2].category, null);
+    // The long fields stay out of a public list, as in every other sort
+    assert.equal(first.description, undefined);
+    assert.equal(first.salePriceForSort, undefined);
+
+    const dearest = await api(app).get('/api/products?sort=-price&limit=2');
+    assert.deepEqual(dearest.body.data.products.map((p) => p.name), ['C 1000 less 10%', 'D 800, category deleted']);
+    assert.equal(dearest.body.data.pagination.total, 4);
+    const page2 = await api(app).get('/api/products?sort=-price&limit=2&page=2');
+    assert.deepEqual(page2.body.data.products.map((p) => p.name), ['B 700', 'A 1200 less 50%']);
+  });
+
+  it('combines a category, a price range and the sort', async () => {
+    const rings = await createCategory({ name: 'Rings', slug: 'rings' });
+    const other = await createCategory({ name: 'Earrings', slug: 'earrings' });
+    await createProduct({ name: 'Ring 500', price: 500, category: rings._id });
+    await createProduct({ name: 'Ring 2000 less 75%', price: 2000, discount: 75, category: rings._id }); // 500 too
+    await createProduct({ name: 'Ring 1500', price: 1500, category: rings._id });
+    await createProduct({ name: 'Earring 400', price: 400, category: other._id });
+    const res = await api(app).get('/api/products?category=rings&maxPrice=1000&sort=-price');
+    assert.deepEqual(res.body.data.products.map((p) => p.name).sort(), ['Ring 2000 less 75%', 'Ring 500']);
+  });
+});
+
 describe('public product reads', () => {
   it('lists, finds by slug, and serves featured, new arrivals and best sellers', async () => {
     const product = await createProduct({ name: 'Temple Earrings', isFeatured: true, isNewArrival: true });

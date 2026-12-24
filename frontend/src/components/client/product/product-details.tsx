@@ -17,7 +17,7 @@ import { announceAddToCart } from '@/lib/cart-feedback';
 import { categoryId, categoryName, colourwaysOf, remainingStock } from '@/lib/product';
 import { errorStatus } from '@/lib/api-error';
 import { useStoreSettings } from '@/hooks/use-store-settings';
-import { freeShippingLine } from '@/lib/pricing';
+import { freeShippingLine, priceDisplayOf } from '@/lib/pricing';
 import { productFrom, productPageFrom } from '@/lib/storefront-payloads';
 import { loaderFor } from '@/lib/image-loader';
 import { Ornament } from '@/components/emerald/section-heading';
@@ -202,9 +202,8 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
       ? product.images.map((img: { url: string } | string) => (typeof img === 'string' ? img : img.url))
       : ['/placeholder-product.jpg'];
 
-  const finalPrice = product.finalPrice || product.price || 0;
-  const comparePrice = product.comparePrice || 0;
-  const discountPercentage = product.discount || 0;
+  // The selling price after any discount, and what is struck through beside it (lib/pricing)
+  const { price: finalPrice, was, percentOff } = priceDisplayOf(product);
   const colourways = colourwaysOf(product, relatedProducts);
   const siblingIds = new Set(colourways.map((c) => c.product._id));
   const others = relatedProducts.filter((p) => !siblingIds.has(p._id));
@@ -366,10 +365,10 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
 
             <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="sf-price text-[1.75rem]">{inr(finalPrice)}</span>
-              {comparePrice > finalPrice && (
+              {was !== null && (
                 <>
-                  <span className="text-lg text-ink-muted line-through">{inr(comparePrice)}</span>
-                  <span className="bg-jade-800 px-2.5 py-1 font-label text-[0.65rem] tracking-[0.16em] text-gilt-300">{discountPercentage}% OFF</span>
+                  <span className="text-lg text-ink-muted line-through">{inr(was)}</span>
+                  <span className="bg-jade-800 px-2.5 py-1 font-label text-xs tracking-[0.16em] text-gilt-300">{percentOff}% OFF</span>
                 </>
               )}
             </div>

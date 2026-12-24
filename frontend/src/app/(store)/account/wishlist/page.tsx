@@ -9,6 +9,8 @@ import { AccountLayout } from '@/components/client/account/account-layout';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useCartStore } from '@/store/cart-store';
 import { toast } from 'sonner';
+import { priceDisplayOf } from '@/lib/pricing';
+import { loaderFor } from '@/lib/image-loader';
 
 export default function WishlistPage() {
   const router = useRouter();
@@ -108,8 +110,10 @@ export default function WishlistPage() {
                   <Link href={`/products/${product.slug}`}>
                     <Image
                       src={product.images?.[0]?.url || '/placeholder-product.jpg'}
+                      loader={loaderFor(product.images?.[0]?.url)}
                       alt={product.name}
                       fill
+                      sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
                       className="object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   </Link>
@@ -125,9 +129,9 @@ export default function WishlistPage() {
 
                   {/* Badges */}
                   <div className="absolute top-3 left-3 flex flex-col gap-2">
-                    {product.discount > 0 && (
-                      <span className="px-2 py-1 text-xs uppercase tracking-wider text-white bg-red-600">
-                        {product.discount}% OFF
+                    {priceDisplayOf(product).percentOff > 0 && (
+                      <span className="px-2 py-1 text-xs uppercase tracking-wider text-gilt-300 bg-jade-800">
+                        {priceDisplayOf(product).percentOff}% OFF
                       </span>
                     )}
                     {product.isFeatured && (
@@ -155,17 +159,18 @@ export default function WishlistPage() {
                   <p className="text-xs uppercase tracking-wider text-ink-muted mb-3">
                     {typeof product.category === 'string'
                       ? product.category
-                      : product.category?.name || 'Jewelry'}
+                      : product.category?.name || 'Jewellery'}
                   </p>
 
                   {/* Price */}
                   <div className="flex items-baseline gap-2 mb-4">
                     <span className="text-lg text-ink">
-                      ₹{(product.finalPrice || product.price).toLocaleString('en-IN')}
+                      ₹{priceDisplayOf(product).price.toLocaleString('en-IN')}
                     </span>
-                    {product.comparePrice && product.comparePrice > (product.finalPrice || product.price) && (
+                    {/* A compare-at price of 0 used to print a stray "0" here */}
+                    {priceDisplayOf(product).was !== null && (
                       <span className="text-sm text-ink-muted line-through">
-                        ₹{product.comparePrice.toLocaleString('en-IN')}
+                        ₹{(priceDisplayOf(product).was ?? 0).toLocaleString('en-IN')}
                       </span>
                     )}
                   </div>
