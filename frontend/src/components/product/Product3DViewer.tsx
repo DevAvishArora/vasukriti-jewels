@@ -52,13 +52,13 @@ export default function Product3DViewer({
 
   if (error) {
     return (
-      <div className={`relative bg-gradient-to-br from-neutral-100 to-neutral-200 dark:from-neutral-900 dark:to-neutral-800 rounded-lg overflow-hidden ${className}`}>
+      <div className={`relative bg-ivory-deep overflow-hidden ${className}`}>
         <div className="flex flex-col items-center justify-center h-full min-h-[400px] p-8">
-          <AlertCircle className="w-16 h-16 text-amber-600 mb-4" />
-          <h3 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100 mb-2">
+          <AlertCircle className="w-16 h-16 text-gilt-700 mb-4" />
+          <h3 className="font-display font-normal text-jade-800 text-lg dark:text-neutral-100 mb-2">
             Failed to Load 3D Model
           </h3>
-          <p className="text-sm text-neutral-600 dark:text-neutral-400 text-center">
+          <p className="text-sm text-ink-muted dark:text-neutral-400 text-center">
             {error}
           </p>
         </div>
@@ -69,14 +69,14 @@ export default function Product3DViewer({
   return (
     <div 
       ref={containerRef}
-      className={`relative bg-gradient-to-br from-neutral-100 to-neutral-200 dark:from-neutral-900 dark:to-neutral-800 rounded-lg overflow-hidden ${className}`}
+      className={`relative bg-ivory-deep overflow-hidden ${className}`}
     >
       {/* Loading Overlay */}
       {isLoading && (
-        <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-black/80 z-10">
+        <div className="absolute inset-0 flex items-center justify-center bg-ivory/80 z-10">
           <div className="flex flex-col items-center">
-            <Loader2 className="w-12 h-12 text-amber-600 animate-spin mb-4" />
-            <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
+            <Loader2 className="w-12 h-12 text-gilt-700 animate-spin mb-4" />
+            <p className="text-sm font-medium text-ink dark:text-neutral-300">
               Loading 3D Model...
             </p>
           </div>
@@ -152,7 +152,7 @@ export default function Product3DViewer({
             size="sm"
             variant="secondary"
             onClick={toggleAutoRotate}
-            className="bg-white/90 dark:bg-black/90 backdrop-blur-sm hover:bg-white dark:hover:bg-black"
+            className="bg-paper/95 text-jade-800 hover:bg-paper"
           >
             {autoRotate ? (
               <>
@@ -172,7 +172,7 @@ export default function Product3DViewer({
             size="sm"
             variant="secondary"
             onClick={handleReset}
-            className="bg-white/90 dark:bg-black/90 backdrop-blur-sm hover:bg-white dark:hover:bg-black"
+            className="bg-paper/95 text-jade-800 hover:bg-paper"
           >
             <RotateCw className="w-4 h-4 mr-2" />
             Reset
@@ -184,7 +184,7 @@ export default function Product3DViewer({
           size="sm"
           variant="secondary"
           onClick={toggleFullscreen}
-          className="bg-white/90 dark:bg-black/90 backdrop-blur-sm hover:bg-white dark:hover:bg-black"
+          className="bg-paper/95 text-jade-800 hover:bg-paper"
         >
           {isFullscreen ? (
             <>
@@ -202,16 +202,16 @@ export default function Product3DViewer({
 
       {/* Instructions */}
       {!isLoading && (
-        <div className="absolute top-4 left-4 bg-white/90 dark:bg-black/90 backdrop-blur-sm px-4 py-2 rounded-md">
-          <p className="text-xs text-neutral-700 dark:text-neutral-300">
-            🖱️ Drag to rotate • Scroll to zoom • Right-click to pan
+        <div className="absolute top-4 left-4 bg-paper/95 px-3 py-1.5">
+          <p className="text-xs text-ink dark:text-neutral-300">
+            Drag to turn · Scroll to zoom
           </p>
         </div>
       )}
 
       {/* Product Label */}
-      <div className="absolute top-4 right-4 bg-gradient-to-r from-amber-600 to-rose-600 px-4 py-2 rounded-md">
-        <p className="text-xs font-semibold text-white">
+      <div className="absolute top-4 right-4 bg-jade-800 px-3 py-1.5">
+        <p className="font-label text-[0.65rem] tracking-[0.18em] text-gilt-300">
           3D VIEW
         </p>
       </div>

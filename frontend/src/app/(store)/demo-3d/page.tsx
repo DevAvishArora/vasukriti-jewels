@@ -37,41 +37,41 @@ export default function Demo3DPage() {
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back
           </Button>
-          <h1 className="text-4xl font-bold text-gray-900 mb-2">
+          <h1 className="font-display font-normal text-jade-800 text-4xl mb-2">
             3D Product Viewer Demo
           </h1>
-          <p className="text-gray-600">
+          <p className="text-ink-muted">
             Interactive 3D jewelry viewer with full rotation and zoom controls
           </p>
         </div>
 
         {/* Features */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-12">
-          <div className="bg-gradient-to-br from-amber-50 to-rose-50 p-6 rounded-lg">
-            <h3 className="font-semibold text-gray-900 mb-2">🖱️ Interactive Controls</h3>
-            <p className="text-sm text-gray-600">
+          <div className="sf-panel p-6">
+            <h3 className="font-display font-normal text-jade-800 mb-2">🖱️ Interactive Controls</h3>
+            <p className="text-sm text-ink-muted">
               Drag to rotate, scroll to zoom, and right-click to pan
             </p>
           </div>
-          <div className="bg-gradient-to-br from-amber-50 to-rose-50 p-6 rounded-lg">
-            <h3 className="font-semibold text-gray-900 mb-2"> Realistic Lighting</h3>
-            <p className="text-sm text-gray-600">
+          <div className="sf-panel p-6">
+            <h3 className="font-display font-normal text-jade-800 mb-2"> Realistic Lighting</h3>
+            <p className="text-sm text-ink-muted">
               Professional lighting setup showcases jewelry details
             </p>
           </div>
-          <div className="bg-gradient-to-br from-amber-50 to-rose-50 p-6 rounded-lg">
-            <h3 className="font-semibold text-gray-900 mb-2">📱 Responsive</h3>
-            <p className="text-sm text-gray-600">
+          <div className="sf-panel p-6">
+            <h3 className="font-display font-normal text-jade-800 mb-2">📱 Responsive</h3>
+            <p className="text-sm text-ink-muted">
               Works seamlessly on desktop, tablet, and mobile devices
             </p>
           </div>
         </div>
 
         {/* 3D Viewer */}
-        <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
+        <div className="bg-paper overflow-hidden">
           <div className="p-6 border-b">
-            <h2 className="text-2xl font-semibold text-gray-900">Demo Model</h2>
-            <p className="text-sm text-gray-600 mt-1">
+            <h2 className="font-display font-normal text-jade-800 text-2xl">Demo Model</h2>
+            <p className="text-sm text-ink-muted mt-1">
               This is a test 3D model (not jewelry) to demonstrate the viewer functionality. 
               Replace with actual jewelry models when you upload products.
             </p>
@@ -80,10 +80,10 @@ export default function Demo3DPage() {
           <div className="p-6">
             <Suspense
               fallback={
-                <div className="aspect-square bg-gradient-to-br from-neutral-100 to-neutral-200 rounded-lg flex items-center justify-center">
+                <div className="aspect-square bg-ivory-deep flex items-center justify-center">
                   <div className="text-center">
-                    <Loader2 className="w-12 h-12 text-amber-600 animate-spin mx-auto mb-4" />
-                    <p className="text-sm text-neutral-600">Loading 3D Model...</p>
+                    <Loader2 className="w-12 h-12 text-gilt-700 animate-spin mx-auto mb-4" />
+                    <p className="text-sm text-ink-muted">Loading 3D Model...</p>
                   </div>
                 </div>
               }
@@ -97,12 +97,12 @@ export default function Demo3DPage() {
         </div>
 
         {/* Instructions */}
-        <div className="mt-12 bg-gray-50 rounded-lg p-8">
-          <h3 className="text-xl font-semibold text-gray-900 mb-4">How to Use</h3>
+        <div className="mt-12 bg-ivory p-8">
+          <h3 className="font-display font-normal text-jade-800 text-xl mb-4">How to Use</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <h4 className="font-semibold text-gray-900 mb-2">Desktop Controls:</h4>
-              <ul className="space-y-2 text-sm text-gray-600">
+              <h4 className="font-medium text-ink mb-2">Desktop Controls:</h4>
+              <ul className="space-y-2 text-sm text-ink-muted">
                 <li>• <strong>Left Click + Drag:</strong> Rotate the model</li>
                 <li>• <strong>Right Click + Drag:</strong> Pan the view</li>
                 <li>• <strong>Scroll Wheel:</strong> Zoom in/out</li>
@@ -110,8 +110,8 @@ export default function Demo3DPage() {
               </ul>
             </div>
             <div>
-              <h4 className="font-semibold text-gray-900 mb-2">Mobile Controls:</h4>
-              <ul className="space-y-2 text-sm text-gray-600">
+              <h4 className="font-medium text-ink mb-2">Mobile Controls:</h4>
+              <ul className="space-y-2 text-sm text-ink-muted">
                 <li>• <strong>One Finger:</strong> Rotate the model</li>
                 <li>• <strong>Two Fingers:</strong> Pan and zoom</li>
                 <li>• <strong>Pinch:</strong> Zoom in/out</li>
@@ -122,11 +122,11 @@ export default function Demo3DPage() {
         </div>
 
         {/* Implementation Guide */}
-        <div className="mt-8 bg-blue-50 border border-blue-200 rounded-lg p-6">
-          <h3 className="text-lg font-semibold text-blue-900 mb-3">
+        <div className="mt-8 bg-jade-200/30 border border-jade-300 p-6">
+          <h3 className="font-display font-normal text-jade-800 text-lg mb-3">
             💡 Implementation Guide
           </h3>
-          <div className="space-y-2 text-sm text-blue-800">
+          <div className="space-y-2 text-sm text-jade-800">
             <p>
               <strong>1. Upload 3D Models:</strong> Add GLB or GLTF files when creating/editing products in the admin panel.
             </p>
@@ -143,11 +143,11 @@ export default function Demo3DPage() {
         </div>
 
         {/* Getting 3D Models */}
-        <div className="mt-8 bg-amber-50 border border-amber-200 rounded-lg p-6">
-          <h3 className="text-lg font-semibold text-amber-900 mb-3">
+        <div className="mt-8 bg-gilt-100/60 border border-gilt-500 p-6">
+          <h3 className="font-display font-normal text-jade-800 text-lg mb-3">
             🎨 Where to Get 3D Jewelry Models
           </h3>
-          <div className="space-y-3 text-sm text-amber-800">
+          <div className="space-y-3 text-sm text-gilt-800">
             <div>
               <strong>Free Sources:</strong>
               <ul className="list-disc list-inside mt-1 ml-2">
@@ -164,7 +164,7 @@ export default function Demo3DPage() {
                 <li>Export as <strong>GLB</strong> format for best compatibility</li>
               </ul>
             </div>
-            <div className="bg-amber-100 border border-amber-300 rounded p-3 mt-2">
+            <div className="bg-gilt-100 border border-gilt-500 p-3 mt-2">
               <strong>⚠️ CORS Note:</strong> 3D model files must be hosted on servers that allow CORS (Cross-Origin Resource Sharing). 
               Upload models to your own server, Cloudinary, or use CDNs like jsDelivr for best results.
             </div>

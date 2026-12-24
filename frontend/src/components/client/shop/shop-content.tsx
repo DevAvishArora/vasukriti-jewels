@@ -3,9 +3,9 @@
 import { useState, useEffect, useRef, Fragment } from 'react';
 import { ProductFilters } from '@/components/client/shop/product-filters';
 import { ProductCard } from '@/components/client/product/product-card';
-import { Button } from '@/components/ui/button';
+import { ProductGridSkeleton } from '@/components/emerald/product-showcase';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { SlidersHorizontal, X, Grid3x3, LayoutGrid } from 'lucide-react';
 import axiosInstance from '@/lib/axios-instance';
 import type { Category, Product } from '@/types';
@@ -152,18 +152,26 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
   const hasPriceFilter = filters.minPrice > 0 || filters.maxPrice < PRICE_CEILING;
   const activeFilterCount = filters.categories.length + (hasPriceFilter ? 1 : 0);
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      {/* Header */}
-      <div className="mb-12">
-        <h1 className="text-3xl font-light text-gray-900 mb-2 tracking-wide">Shop</h1>
-        <p className="text-sm text-gray-500 font-light">Discover our collection</p>
-      </div>
+  const urlCategory = categories?.find((cat) => cat.slug === initial.categorySlug);
+  const pageButton = 'min-w-11 h-11 px-3 inline-flex items-center justify-center border text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+  return (
+    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-10 sm:px-6 lg:px-16 lg:pt-14">
+      {/* Header */}
+      <header className="mb-10 text-center lg:mb-14">
+        <h1 className="sf-page-title">Shop</h1>
+        <div className="sf-ornament mt-5" aria-hidden="true">
+          <i />
+        </div>
+        <p className="mx-auto mt-5 max-w-xl text-ink-muted">
+          {urlCategory?.description || 'Handcrafted enamel and gold-tone jewellery, chosen for colour. Every price includes GST.'}
+        </p>
+      </header>
+
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-12">
         {/* Desktop Filters Sidebar */}
-        <aside className="hidden lg:block">
-          <div className="sticky top-24">
+        <aside className="hidden lg:block" aria-label="Filters">
+          <div className="sticky top-8">
             <ProductFilters
               filters={filters}
               onFilterChange={handleFilterChange}
@@ -174,26 +182,26 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
           </div>
         </aside>
 
-        {/* Main Content */}
-        <div className="lg:col-span-3">
+        <div>
           {/* Toolbar */}
-          <div className="flex items-center justify-between mb-6 pb-6 border-b border-gray-100">
+          <div className="mb-6 flex items-center justify-between gap-3 border-y border-rule py-3">
             <div className="flex items-center gap-4">
-              {/* Mobile Filter Button */}
+              {/* Phone filters */}
               <Sheet>
                 <SheetTrigger asChild>
-                  <Button variant="outline" size="sm" className="lg:hidden border-gray-200 text-xs uppercase tracking-wider font-light">
-                    <SlidersHorizontal className="h-3 w-3 mr-2" />
+                  <button type="button" className="sf-btn sf-btn-line sf-btn-sm lg:hidden">
+                    <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                     Filters
                     {hasActiveFilters && (
-                      <span className="ml-2 text-white text-xs w-5 h-5 flex items-center justify-center" style={{ backgroundColor: '#7e1219' }}>
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-jade-800 px-1 font-body text-[0.68rem] tracking-normal text-ivory">
                         {activeFilterCount}
                       </span>
                     )}
-                  </Button>
+                  </button>
                 </SheetTrigger>
-                <SheetContent side="left" className="w-80 overflow-y-auto bg-white">
-                  <div className="mt-8">
+                <SheetContent side="left" className="sf w-[86%] max-w-sm gap-0 overflow-y-auto border-r-0 bg-ivory p-0">
+                  <SheetTitle className="sr-only">Filters</SheetTitle>
+                  <div className="px-6 pb-10 pt-14">
                     <ProductFilters
                       filters={filters}
                       onFilterChange={handleFilterChange}
@@ -205,238 +213,171 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                 </SheetContent>
               </Sheet>
 
-              {/* Results Count */}
-              <span className="text-xs text-gray-500 uppercase tracking-wider font-light">
-                {loading ? 'Loading...' : loadFailed ? '' : `${totalProducts} ${totalProducts === 1 ? 'product' : 'products'}`}
+              <span className="font-label text-[0.72rem] uppercase tracking-[0.18em] text-ink-muted" aria-live="polite">
+                {loading ? 'Loading…' : loadFailed ? '' : `${totalProducts} ${totalProducts === 1 ? 'product' : 'products'}`}
               </span>
             </div>
 
             <div className="flex items-center gap-3">
-              {/* Grid Toggle - Desktop Only */}
-              <div className="hidden md:flex items-center gap-1 border border-gray-200 p-1">
+              <div className="hidden items-center border border-rule md:flex" role="group" aria-label="Cards per row">
                 <button
                   type="button"
                   aria-label="Show 3 per row"
                   aria-pressed={gridCols === '3'}
                   onClick={() => setGridCols('3')}
-                  className={`p-1.5 transition-colors ${
-                    gridCols === '3'
-                      ? 'bg-gray-100 text-gray-900'
-                      : 'text-gray-400 hover:text-gray-600'
-                  }`}
+                  className={`flex h-10 w-10 items-center justify-center transition-colors ${gridCols === '3' ? 'bg-jade-800 text-ivory' : 'text-ink-muted hover:text-jade-800'}`}
                 >
-                  <Grid3x3 className="h-4 w-4" />
+                  <Grid3x3 className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   aria-label="Show 4 per row"
                   aria-pressed={gridCols === '4'}
                   onClick={() => setGridCols('4')}
-                  className={`p-1.5 transition-colors ${
-                    gridCols === '4'
-                      ? 'bg-gray-100 text-gray-900'
-                      : 'text-gray-400 hover:text-gray-600'
-                  }`}
+                  className={`flex h-10 w-10 items-center justify-center transition-colors ${gridCols === '4' ? 'bg-jade-800 text-ivory' : 'text-ink-muted hover:text-jade-800'}`}
                 >
-                  <LayoutGrid className="h-4 w-4" />
+                  <LayoutGrid className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                 </button>
               </div>
 
-              {/* Sort Dropdown */}
               <Select value={sort} onValueChange={changeSort}>
-                <SelectTrigger aria-label="Sort products" className="w-[180px] border-gray-200 text-xs uppercase tracking-wider font-light">
+                <SelectTrigger
+                  aria-label="Sort products"
+                  className="h-10! w-[190px] rounded-none border-rule bg-paper font-label text-[0.72rem] uppercase tracking-[0.14em] text-jade-800 shadow-none focus-visible:ring-jade-800/20"
+                >
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="-createdAt" className="text-xs">Newest First</SelectItem>
-                  <SelectItem value="createdAt" className="text-xs">Oldest First</SelectItem>
-                  <SelectItem value="price" className="text-xs">Price: Low to High</SelectItem>
-                  <SelectItem value="-price" className="text-xs">Price: High to Low</SelectItem>
-                  <SelectItem value="name" className="text-xs">Name: A to Z</SelectItem>
-                  <SelectItem value="-name" className="text-xs">Name: Z to A</SelectItem>
+                <SelectContent className="sf">
+                  <SelectItem value="-createdAt">Newest First</SelectItem>
+                  <SelectItem value="createdAt">Oldest First</SelectItem>
+                  <SelectItem value="price">Price: Low to High</SelectItem>
+                  <SelectItem value="-price">Price: High to Low</SelectItem>
+                  <SelectItem value="name">Name: A to Z</SelectItem>
+                  <SelectItem value="-name">Name: Z to A</SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
 
-          {/* Active Filters Chips */}
+          {/* Active filters */}
           {hasActiveFilters && (
-            <m.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex flex-wrap items-center gap-2 mb-6"
-            >
-              <span className="text-xs text-gray-500 uppercase tracking-wider font-light">Active Filters:</span>
+            <div className="mb-6 flex flex-wrap items-center gap-2">
+              <span className="font-label text-[0.68rem] uppercase tracking-[0.18em] text-ink-muted">Active filters</span>
               {filters.categories.length > 0 && (
-                <div className="flex items-center gap-1 px-3 py-1 bg-gray-100 text-gray-700 text-xs font-light">
-                  <span>{filters.categories.length} Categories</span>
+                <span className="inline-flex items-center gap-1 border border-gilt-500 bg-paper py-1 pl-3 pr-1 text-sm text-jade-800">
+                  {filters.categories.length} {filters.categories.length === 1 ? 'Category' : 'Categories'}
                   <button
                     type="button"
                     aria-label="Remove category filter"
-                    onClick={() =>
-                      handleFilterChange({ ...filters, categories: [] })
-                    }
-                    className="ml-1 hover:text-gray-900"
+                    onClick={() => handleFilterChange({ ...filters, categories: [] })}
+                    className="flex h-7 w-7 items-center justify-center hover:text-ruby"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                   </button>
-                </div>
+                </span>
               )}
-              {(filters.minPrice > 0 || filters.maxPrice < PRICE_CEILING) && (
-                <div className="flex items-center gap-1 px-3 py-1 bg-gray-100 text-gray-700 text-xs font-light">
+              {hasPriceFilter && (
+                <span className="inline-flex items-center gap-1 border border-gilt-500 bg-paper py-1 pl-3 pr-1 text-sm text-jade-800">
                   <span>
-                    ₹{filters.minPrice.toLocaleString('en-IN')} - ₹
-                    {filters.maxPrice.toLocaleString('en-IN')}
+                    ₹{filters.minPrice.toLocaleString('en-IN')} - ₹{filters.maxPrice.toLocaleString('en-IN')}
                   </span>
                   <button
                     type="button"
                     aria-label="Remove price filter"
-                    onClick={() =>
-                      handleFilterChange({
-                        ...filters,
-                        minPrice: 0,
-                        maxPrice: PRICE_CEILING,
-                      })
-                    }
-                    className="ml-1 hover:text-gray-900"
+                    onClick={() => handleFilterChange({ ...filters, minPrice: 0, maxPrice: PRICE_CEILING })}
+                    className="flex h-7 w-7 items-center justify-center hover:text-ruby"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                   </button>
-                </div>
+                </span>
               )}
-              <button
-                onClick={clearFilters}
-                className="text-xs text-gray-500 hover:text-gray-900 font-light uppercase tracking-wider"
-              >
+              <button onClick={clearFilters} className="sf-link ml-1">
                 Clear All
               </button>
-            </m.div>
-          )}
-
-          {/* Products Grid */}
-          {loading && (
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-6">
-              {Array.from({ length: 12 }, (_, i) => `skeleton-${i}`).map((id) => (
-                <div
-                  key={id}
-                  className="bg-gray-100 rounded-xl animate-pulse"
-                  style={{ aspectRatio: '3/4' }}
-                />
-              ))}
             </div>
           )}
 
+          {loading && <ProductGridSkeleton count={8} />}
+
           {!loading && loadFailed && (
-            <div role="alert" className="text-center py-16">
-              <h3 className="text-xl font-light text-gray-900 mb-2">We could not load the products</h3>
-              <p className="text-sm text-gray-500 mb-8 font-light">Check your connection and try again.</p>
-              <Button
-                onClick={() => setReloadKey((key) => key + 1)}
-                variant="outline"
-                className="border-gray-200 text-xs uppercase tracking-wider font-light"
-              >
+            <div role="alert" className="sf-panel px-6 py-16 text-center">
+              <h2 className="font-display text-2xl text-jade-800">We could not load the products</h2>
+              <p className="mt-2 text-ink-muted">Check your connection and try again.</p>
+              <button onClick={() => setReloadKey((key) => key + 1)} className="sf-btn sf-btn-line mt-8">
                 Try again
-              </Button>
+              </button>
             </div>
           )}
 
           {!loading && !loadFailed && products.length === 0 && (
-            <m.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="text-center py-16"
-            >
-              <div className="inline-block p-6 bg-gray-50 mb-6">
-                <SlidersHorizontal className="h-12 w-12 text-gray-300" />
+            <div className="px-6 py-16 text-center">
+              <div aria-hidden="true" className="sf-arch-frame mx-auto mb-8 h-36 w-24">
+                <div className="sf-arch h-full bg-ivory-deep" />
               </div>
-              <h3 className="text-xl font-light text-gray-900 mb-2">
-                No products found
-              </h3>
-              <p className="text-sm text-gray-500 mb-8 font-light">
-                Try adjusting your filters
-              </p>
-              <Button 
-                onClick={clearFilters} 
-                variant="outline"
-                className="border-gray-200 text-xs uppercase tracking-wider font-light"
-              >
+              <h2 className="font-display text-2xl text-jade-800">No products found</h2>
+              <p className="mt-2 text-ink-muted">Nothing matches these filters yet. Try a wider price range or another category.</p>
+              <button onClick={clearFilters} className="sf-btn sf-btn-jade mt-8">
                 Clear All Filters
-              </Button>
-            </m.div>
+              </button>
+            </div>
           )}
 
           {!loading && products.length > 0 && (
             <>
-              <m.div
-                initial={fadeIn ? { opacity: 0 } : false}
-                animate={{ opacity: 1 }}
-                className={`grid gap-6 ${
-                  gridCols === '3'
-                    ? 'grid-cols-2 md:grid-cols-3'
-                    : 'grid-cols-2 md:grid-cols-3 xl:grid-cols-4'
-                }`}
+              <m.ul
+                initial={fadeIn ? { opacity: 0, y: 12 } : false}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                className={`grid grid-cols-2 gap-3 sm:gap-6 ${gridCols === '3' ? 'md:grid-cols-3' : 'md:grid-cols-3 xl:grid-cols-4'}`}
               >
                 {products.map((product, index) => (
-                  // The first row (two cards on a phone) is above the fold: its images load first
-                  <ProductCard key={product._id} product={product} preload={index < 2} />
+                  <li key={product._id}>
+                    {/* The first row (two cards on a phone) is above the fold: its images load first */}
+                    <ProductCard
+                      product={product}
+                      preload={index < 2}
+                      sizes={gridCols === '3' ? '(max-width: 767px) 46vw, 30vw' : '(max-width: 767px) 46vw, (max-width: 1279px) 30vw, 260px'}
+                    />
+                  </li>
                 ))}
-              </m.div>
+              </m.ul>
 
-              {/* Pagination */}
               {totalPages > 1 && (
-                <m.div
-                  initial={fadeIn ? { opacity: 0 } : false}
-                  animate={{ opacity: 1 }}
-                  className="flex items-center justify-center gap-2 mt-12"
-                >
-                  <Button
-                    variant="outline"
-                    size="sm"
+                <nav aria-label="Pagination" className="mt-14 flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    className={`${pageButton} border-rule px-4 font-label text-[0.7rem] uppercase tracking-[0.16em] text-jade-800 hover:border-jade-800`}
                     onClick={() => changePage(Math.max(1, page - 1))}
                     disabled={page === 1}
                   >
                     Previous
-                  </Button>
+                  </button>
                   <div className="flex items-center gap-1">
                     {Array.from({ length: totalPages }, (_, i) => i + 1)
-                      .filter(
-                        (p) =>
-                          p === 1 ||
-                          p === totalPages ||
-                          (p >= page - 1 && p <= page + 1)
-                      )
+                      .filter((p) => p === 1 || p === totalPages || (p >= page - 1 && p <= page + 1))
                       .map((p, index, array) => (
                         <Fragment key={p}>
-                          {index > 0 && array[index - 1] !== p - 1 && (
-                            <span key={`ellipsis-${p}`} className="px-2 text-gray-400">
-                              ...
-                            </span>
-                          )}
-                          <Button
-                            variant={page === p ? 'default' : 'outline'}
-                            size="sm"
+                          {index > 0 && array[index - 1] !== p - 1 && <span className="px-2 text-ink-muted">…</span>}
+                          <button
+                            type="button"
                             onClick={() => changePage(p)}
-                            className={
-                              page === p
-                                ? 'text-white'
-                                : 'border-gray-200'
-                            }
-                            style={page === p ? { backgroundColor: '#7e1219' } : undefined}
+                            aria-current={page === p ? 'page' : undefined}
+                            className={`${pageButton} ${page === p ? 'border-jade-800 bg-jade-800 text-ivory' : 'border-rule text-jade-800 hover:border-jade-800'}`}
                           >
                             {p}
-                          </Button>
+                          </button>
                         </Fragment>
                       ))}
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
+                  <button
+                    type="button"
+                    className={`${pageButton} border-rule px-4 font-label text-[0.7rem] uppercase tracking-[0.16em] text-jade-800 hover:border-jade-800`}
                     onClick={() => changePage(Math.min(totalPages, page + 1))}
                     disabled={page === totalPages}
                   >
                     Next
-                  </Button>
-                </m.div>
+                  </button>
+                </nav>
               )}
             </>
           )}

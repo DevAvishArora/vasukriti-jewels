@@ -3,9 +3,9 @@
 import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Search, SlidersHorizontal, X } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { ProductCard } from '@/components/client/product/product-card';
-import { Button } from '@/components/ui/button';
+import { ProductGridSkeleton } from '@/components/emerald/product-showcase';
 import axiosInstance from '@/lib/axios';
 
 interface Product {
@@ -68,134 +68,80 @@ function SearchResults() {
 
   if (!query) {
     return (
-      <>
-        <div className="container mx-auto px-4 py-20">
-          <div className="text-center max-w-md mx-auto">
-            <Search className="h-12 w-12 text-gray-200 mx-auto mb-6" />
-            <h1 className="text-2xl font-light tracking-wide text-gray-900 mb-3">
-              Search for Jewelry
-            </h1>
-            <p className="text-sm font-light text-gray-500 uppercase tracking-wider">
-              Use the search bar above to find your perfect piece
-            </p>
-          </div>
-        </div>
-      </>
+      <div className="mx-auto max-w-md px-6 py-24 text-center">
+        <span className="mx-auto mb-7 flex h-14 w-14 items-center justify-center rounded-full border border-gilt-500">
+          <Search className="h-6 w-6 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
+        </span>
+        <h1 className="sf-page-title">Search for Jewelry</h1>
+        <p className="mt-4 text-ink-muted">Use the search above to find a piece by its name, colour or kind.</p>
+      </div>
     );
   }
 
   return (
-    <>
-      <div className="container mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="mb-12">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h1 className="text-3xl font-light tracking-wide text-gray-900">
-                Search Results
-              </h1>
-              <p className="text-sm font-light text-gray-500 mt-2 uppercase tracking-wider">
-                {isLoading ? (
-                  'Searching...'
-                ) : (
-                  <>
-                    {totalCount} {totalCount === 1 ? 'result' : 'results'} for &quot;
-                    <span className="text-gray-900">{query}</span>&quot;
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-
-          {/* Clear Search */}
-          {query && (
-            <Link
-              href="/shop"
-              className="inline-flex items-center gap-2 text-xs font-light text-gray-500 hover:text-gray-900 uppercase tracking-wider transition-colors"
-            >
-              <X className="h-3 w-3" />
-              Clear search
-            </Link>
-          )}
+    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-10 sm:px-6 lg:px-16 lg:pt-14">
+      <header className="mb-10 text-center lg:mb-14">
+        <h1 className="sf-page-title">Search Results</h1>
+        <div className="sf-ornament mt-5" aria-hidden="true">
+          <i />
         </div>
+        <p className="mt-4 text-ink-muted" aria-live="polite">
+          {isLoading ? (
+            'Searching...'
+          ) : (
+            <>
+              {totalCount} {totalCount === 1 ? 'result' : 'results'} for &quot;<span className="text-jade-800">{query}</span>&quot;
+            </>
+          )}
+        </p>
+        <Link href="/shop" className="sf-link mt-4">
+          Clear search
+        </Link>
+      </header>
 
-        {/* Loading State */}
-        {isLoading && (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
-            {Array.from({ length: 8 }, (_, index) => index).map((i) => (
-              <div
-                key={i}
-                className="bg-gray-50 aspect-[3/4] animate-pulse"
-              />
+      {isLoading && <ProductGridSkeleton count={8} />}
+
+      {!isLoading && products.length > 0 && (
+        <ul className="grid grid-cols-2 gap-3 sm:gap-6 md:grid-cols-3 lg:grid-cols-4">
+          {products.map((product) => (
+            <li key={product._id}>
+              <ProductCard product={product as unknown as import('@/types/product').Product} />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {!isLoading && products.length === 0 && (
+        <div className="py-12 text-center">
+          <div aria-hidden="true" className="sf-arch-frame mx-auto mb-8 h-36 w-24">
+            <div className="sf-arch h-full bg-ivory-deep" />
+          </div>
+          <h2 className="font-display text-2xl text-jade-800">No products found</h2>
+          <p className="mt-2 text-ink-muted">We couldn&apos;t find any products matching &quot;{query}&quot;</p>
+          <p className="sf-eyebrow mb-4 mt-10">Try searching for</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {['Bangle', 'Earring', 'Enamel', 'Studs'].map((term) => (
+              <Link
+                key={term}
+                href={`/search?q=${term.toLowerCase()}`}
+                className="border border-rule bg-paper px-5 py-2 text-sm text-jade-800 transition-colors hover:border-gilt-500"
+              >
+                {term}
+              </Link>
             ))}
           </div>
-        )}
-
-        {/* Results */}
-        {!isLoading && products.length > 0 && (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
-            {products.map((product) => (
-              <ProductCard key={product._id} product={product as unknown as import('@/types/product').Product} />
-            ))}
-          </div>
-        )}
-
-        {/* No Results */}
-        {!isLoading && products.length === 0 && (
-          <div className="text-center py-20">
-            <Search className="h-12 w-12 text-gray-200 mx-auto mb-6" />
-            <h2 className="text-xl font-light tracking-wide text-gray-900 mb-3">
-              No products found
-            </h2>
-            <p className="text-sm font-light text-gray-500 uppercase tracking-wider mb-12">
-              We couldn&apos;t find any products matching &quot;{query}&quot;
-            </p>
-            <div className="space-y-8">
-              <div>
-                <p className="text-xs font-light text-gray-500 uppercase tracking-wider mb-4">Try searching for:</p>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {['Rings', 'Necklaces', 'Earrings', 'Bracelets'].map((term) => (
-                    <Link
-                      key={term}
-                      href={`/search?q=${term.toLowerCase()}`}
-                      className="px-6 py-2 bg-gray-50 hover:bg-gray-100 text-sm font-light text-gray-700 transition-colors"
-                    >
-                      {term}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <Link href="/shop">
-                  <button
-                    className="px-8 py-3 text-sm font-light uppercase tracking-wider text-white hover:opacity-90 transition-opacity"
-                    style={{ backgroundColor: '#7e1219' }}
-                  >
-                    Browse All Products
-                  </button>
-                </Link>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </>
+          <Link href="/shop" className="sf-btn sf-btn-jade mt-10">
+            Browse All Products
+          </Link>
+        </div>
+      )}
+    </div>
   );
 }
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={
-      <>
-        <div className="container mx-auto px-4 py-16">
-          <div className="text-center">
-            <div className="h-16 w-16 bg-gray-200 rounded-full mx-auto mb-4 animate-pulse" />
-            <div className="h-8 w-48 bg-gray-200 rounded mx-auto mb-2 animate-pulse" />
-            <div className="h-4 w-64 bg-gray-200 rounded mx-auto animate-pulse" />
-          </div>
-        </div>
-      </>
-    }>
+    <Suspense fallback={<div className="min-h-[50vh]" aria-busy="true" />}>
       <SearchResults />
     </Suspense>
   );

@@ -1,21 +1,11 @@
 'use client';
 
 import { useState, useEffect, Suspense, lazy } from 'react';
-import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
+import Image from 'next/image';
 import { ProductImageGallery } from '@/components/client/product/product-image-gallery';
 import { ProductCard } from '@/components/client/product/product-card';
-import { Button } from '@/components/ui/button';
-import {
-  Heart,
-  Minus,
-  Plus,
-  ShoppingCart,
-  Truck,
-  Award,
-  ChevronRight,
-  Share2,
-} from 'lucide-react';
+import { Heart, Minus, Plus, ShoppingBag, Truck, Award, ChevronRight, Share2, Lock, Banknote } from 'lucide-react';
 import { m } from 'framer-motion';
 import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
@@ -24,20 +14,25 @@ import type { Product } from '@/types';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import { announceAddToCart } from '@/lib/cart-feedback';
-import { categoryId, categoryName, remainingStock } from '@/lib/product';
+import { categoryId, categoryName, colourwaysOf, remainingStock } from '@/lib/product';
 import { errorStatus } from '@/lib/api-error';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { freeShippingLine } from '@/lib/pricing';
 import { productFrom, productPageFrom } from '@/lib/storefront-payloads';
+import { loaderFor } from '@/lib/image-loader';
+import { Ornament } from '@/components/emerald/section-heading';
 
-// Lazy load 3D viewer for better performance
+// An uploaded 3D model (GLB), when the product has one
 const Product3DViewer = lazy(() => import('@/components/product/Product3DViewer'));
 
 // The reviews (with the review form and its validation library) load when their tab is opened
 const ProductReviews = dynamic(
   () => import('@/components/product/product-reviews').then((mod) => mod.ProductReviews),
-  { loading: () => <div className="h-32 bg-gray-50 animate-pulse" aria-busy="true" /> }
+  { loading: () => <div className="sf-skeleton h-32" aria-busy="true" /> }
 );
+
+/** How many products of the category the page reads (lib/storefront-data.ts RELATED_LIMIT). */
+const RELATED_LIMIT = 24;
 
 interface ProductDetailsProps {
   readonly slug: string;
@@ -46,24 +41,34 @@ interface ProductDetailsProps {
    * said there is none, undefined when it could not be read (the page then loads it here).
    */
   readonly initialProduct?: Product | null;
-  /** "You may also like", as the server read it; undefined when it loads here. */
+  /** The category's other products, as the server read them; undefined when they load here. */
   readonly initialRelated?: Product[];
 }
 
+const ICON = { strokeWidth: 1.4, 'aria-hidden': true } as const;
+const inr = (amount: number) => `₹${amount.toLocaleString('en-IN')}`;
+
+type Tab = 'description' | 'specifications' | 'care' | 'reviews';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'description', label: 'Description' },
+  { id: 'specifications', label: 'Specifications' },
+  { id: 'care', label: 'Care & Precautions' },
+  { id: 'reviews', label: 'Reviews' },
+];
+
 export function ProductDetails({ slug, initialProduct, initialRelated }: ProductDetailsProps) {
-  const router = useRouter();
   const addItem = useCartStore((state) => state.addItem);
   const cartItems = useCartStore((state) => state.items);
-  const { rules } = useStoreSettings();
+  const { rules, codOffered, loading: settingsLoading } = useStoreSettings();
   const { addItem: addToWishlist, removeItem: removeFromWishlist, isInWishlist } = useWishlistStore();
-  
+
   const [product, setProduct] = useState<Product | null>(initialProduct ?? null);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>(initialRelated ?? []);
   const [loading, setLoading] = useState(initialProduct === undefined);
   const [loadError, setLoadError] = useState<'not-found' | 'failed' | null>(initialProduct === null ? 'not-found' : null);
   const [quantity, setQuantity] = useState(1);
   const [viewMode, setViewMode] = useState<'images' | '3d'>('images');
-  const [activeTab, setActiveTab] = useState<'description' | 'specifications' | 'care' | 'reviews'>('description');
+  const [activeTab, setActiveTab] = useState<Tab>('description');
   const [isShareMenuOpen, setIsShareMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -75,10 +80,10 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
       if (!relatedCategory) return;
       try {
         const relatedResponse = await axiosInstance.get(
-          `/products?category=${encodeURIComponent(relatedCategory)}&limit=5`
+          `/products?category=${encodeURIComponent(relatedCategory)}&limit=${RELATED_LIMIT}`
         );
-        const filtered = productPageFrom<Product>(relatedResponse.data).products.filter((p) => p._id !== productData._id);
-        if (active) setRelatedProducts(filtered.slice(0, 4));
+        const others = productPageFrom<Product>(relatedResponse.data).products.filter((p) => p._id !== productData._id);
+        if (active) setRelatedProducts(others);
       } catch {
         if (active) setRelatedProducts([]);
       }
@@ -137,493 +142,407 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
 
   const inCart = cartItems.find((item) => item.product._id === product?._id)?.quantity ?? 0;
   const isSoldOut = !product || (product.stock ?? 0) <= 0;
-  // What can still go in the cart: stock minus what is already there
+  // What can still go in the bag: stock minus what is already there
   const maxQuantity = product ? remainingStock(product, inCart) : 0;
 
   const handleQuantityChange = (change: number) => {
     const newQuantity = quantity + change;
-    if (newQuantity >= 1 && newQuantity <= maxQuantity) {
-      setQuantity(newQuantity);
-    }
+    if (newQuantity >= 1 && newQuantity <= maxQuantity) setQuantity(newQuantity);
   };
 
   const handleToggleWishlist = () => {
     if (!product) return;
-    
     if (isInWishlist(product._id)) {
       removeFromWishlist(product._id);
-      toast.success('Removed from wishlist', {
-        description: product.name,
-      });
+      toast.success('Removed from wishlist', { description: product.name });
     } else {
       addToWishlist(product);
-      toast.success('Added to wishlist', {
-        description: product.name,
-      });
+      toast.success('Added to wishlist', { description: product.name });
     }
   };
 
   if (loading) {
     return (
-      <>
-        <div className="max-w-7xl mx-auto px-6 py-12">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-            <div className="bg-gray-50 aspect-[4/5] animate-pulse" />
-            <div className="space-y-6">
-              <div className="h-8 bg-gray-50 animate-pulse w-3/4" />
-              <div className="h-6 bg-gray-50 animate-pulse w-1/2" />
-              <div className="h-24 bg-gray-50 animate-pulse" />
-            </div>
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-16 py-12 lg:px-8" aria-busy="true">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-2">
+          <div className="sf-arch sf-skeleton mx-auto aspect-[4/5] w-full max-w-[560px]" />
+          <div className="space-y-5 pt-6">
+            <div className="sf-skeleton h-4 w-1/4" />
+            <div className="sf-skeleton h-10 w-3/4" />
+            <div className="sf-skeleton h-7 w-1/3" />
+            <div className="sf-skeleton h-24" />
+            <div className="sf-skeleton h-12" />
           </div>
         </div>
-      </>
+      </div>
     );
   }
 
   if (!product) {
     return (
-      <>
-        <div className="max-w-3xl mx-auto px-6 py-24 text-center space-y-4">
-          <h1 className="text-2xl font-light text-black">
-            {loadError === 'failed' ? 'This product could not be loaded' : 'Product not found'}
-          </h1>
-          <p className="text-sm text-gray-600">
-            {loadError === 'failed'
-              ? 'Please check your connection and try again.'
-              : 'This piece may have been removed, or the link is wrong.'}
-          </p>
-          <Link href="/shop" className="inline-block text-sm underline">
-            Browse the shop
-          </Link>
+      <div className="mx-auto max-w-2xl px-6 py-24 text-center">
+        <div aria-hidden="true" className="sf-arch-frame mx-auto mb-8 h-36 w-24">
+          <div className="sf-arch h-full bg-ivory-deep" />
         </div>
-      </>
+        <h1 className="sf-page-title">{loadError === 'failed' ? 'This product could not be loaded' : 'Product not found'}</h1>
+        <p className="mt-4 text-ink-muted">
+          {loadError === 'failed'
+            ? 'Please check your connection and try again.'
+            : 'This piece may have been removed, or the link is wrong.'}
+        </p>
+        <Link href="/shop" className="sf-btn sf-btn-jade mt-8">
+          Browse the shop
+        </Link>
+      </div>
     );
   }
 
-  // Extract image URLs
-  const imageUrls = product.images && Array.isArray(product.images) && product.images.length > 0
-    ? product.images.map((img: any) => typeof img === 'string' ? img : img.url)
-    : ['/placeholder-product.jpg'];
+  const imageUrls =
+    product.images && Array.isArray(product.images) && product.images.length > 0
+      ? product.images.map((img: { url: string } | string) => (typeof img === 'string' ? img : img.url))
+      : ['/placeholder-product.jpg'];
 
-  // Calculate prices
   const finalPrice = product.finalPrice || product.price || 0;
   const comparePrice = product.comparePrice || 0;
   const discountPercentage = product.discount || 0;
+  const colourways = colourwaysOf(product, relatedProducts);
+  const siblingIds = new Set(colourways.map((c) => c.product._id));
+  const others = relatedProducts.filter((p) => !siblingIds.has(p._id));
+  const related = (others.length > 0 ? others : relatedProducts).slice(0, 4);
+  const category = product.category && typeof product.category === 'object' ? product.category : null;
+  const wishlisted = isInWishlist(product._id);
+
+  const share = (url: string) => {
+    window.open(url, '_blank');
+    setIsShareMenuOpen(false);
+  };
 
   return (
-    <>
-      <div className="min-h-screen bg-white">
-        {/* Breadcrumb */}
-        <div className="border-b border-gray-100">
-          <div className="max-w-7xl mx-auto px-6 py-4">
-            <div className="flex items-center gap-2 text-xs text-gray-500">
-              <button onClick={() => router.push('/')} className="hover:text-black transition-colors">
-                Home
-              </button>
-              <ChevronRight className="w-3 h-3" />
-              <button onClick={() => router.push('/shop')} className="hover:text-black transition-colors">
-                Shop
-              </button>
-              {categoryName(product) && (
+    <div className="pb-20">
+      {/* Breadcrumb */}
+      <nav aria-label="Breadcrumb" className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-16 pt-6 lg:px-8">
+        <ol className="flex flex-wrap items-center gap-1.5 font-label text-[0.68rem] uppercase tracking-[0.16em] text-ink-muted">
+          <li>
+            <Link href="/" className="hover:text-jade-800">
+              Home
+            </Link>
+          </li>
+          <ChevronRight className="h-3 w-3 text-gilt-500" {...ICON} />
+          <li>
+            <Link href="/shop" className="hover:text-jade-800">
+              Shop
+            </Link>
+          </li>
+          {categoryName(product) && (
+            <>
+              <ChevronRight className="h-3 w-3 text-gilt-500" {...ICON} />
+              <li>
+                {category?.slug ? (
+                  <Link href={`/shop?category=${category.slug}`} className="hover:text-jade-800">
+                    {categoryName(product)}
+                  </Link>
+                ) : (
+                  <span>{categoryName(product)}</span>
+                )}
+              </li>
+            </>
+          )}
+        </ol>
+      </nav>
+
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-16 pt-8 lg:px-8 lg:pt-10">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16">
+          {/* Gallery */}
+          <div className="space-y-4">
+            {viewMode === 'images' ? (
+              <ProductImageGallery images={imageUrls} productName={product.name} />
+            ) : (
+              <Suspense fallback={<div className="sf-skeleton aspect-[4/5]" />}>
+                {product.model3D?.url && <Product3DViewer modelUrl={product.model3D.url} />}
+              </Suspense>
+            )}
+
+            {product.model3D?.url && (
+              <div className="flex justify-center gap-2" role="group" aria-label="View">
+                {(['images', '3d'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    onClick={() => setViewMode(mode)}
+                    aria-pressed={viewMode === mode}
+                    className={`sf-btn sf-btn-sm ${viewMode === mode ? 'sf-btn-jade' : 'sf-btn-line'}`}
+                  >
+                    {mode === 'images' ? 'Photos' : '3D model'}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Details */}
+          <div className="lg:sticky lg:top-8 lg:self-start">
+            <div className="flex items-start justify-between gap-4">
+              {categoryName(product) ? <p className="sf-eyebrow pt-1">{categoryName(product)}</p> : <span />}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleToggleWishlist}
+                  aria-label={wishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
+                  aria-pressed={wishlisted}
+                  className={`flex h-11 w-11 items-center justify-center rounded-full border transition-colors ${
+                    wishlisted ? 'border-jade-800 bg-jade-800 text-gilt-300' : 'border-rule bg-paper text-jade-800 hover:border-jade-800'
+                  }`}
+                >
+                  <Heart className={`h-[18px] w-[18px] ${wishlisted ? 'fill-current' : ''}`} {...ICON} />
+                </button>
+                <div className="relative">
+                  <button
+                    onClick={() => setIsShareMenuOpen(!isShareMenuOpen)}
+                    aria-label="Share Product"
+                    aria-expanded={isShareMenuOpen}
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-rule bg-paper text-jade-800 transition-colors hover:border-jade-800"
+                  >
+                    <Share2 className="h-[18px] w-[18px]" {...ICON} />
+                  </button>
+                  {isShareMenuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-10" onClick={() => setIsShareMenuOpen(false)} aria-hidden="true" />
+                      <m.div
+                        initial={{ opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        className="sf-panel absolute right-0 z-20 mt-2 w-60 py-1 shadow-[0_18px_40px_-24px_rgb(6_28_21/0.45)]"
+                      >
+                        {[
+                          {
+                            name: 'WhatsApp',
+                            hint: 'Share via WhatsApp',
+                            act: () =>
+                              share(
+                                `https://wa.me/?text=${encodeURIComponent(`Check out ${product.name} - ${inr(finalPrice)}`)}%20${encodeURIComponent(window.location.href)}`
+                              ),
+                          },
+                          {
+                            name: 'Facebook',
+                            hint: 'Share on Facebook',
+                            act: () => share(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(window.location.href)}`),
+                          },
+                          {
+                            name: 'Twitter',
+                            hint: 'Share on Twitter',
+                            act: () =>
+                              share(
+                                `https://twitter.com/intent/tweet?url=${encodeURIComponent(window.location.href)}&text=${encodeURIComponent(`Check out ${product.name}`)}`
+                              ),
+                          },
+                          {
+                            name: 'Copy Link',
+                            hint: 'Copy link to clipboard',
+                            act: () => {
+                              navigator.clipboard.writeText(window.location.href);
+                              toast.success('Link copied');
+                              setIsShareMenuOpen(false);
+                            },
+                          },
+                        ].map((option) => (
+                          <button
+                            key={option.name}
+                            type="button"
+                            onClick={option.act}
+                            className="block w-full px-4 py-2.5 text-left transition-colors hover:bg-ivory"
+                          >
+                            <span className="block text-sm text-jade-800">{option.name}</span>
+                            <span className="block text-xs text-ink-muted">{option.hint}</span>
+                          </button>
+                        ))}
+                      </m.div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <h1 className="mt-3 font-display text-[clamp(1.9rem,1.4rem+1.6vw,2.75rem)] font-normal leading-[1.1] text-jade-800">
+              {product.name}
+            </h1>
+
+            <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="sf-price text-[1.75rem]">{inr(finalPrice)}</span>
+              {comparePrice > finalPrice && (
                 <>
-                  <ChevronRight className="w-3 h-3" />
-                  <span className="text-black">{categoryName(product)}</span>
+                  <span className="text-lg text-ink-muted line-through">{inr(comparePrice)}</span>
+                  <span className="bg-jade-800 px-2.5 py-1 font-label text-[0.65rem] tracking-[0.16em] text-gilt-300">{discountPercentage}% OFF</span>
                 </>
               )}
             </div>
-          </div>
-        </div>
+            <p className="mt-1 text-sm text-ink-muted">Inclusive of GST</p>
 
-        {/* Product Details */}
-        <div className="max-w-7xl mx-auto px-6 py-12">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-            {/* Left Column - Gallery */}
-            <div className="space-y-3">
-              {viewMode === 'images' ? (
-                <ProductImageGallery images={imageUrls} productName={product.name} />
-              ) : (
-                <Suspense fallback={<div className="aspect-[4/5] bg-gray-50 animate-pulse" />}>
-                  {product.model3D?.url && (
-                    <Product3DViewer modelUrl={product.model3D.url} />
-                  )}
-                </Suspense>
-              )}
+            {product.description && (
+              <p className="mt-6 max-w-[56ch] leading-relaxed text-ink">
+                {product.description.length > 200 ? `${product.description.substring(0, 200)}…` : product.description}
+              </p>
+            )}
 
-              {/* View toggle */}
-              {product.model3D?.url && (
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setViewMode('images')}
-                    className={`px-5 py-2 text-xs tracking-wider transition-colors ${
-                      viewMode === 'images'
-                        ? 'bg-neutral-900 text-white'
-                        : 'bg-white text-black border border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    IMAGES
-                  </button>
-                  <button
-                    onClick={() => setViewMode('3d')}
-                    className={`px-5 py-2 text-xs tracking-wider transition-colors ${
-                      viewMode === '3d'
-                        ? 'bg-neutral-900 text-white'
-                        : 'bg-white text-black border border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    3D VIEW
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Right Column - Product Info */}
-            <div className="lg:sticky lg:top-24 lg:self-start space-y-6">
-              {/* Category & Actions Bar */}
-              <div className="flex items-center justify-between">
-                {/* Category */}
-                {categoryName(product) && (
-                  <div className="text-xs tracking-widest text-gray-500 uppercase">
-                    {categoryName(product)}
-                  </div>
-                )}
-                
-                {/* Wishlist & Share Buttons */}
-                <div className="flex items-center gap-2">
-                  {/* Wishlist Button */}
-                  <button
-                    onClick={handleToggleWishlist}
-                    className={`w-9 h-9 flex items-center justify-center border rounded transition-colors ${
-                      isInWishlist(product._id)
-                        ? 'bg-neutral-900 border-neutral-900 text-white'
-                        : 'bg-white border-gray-200 hover:bg-gray-50'
-                    }`}
-                    title={isInWishlist(product._id) ? 'Remove from Wishlist' : 'Add to Wishlist'}
-                  >
-                    <Heart className={`w-4 h-4 ${isInWishlist(product._id) ? 'fill-current' : ''}`} />
-                  </button>
-
-                  {/* Share Button */}
-                  <div className="relative">
-                    <button
-                      onClick={() => setIsShareMenuOpen(!isShareMenuOpen)}
-                      className="w-9 h-9 flex items-center justify-center border border-gray-200 hover:bg-gray-50 rounded transition-colors"
-                      title="Share Product"
-                    >
-                      <Share2 className="w-4 h-4" />
-                    </button>
-
-                    {/* Share Dropdown Menu */}
-                    {isShareMenuOpen && (
-                      <>
-                        {/* Backdrop */}
-                        <div 
-                          className="fixed inset-0 z-10" 
-                          onClick={() => setIsShareMenuOpen(false)}
-                        />
-                        
-                        {/* Menu */}
-                        <m.div
-                          initial={{ opacity: 0, y: -10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className="absolute right-0 z-20 w-64 mt-2 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden"
+            {/* Colourways: the same design in its other colours */}
+            {colourways.length > 1 && (
+              <div className="mt-8">
+                <p className="sf-label">
+                  Colourway: <span className="font-body normal-case tracking-normal text-ink">{colourways[0].label}</span>
+                </p>
+                <ul className="mt-3 flex flex-wrap gap-3">
+                  {colourways.map(({ product: piece, label }) => {
+                    const current = piece._id === product._id;
+                    const photo = piece.images?.[0]?.url;
+                    return (
+                      <li key={piece._id}>
+                        <Link
+                          href={`/products/${piece.slug}`}
+                          aria-current={current ? 'page' : undefined}
+                          aria-label={`${label}${piece.stock <= 0 ? ', out of stock' : ''}`}
+                          title={label}
+                          className={`block h-14 w-14 rounded-full border p-[3px] transition-colors ${
+                            current ? 'border-jade-800 ring-1 ring-gilt-500 ring-offset-2 ring-offset-ivory' : 'border-rule hover:border-gilt-500'
+                          } ${piece.stock <= 0 ? 'opacity-50' : ''}`}
                         >
-                          {/* WhatsApp */}
-                          <button
-                            onClick={() => {
-                              const url = encodeURIComponent(window.location.href);
-                              const text = encodeURIComponent(`Check out ${product.name} - ₹${finalPrice.toLocaleString('en-IN')}`);
-                              window.open(`https://wa.me/?text=${text}%20${url}`, '_blank');
-                              setIsShareMenuOpen(false);
-                            }}
-                            className="w-full px-4 py-3 flex items-center gap-3 hover:bg-green-50 transition-colors text-left"
-                          >
-                            <svg className="w-5 h-5 text-green-600" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/>
-                            </svg>
-                            <div>
-                              <div className="text-sm font-medium text-gray-900">WhatsApp</div>
-                              <div className="text-xs text-gray-500">Share via WhatsApp</div>
-                            </div>
-                          </button>
+                          <span className="relative block h-full w-full overflow-hidden rounded-full bg-ivory-deep">
+                            {photo && <Image src={photo} loader={loaderFor(photo)} alt="" fill sizes="56px" className="object-cover" />}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
 
-                          {/* Facebook */}
-                          <button
-                            onClick={() => {
-                              const url = encodeURIComponent(window.location.href);
-                              window.open(`https://www.facebook.com/sharer/sharer.php?u=${url}`, '_blank');
-                              setIsShareMenuOpen(false);
-                            }}
-                            className="w-full px-4 py-3 flex items-center gap-3 hover:bg-blue-50 transition-colors text-left border-t border-gray-100"
-                          >
-                            <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-                            </svg>
-                            <div>
-                              <div className="text-sm font-medium text-gray-900">Facebook</div>
-                              <div className="text-xs text-gray-500">Share on Facebook</div>
-                            </div>
-                          </button>
+            {isSoldOut && <p className="mt-8 font-label text-sm uppercase tracking-[0.18em] text-ruby">Sold out</p>}
+            {!isSoldOut && maxQuantity === 0 && (
+              <p className="mt-8 text-sm text-ink-muted">
+                All {product.stock} available {product.stock === 1 ? 'piece is' : 'pieces are'} in your bag.
+              </p>
+            )}
 
-                          {/* Twitter/X */}
-                          <button
-                            onClick={() => {
-                              const url = encodeURIComponent(window.location.href);
-                              const text = encodeURIComponent(`Check out ${product.name}`);
-                              window.open(`https://twitter.com/intent/tweet?url=${url}&text=${text}`, '_blank');
-                              setIsShareMenuOpen(false);
-                            }}
-                            className="w-full px-4 py-3 flex items-center gap-3 hover:bg-gray-50 transition-colors text-left border-t border-gray-100"
-                          >
-                            <svg className="w-5 h-5 text-gray-900" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
-                            </svg>
-                            <div>
-                              <div className="text-sm font-medium text-gray-900">Twitter</div>
-                              <div className="text-xs text-gray-500">Share on Twitter</div>
-                            </div>
-                          </button>
-
-                          {/* Copy Link */}
-                          <button
-                            onClick={() => {
-                              navigator.clipboard.writeText(window.location.href);
-                              toast.success('Link copied to clipboard!');
-                              setIsShareMenuOpen(false);
-                            }}
-                            className="w-full px-4 py-3 flex items-center gap-3 hover:bg-gray-50 transition-colors text-left border-t border-gray-100"
-                          >
-                            <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                            </svg>
-                            <div>
-                              <div className="text-sm font-medium text-gray-900">Copy Link</div>
-                              <div className="text-xs text-gray-500">Copy link to clipboard</div>
-                            </div>
-                          </button>
-                        </m.div>
-                      </>
-                    )}
+            <div className="mt-8 flex flex-wrap items-end gap-3">
+              {!isSoldOut && maxQuantity > 0 && (
+                <div>
+                  <span className="sf-label" id="quantity-label">
+                    Quantity
+                  </span>
+                  <div className="flex h-12 items-center border border-rule bg-paper" role="group" aria-labelledby="quantity-label">
+                    <button
+                      onClick={() => handleQuantityChange(-1)}
+                      disabled={quantity <= 1}
+                      aria-label="Decrease quantity"
+                      className="flex h-full w-11 items-center justify-center text-jade-800 transition-colors hover:bg-ivory disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      <Minus className="h-3.5 w-3.5" {...ICON} />
+                    </button>
+                    <span className="w-10 text-center tabular-nums" aria-live="polite">
+                      {quantity}
+                    </span>
+                    <button
+                      onClick={() => handleQuantityChange(1)}
+                      disabled={quantity >= maxQuantity}
+                      aria-label="Increase quantity"
+                      className="flex h-full w-11 items-center justify-center text-jade-800 transition-colors hover:bg-ivory disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      <Plus className="h-3.5 w-3.5" {...ICON} />
+                    </button>
                   </div>
                 </div>
-              </div>
+              )}
+              <button onClick={handleAddToCart} disabled={isSoldOut || maxQuantity === 0} className="sf-btn sf-btn-jade h-12 min-w-[220px] flex-1">
+                <ShoppingBag className="h-4 w-4" {...ICON} />
+                {isSoldOut ? 'Currently sold out' : 'Add to bag'}
+              </button>
+            </div>
 
-              {/* Title */}
-              <h1 className="text-2xl font-light text-black leading-tight">
-                {product.name}
-              </h1>
-
-              {/* Price */}
-              <div className="flex items-baseline gap-3">
-                <span className="text-2xl font-light text-black">
-                  ₹{finalPrice.toLocaleString('en-IN')}
-                </span>
-                {comparePrice > finalPrice && (
-                  <>
-                    <span className="text-lg text-gray-500 line-through">
-                      ₹{comparePrice.toLocaleString('en-IN')}
-                    </span>
-                    <span className="px-2 py-1 text-xs bg-neutral-900 text-white">
-                      {discountPercentage}% OFF
-                    </span>
-                  </>
+            <ul className="mt-8 space-y-3 border-t border-rule pt-6 text-sm text-ink">
+              <li className="flex items-center gap-3">
+                <Truck className="h-[18px] w-[18px] text-gilt-700" {...ICON} />
+                <span>{freeShippingLine(rules) ?? 'Shipping calculated at checkout'}</span>
+              </li>
+              <li className="flex items-center gap-3">
+                <Award className="h-[18px] w-[18px] text-gilt-700" {...ICON} />
+                <span>100% Authentic</span>
+              </li>
+              <li className="flex items-center gap-3">
+                {!settingsLoading && codOffered ? (
+                  <Banknote className="h-[18px] w-[18px] text-gilt-700" {...ICON} />
+                ) : (
+                  <Lock className="h-[18px] w-[18px] text-gilt-700" {...ICON} />
                 )}
-              </div>
-
-              {/* Short Description */}
-              {product.description && (
-                <p className="text-sm text-gray-600 leading-relaxed">
-                  {product.description.length > 200
-                    ? `${product.description.substring(0, 200)}...`
-                    : product.description}
-                </p>
-              )}
-
-              {isSoldOut && (
-                <p className="text-sm font-medium text-[#7e1219] uppercase tracking-wider">Sold out</p>
-              )}
-              {!isSoldOut && maxQuantity === 0 && (
-                <p className="text-sm text-gray-600">
-                  All {product.stock} available {product.stock === 1 ? 'piece is' : 'pieces are'} in your cart.
-                </p>
-              )}
-
-              {/* Quantity Selector */}
-              {!isSoldOut && maxQuantity > 0 && (
-              <div className="space-y-2">
-                <label className="text-xs text-gray-500 uppercase tracking-wider">
-                  Quantity
-                </label>
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => handleQuantityChange(-1)}
-                    disabled={quantity <= 1}
-                    aria-label="Decrease quantity"
-                    className="w-9 h-9 flex items-center justify-center border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <span className="w-10 text-center">{quantity}</span>
-                  <button
-                    onClick={() => handleQuantityChange(1)}
-                    disabled={quantity >= maxQuantity}
-                    aria-label="Increase quantity"
-                    className="w-9 h-9 flex items-center justify-center border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </div>
-              </div>
-              )}
-
-              {/* Action Buttons */}
-              <Button
-                onClick={handleAddToCart}
-                disabled={isSoldOut || maxQuantity === 0}
-                className="w-full h-11 bg-[#7e1219] hover:bg-[#6a0f15] text-white text-sm tracking-wider transition-colors disabled:opacity-50"
-              >
-                <ShoppingCart className="w-4 h-4 mr-2" />
-                {isSoldOut ? 'SOLD OUT' : 'ADD TO CART'}
-              </Button>
-
-              {/* Trust Badges */}
-              <div className="pt-5 border-t border-gray-100 space-y-2.5">
-                <div className="flex items-center gap-2.5 text-xs text-gray-600">
-                  <Truck className="w-4 h-4 text-black" />
-                  <span>{freeShippingLine(rules) ?? 'Shipping calculated at checkout'}</span>
-                </div>
-                <div className="flex items-center gap-2.5 text-xs text-gray-600">
-                  <Award className="w-4 h-4 text-black" />
-                  <span>100% Authentic</span>
-                </div>
-              </div>
-            </div>
+                <span>{!settingsLoading && codOffered ? 'Secure payment, or cash on delivery' : 'Secure payment'}</span>
+              </li>
+            </ul>
           </div>
-
-          {/* Tabs Section */}
-          <div className="mt-16 max-w-5xl">
-            {/* Tab Headers */}
-            <div className="flex gap-8 border-b border-gray-200">
-              <button
-                onClick={() => setActiveTab('description')}
-                className={`pb-3 text-xs tracking-wider transition-colors ${
-                  activeTab === 'description'
-                    ? 'text-black border-b-2 border-black'
-                    : 'text-gray-500 hover:text-gray-600'
-                }`}
-              >
-                DESCRIPTION
-              </button>
-              <button
-                onClick={() => setActiveTab('specifications')}
-                className={`pb-3 text-xs tracking-wider transition-colors ${
-                  activeTab === 'specifications'
-                    ? 'text-black border-b-2 border-black'
-                    : 'text-gray-500 hover:text-gray-600'
-                }`}
-              >
-                SPECIFICATIONS
-              </button>
-              <button
-                onClick={() => setActiveTab('care')}
-                className={`pb-3 text-xs tracking-wider transition-colors ${
-                  activeTab === 'care'
-                    ? 'text-black border-b-2 border-black'
-                    : 'text-gray-500 hover:text-gray-600'
-                }`}
-              >
-                CARE & PRECAUTIONS
-              </button>
-              <button
-                onClick={() => setActiveTab('reviews')}
-                className={`pb-3 text-xs tracking-wider transition-colors ${
-                  activeTab === 'reviews'
-                    ? 'text-black border-b-2 border-black'
-                    : 'text-gray-500 hover:text-gray-600'
-                }`}
-              >
-                REVIEWS
-              </button>
-            </div>
-
-            {/* Tab Content */}
-            <div className="py-6">
-              {activeTab === 'description' && (
-                <m.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="prose prose-gray max-w-none"
-                >
-                  <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">
-                    {product.description || 'No description available.'}
-                  </p>
-                </m.div>
-              )}
-
-              {activeTab === 'specifications' && (
-                <m.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="space-y-2"
-                >
-                  {product.specifications && Array.isArray(product.specifications) && product.specifications.length > 0 ? (
-                    product.specifications.map((spec) => (
-                      <div
-                        key={`${spec.label}-${spec.value}`}
-                        className="flex items-center py-2.5 border-b border-gray-100"
-                      >
-                        <span className="w-1/3 text-xs text-gray-500 uppercase tracking-wider">
-                          {spec.label}
-                        </span>
-                        <span className="text-sm text-black">{spec.value}</span>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-gray-500 text-xs">No specifications available.</p>
-                  )}
-                </m.div>
-              )}
-
-              {activeTab === 'care' && (
-                <m.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                >
-                  {product.precautions ? (
-                    <div className="prose prose-gray max-w-none">
-                      <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">
-                        {product.precautions}
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="text-gray-500 text-xs">No care instructions available.</p>
-                  )}
-                </m.div>
-              )}
-
-              {activeTab === 'reviews' && (
-                <m.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                >
-                  <ProductReviews productId={product._id} />
-                </m.div>
-              )}
-            </div>
-          </div>
-
-          {/* Related Products */}
-          {relatedProducts.length > 0 && (
-            <div className="mt-20">
-              <h2 className="text-xl font-light text-black mb-6 tracking-wider">YOU MAY ALSO LIKE</h2>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-                {relatedProducts.map((relatedProduct) => (
-                  <ProductCard key={relatedProduct._id} product={relatedProduct} />
-                ))}
-              </div>
-            </div>
-          )}
         </div>
+
+        {/* Details tabs */}
+        <section className="mx-auto mt-20 max-w-4xl" aria-label="Product information">
+          <div className="flex gap-6 overflow-x-auto border-b border-rule sm:justify-center sm:gap-10">
+            {TABS.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                aria-pressed={activeTab === tab.id}
+                className={`-mb-px shrink-0 border-b-2 pb-3 font-label text-[0.72rem] uppercase tracking-[0.18em] transition-colors ${
+                  activeTab === tab.id ? 'border-gilt-500 text-jade-800' : 'border-transparent text-ink-muted hover:text-jade-800'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <m.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+            className="py-8"
+          >
+            {activeTab === 'description' && (
+              <p className="sf-prose mx-auto whitespace-pre-line">{product.description || 'No description available.'}</p>
+            )}
+            {activeTab === 'specifications' &&
+              (product.specifications && Array.isArray(product.specifications) && product.specifications.length > 0 ? (
+                <dl className="mx-auto max-w-2xl">
+                  {product.specifications.map((spec) => (
+                    <div key={`${spec.label}-${spec.value}`} className="flex border-b border-rule py-3">
+                      <dt className="w-1/3 font-label text-[0.7rem] uppercase tracking-[0.16em] text-ink-muted">{spec.label}</dt>
+                      <dd className="text-ink">{spec.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="text-center text-sm text-ink-muted">No specifications available.</p>
+              ))}
+            {activeTab === 'care' &&
+              (product.precautions ? (
+                <p className="sf-prose mx-auto whitespace-pre-line">{product.precautions}</p>
+              ) : (
+                <p className="text-center text-sm text-ink-muted">No care instructions available.</p>
+              ))}
+            {activeTab === 'reviews' && <ProductReviews productId={product._id} />}
+          </m.div>
+        </section>
+
+        {related.length > 0 && (
+          <section aria-labelledby="related-heading" className="mt-16">
+            {/* Heading, ornament and grid are siblings in the section (no wrapper around the heading) */}
+            <h2 id="related-heading" className="sf-title text-center">
+              You may also like
+            </h2>
+            <Ornament className="mt-4" />
+            <ul className="sf-grid-odd mt-10 grid grid-cols-2 gap-3 sm:gap-6 md:grid-cols-[repeat(auto-fit,minmax(200px,290px))] md:justify-center">
+              {related.map((relatedProduct) => (
+                <li key={relatedProduct._id}>
+                  <ProductCard product={relatedProduct} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
-    </>
+    </div>
   );
 }

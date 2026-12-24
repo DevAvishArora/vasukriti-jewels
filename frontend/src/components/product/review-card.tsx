@@ -83,16 +83,16 @@ export function ReviewCard({ review, onHelpful }: ReviewCardProps) {
     <m.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="border-b border-gray-200 pb-6 last:border-0"
+      className="border-b border-rule pb-6 last:border-0"
     >
       <div className="space-y-4">
         {/* Header */}
         <div className="flex items-start justify-between">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="font-semibold text-gray-900">{review.user.fullName}</span>
+              <span className="font-medium text-ink">{review.user.fullName}</span>
               {review.isVerifiedPurchase && (
-                <Badge className="bg-green-100 text-green-700 text-xs">
+                <Badge className="bg-jade-200/40 text-jade-700 text-xs">
                   <CheckCircle className="h-3 w-3 mr-1" />
                   Verified Purchase
                 </Badge>
@@ -100,7 +100,7 @@ export function ReviewCard({ review, onHelpful }: ReviewCardProps) {
             </div>
             <div className="flex items-center gap-2">
               <Rating value={review.rating} size="sm" />
-              <span className="text-sm text-gray-500">
+              <span className="text-sm text-ink-muted">
                 {formatDate(review.createdAt)}
               </span>
             </div>
@@ -109,11 +109,11 @@ export function ReviewCard({ review, onHelpful }: ReviewCardProps) {
 
         {/* Title */}
         {review.title && (
-          <h4 className="font-semibold text-gray-900">{review.title}</h4>
+          <h4 className="font-medium text-ink">{review.title}</h4>
         )}
 
         {/* Comment */}
-        <p className="text-gray-700 leading-relaxed">{review.comment}</p>
+        <p className="text-ink leading-relaxed">{review.comment}</p>
 
         {/* Images */}
         {review.images && review.images.length > 0 && (
@@ -121,7 +121,7 @@ export function ReviewCard({ review, onHelpful }: ReviewCardProps) {
             {review.images.map((image) => (
               <div
                 key={image}
-                className="relative h-20 w-20 rounded-lg overflow-hidden border border-gray-200"
+                className="relative h-20 w-20 overflow-hidden border border-rule"
               >
                 <Image
                   src={image}
@@ -136,14 +136,14 @@ export function ReviewCard({ review, onHelpful }: ReviewCardProps) {
 
         {/* Admin Response */}
         {review.adminResponse && (
-          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+          <div className="bg-gilt-100/60 border border-gilt-500 p-4">
             <div className="flex items-start gap-2">
-              <MessageSquare className="h-5 w-5 text-amber-600 mt-0.5 flex-shrink-0" />
+              <MessageSquare className="h-5 w-5 text-gilt-700 mt-0.5 flex-shrink-0" />
               <div className="flex-1">
-                <p className="font-semibold text-amber-900 text-sm mb-1">
+                <p className="font-medium text-jade-800 text-sm mb-1">
                   Response from {review.adminResponse.respondedBy.fullName}
                 </p>
-                <p className="text-gray-700 text-sm">{review.adminResponse.message}</p>
+                <p className="text-ink text-sm">{review.adminResponse.message}</p>
               </div>
             </div>
           </div>
@@ -156,7 +156,7 @@ export function ReviewCard({ review, onHelpful }: ReviewCardProps) {
             size="sm"
             onClick={handleHelpful}
             disabled={isSubmitting}
-            className={isHelpful ? 'text-amber-600' : 'text-gray-600'}
+            className={isHelpful ? 'text-gilt-700' : 'text-ink-muted'}
           >
             <ThumbsUp className={`h-4 w-4 mr-2 ${isHelpful ? 'fill-amber-600' : ''}`} />
             Helpful {helpfulCount > 0 && `(${helpfulCount})`}

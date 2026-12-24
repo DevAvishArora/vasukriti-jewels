@@ -1,11 +1,10 @@
 'use client';
 
 import { useState, useEffect, useId } from 'react';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
-import { X, ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import axiosInstance from '@/lib/axios-instance';
 import { categoriesFrom } from '@/lib/storefront-payloads';
 import type { Category } from '@/types';
@@ -74,90 +73,77 @@ export function ProductFilters({ filters, onFilterChange, onClearFilters, maxPri
     filters.minPrice > 0 ||
     filters.maxPrice < maxPrice;
 
+  const sectionToggle = 'flex w-full items-center justify-between py-1 text-left';
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex items-center justify-between pb-4 border-b border-gray-100">
-        <h2 className="text-base font-light text-gray-900 uppercase tracking-wider">Filters</h2>
+    <div>
+      <div className="flex items-center justify-between border-b border-rule pb-4">
+        <h2 className="font-display text-2xl text-jade-800">Filters</h2>
         {hasActiveFilters && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onClearFilters}
-            className="text-xs text-gray-500 hover:text-gray-900 font-light uppercase tracking-wider"
-          >
-            <X className="h-3 w-3 mr-1" />
+          <button type="button" onClick={onClearFilters} className="sf-link">
             Clear
-          </Button>
+          </button>
         )}
       </div>
 
-      {/* Category Filter */}
-      <div className="pb-8 border-b border-gray-100">
-        <button
-          onClick={() => toggleSection('category')}
-          className="flex w-full items-center justify-between text-left mb-4"
-        >
-          <h3 className="text-xs font-light text-gray-900 uppercase tracking-wider">Category</h3>
+      <div className="border-b border-rule py-6">
+        <button type="button" onClick={() => toggleSection('category')} className={sectionToggle} aria-expanded={expandedSections.category}>
+          <h3 className="sf-eyebrow">Category</h3>
           {expandedSections.category ? (
-            <ChevronUp className="h-3 w-3 text-gray-400" />
+            <ChevronUp className="h-4 w-4 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
           ) : (
-            <ChevronDown className="h-3 w-3 text-gray-400" />
+            <ChevronDown className="h-4 w-4 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
           )}
         </button>
 
         {expandedSections.category && (
-          <div className="space-y-3">
+          <div className="mt-4 space-y-1">
             {Array.isArray(categories) && categories.length > 0 ? (
               categories.map((category) => (
-                <div key={category._id} className="flex items-center gap-3">
+                <div key={category._id} className="flex items-center gap-3 py-1.5">
                   <Checkbox
                     id={`${idPrefix}-category-${category._id}`}
                     checked={filters.categories.includes(category._id)}
-                    onCheckedChange={(checked) =>
-                      handleCategoryChange(category._id, checked as boolean)
-                    }
+                    onCheckedChange={(checked) => handleCategoryChange(category._id, checked as boolean)}
+                    className="h-[18px] w-[18px] rounded-none border-jade-800/50 bg-paper focus-visible:ring-jade-800 data-[state=checked]:border-jade-800 data-[state=checked]:bg-jade-800 data-[state=checked]:text-gilt-300"
                   />
-                  <Label
-                    htmlFor={`${idPrefix}-category-${category._id}`}
-                    className="text-sm text-gray-600 cursor-pointer font-light"
-                  >
+                  <Label htmlFor={`${idPrefix}-category-${category._id}`} className="cursor-pointer text-[0.95rem] font-normal text-ink">
                     {category.name}
                   </Label>
                 </div>
               ))
             ) : (
-              <p className="text-xs text-gray-400 font-light">Loading categories...</p>
+              <div className="space-y-2" aria-label="Loading categories">
+                {Array.from({ length: 5 }, (_, i) => (
+                  <div key={i} className="sf-skeleton h-6 w-3/4" />
+                ))}
+              </div>
             )}
           </div>
         )}
       </div>
 
-      {/* Price Range Filter */}
-      <div className="pb-8 border-b border-gray-100">
-        <button
-          onClick={() => toggleSection('price')}
-          className="flex w-full items-center justify-between text-left mb-4"
-        >
-          <h3 className="text-xs font-light text-gray-900 uppercase tracking-wider">Price Range</h3>
+      <div className="border-b border-rule py-6">
+        <button type="button" onClick={() => toggleSection('price')} className={sectionToggle} aria-expanded={expandedSections.price}>
+          <h3 className="sf-eyebrow">Price</h3>
           {expandedSections.price ? (
-            <ChevronUp className="h-3 w-3 text-gray-400" />
+            <ChevronUp className="h-4 w-4 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
           ) : (
-            <ChevronDown className="h-3 w-3 text-gray-400" />
+            <ChevronDown className="h-4 w-4 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
           )}
         </button>
 
         {expandedSections.price && (
-          <div className="space-y-4">
+          <div className="mt-6 space-y-4 px-1">
             <Slider
               value={[filters.minPrice, filters.maxPrice]}
               onValueChange={handlePriceChange}
               min={0}
               max={maxPrice}
-              step={1000}
-              className="w-full [&_[role=slider]]:bg-[#7e1219] [&_[role=slider]]:border-[#7e1219] [&_.bg-primary]:bg-[#7e1219]"
+              step={100}
+              aria-label="Price range"
+              className="w-full"
             />
-            <div className="flex items-center justify-between text-xs text-gray-500 font-light">
+            <div className="flex items-center justify-between text-sm text-ink-muted tabular-nums">
               <span>₹{filters.minPrice.toLocaleString('en-IN')}</span>
               <span>₹{filters.maxPrice.toLocaleString('en-IN')}</span>
             </div>

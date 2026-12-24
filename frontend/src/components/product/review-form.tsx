@@ -86,26 +86,26 @@ export function ReviewForm({ productId, onSuccess, onCancel }: ReviewFormProps) 
               onClick={() => handleRatingClick(rating)}
               onMouseEnter={() => setHoveredRating(rating)}
               onMouseLeave={() => setHoveredRating(0)}
-              className="focus:outline-none focus:ring-2 focus:ring-amber-500 rounded"
+              className="focus:outline-none focus:ring-2 focus:ring-jade-800"
             >
               <Star
                 className={cn(
                   'h-8 w-8 transition-colors cursor-pointer',
                   (hoveredRating >= rating || selectedRating >= rating)
-                    ? 'fill-amber-400 text-amber-400'
-                    : 'fill-gray-200 text-gray-200'
+                    ? 'fill-amber-400 text-gilt-500'
+                    : 'fill-gray-200 text-jade-200'
                 )}
               />
             </button>
           ))}
           {selectedRating > 0 && (
-            <span className="ml-2 text-sm text-gray-600">
+            <span className="ml-2 text-sm text-ink-muted">
               {selectedRating} out of 5
             </span>
           )}
         </div>
         {errors.rating && (
-          <p className="text-sm text-red-600 mt-1">{errors.rating.message}</p>
+          <p className="text-sm text-ruby mt-1">{errors.rating.message}</p>
         )}
       </div>
 
@@ -119,7 +119,7 @@ export function ReviewForm({ productId, onSuccess, onCancel }: ReviewFormProps) 
           className="mt-1"
         />
         {errors.title && (
-          <p className="text-sm text-red-600 mt-1">{errors.title.message}</p>
+          <p className="text-sm text-ruby mt-1">{errors.title.message}</p>
         )}
       </div>
 
@@ -134,9 +134,9 @@ export function ReviewForm({ productId, onSuccess, onCancel }: ReviewFormProps) 
           className="mt-1"
         />
         {errors.comment && (
-          <p className="text-sm text-red-600 mt-1">{errors.comment.message}</p>
+          <p className="text-sm text-ruby mt-1">{errors.comment.message}</p>
         )}
-        <p className="text-xs text-gray-500 mt-1">
+        <p className="text-xs text-ink-muted mt-1">
           Minimum 10 characters, maximum 1000 characters
         </p>
       </div>
@@ -146,7 +146,7 @@ export function ReviewForm({ productId, onSuccess, onCancel }: ReviewFormProps) 
         <Button
           type="submit"
           disabled={isSubmitting}
-          className="bg-amber-600 hover:bg-amber-700"
+          className="bg-jade-800 hover:bg-jade-700"
         >
           {isSubmitting ? 'Submitting...' : 'Submit Review'}
         </Button>

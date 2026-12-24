@@ -113,15 +113,15 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
   return (
     <div className="space-y-8">
       {/* Rating Overview */}
-      <div className="bg-gray-50 rounded-lg p-6">
+      <div className="bg-ivory p-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {/* Left: Overall Rating */}
-          <div className="text-center md:border-r border-gray-200">
-            <div className="text-5xl font-bold text-gray-900 mb-2">
+          <div className="text-center md:border-r border-rule">
+            <div className="text-5xl font-bold text-ink mb-2">
               {computedAverageRating.toFixed(1)}
             </div>
             <Rating value={computedAverageRating} size="lg" />
-            <p className="text-gray-600 mt-2">
+            <p className="text-ink-muted mt-2">
               Based on {computedTotalReviews} {computedTotalReviews === 1 ? 'review' : 'reviews'}
             </p>
           </div>
@@ -130,14 +130,14 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
           <div className="space-y-2">
             {[5, 4, 3, 2, 1].map((rating) => (
               <div key={rating} className="flex items-center gap-3">
-                <span className="text-sm text-gray-600 w-6">{rating}★</span>
-                <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
+                <span className="text-sm text-ink-muted w-6">{rating}★</span>
+                <div className="flex-1 h-2 bg-ivory-deep rounded-full overflow-hidden">
                   <div
                     className="h-full bg-amber-400 transition-all duration-300"
                     style={{ width: `${calculatePercentage(rating)}%` }}
                   />
                 </div>
-                <span className="text-sm text-gray-600 w-10 text-right">
+                <span className="text-sm text-ink-muted w-10 text-right">
                   {calculatePercentage(rating)}%
                 </span>
               </div>
@@ -151,7 +151,7 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
         <div className="text-center">
           <Button
             onClick={() => setShowForm(true)}
-            className="bg-amber-600 hover:bg-amber-700"
+            className="bg-jade-800 hover:bg-jade-700"
           >
             <MessageSquare className="h-4 w-4 mr-2" />
             Write a Review
@@ -160,12 +160,12 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
       )}
 
       {!isAuthenticated && (
-        <div className="text-center p-6 bg-gray-50 rounded-lg">
-          <p className="text-gray-600">
+        <div className="text-center p-6 bg-ivory">
+          <p className="text-ink-muted">
             Please{' '}
             <Link
               href={`/login?redirect=${encodeURIComponent(pathname || '/')}`}
-              className="text-amber-600 hover:text-amber-700 font-medium"
+              className="text-gilt-700 hover:text-gilt-800 font-medium"
             >
               login
             </Link>{' '}
@@ -181,9 +181,9 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            className="bg-white border border-gray-200 rounded-lg p-6 overflow-hidden"
+            className="bg-paper border border-rule p-6 overflow-hidden"
           >
-            <h3 className="text-xl font-semibold text-gray-900 mb-4">
+            <h3 className="font-display font-normal text-jade-800 text-xl mb-4">
               Write Your Review
             </h3>
             <ReviewForm
@@ -197,7 +197,7 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
 
       {/* Reviews List */}
       <div>
-        <h3 className="text-xl font-semibold text-gray-900 mb-6">
+        <h3 className="font-display font-normal text-jade-800 text-xl mb-6">
           Customer Reviews
         </h3>
 
@@ -206,10 +206,10 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
             return (
               <div className="space-y-6">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="border-b border-gray-200 pb-6 animate-pulse">
-                    <div className="h-4 bg-gray-200 rounded w-1/4 mb-2" />
-                    <div className="h-4 bg-gray-200 rounded w-1/2 mb-4" />
-                    <div className="h-20 bg-gray-200 rounded" />
+                  <div key={i} className="border-b border-rule pb-6 animate-pulse">
+                    <div className="h-4 bg-ivory-deep w-1/4 mb-2" />
+                    <div className="h-4 bg-ivory-deep w-1/2 mb-4" />
+                    <div className="h-20 bg-ivory-deep" />
                   </div>
                 ))}
               </div>
@@ -219,17 +219,17 @@ export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 
           if (reviews.length === 0) {
             return (
               <div className="text-center py-12">
-                <MessageSquare className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                <MessageSquare className="h-16 w-16 text-jade-300 mx-auto mb-4" />
+                <h3 className="font-display font-normal text-jade-800 text-lg mb-2">
                   No reviews yet
                 </h3>
-                <p className="text-gray-600 mb-6">
+                <p className="text-ink-muted mb-6">
                   Be the first to review this product!
                 </p>
                 {isAuthenticated && !showForm && (
                   <Button
                     onClick={() => setShowForm(true)}
-                    className="bg-amber-600 hover:bg-amber-700"
+                    className="bg-jade-800 hover:bg-jade-700"
                   >
                     Write a Review
                   </Button>
