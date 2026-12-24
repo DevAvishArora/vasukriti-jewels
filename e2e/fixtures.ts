@@ -1,8 +1,17 @@
 import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 /** Hosts no test may reach: the deployed backends, the live shop and the real Razorpay script. */
 export const BLOCKED_HOSTS = /onrender\.com|vasukriti\.store|checkout\.razorpay\.com/;
+
+/**
+ * Seeded photos stored as Cloudinary URLs (stack/seed.js). The browser asks Cloudinary for them
+ * through the shop's loader; each is answered with the frontend's own image of the same file name.
+ */
+export const CLOUDINARY_HOST = 'https://res.cloudinary.com/**';
+const PUBLIC_IMAGES = path.resolve(__dirname, '../frontend/public/images');
 
 export const BASE_URL = () => process.env.E2E_BASE_URL as string;
 export const API_URL = () => process.env.E2E_API_URL as string;
@@ -233,6 +242,12 @@ export const test = base.extend<Fixtures>({
   context: async ({ context, ip }, use) => {
     // Nothing leaves this machine for the deployed shop, its backends or Razorpay
     await context.route(BLOCKED_HOSTS, (route) => route.abort('blockedbyclient'));
+    await context.route(CLOUDINARY_HOST, (route) => {
+      const file = path.basename(new URL(route.request().url()).pathname);
+      const local = path.join(PUBLIC_IMAGES, file);
+      if (!/^[\w.-]+$/.test(file) || !fs.existsSync(local)) return route.fulfill({ status: 404, body: '' });
+      return route.fulfill({ status: 200, contentType: 'image/jpeg', body: fs.readFileSync(local) });
+    });
     // Every browser call to the API carries this test's client IP (see Api)
     await context.route(`${API_URL()}/**`, (route) =>
       route.continue({ headers: { ...route.request().headers(), 'x-forwarded-for': ip } })

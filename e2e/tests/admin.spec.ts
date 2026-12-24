@@ -17,10 +17,20 @@ let admin: Api;
 test.describe('admin as admin', () => {
   test.skip(({ isMobile }) => isMobile, 'the admin panel is used on a desktop; the phone smoke test is below');
 
-  test.beforeEach(async ({ context, api }) => {
+  let nativeDialogs: string[] = [];
+  test.beforeEach(async ({ context, api, page }) => {
     const session = await adminLogin(api);
     admin = api.as(session.token);
     await signIn(context, session);
+    // The admin asks and answers in the page: no window.alert or window.confirm
+    nativeDialogs = [];
+    page.on('dialog', async (dialog) => {
+      nativeDialogs.push(`${dialog.type()}: ${dialog.message()}`);
+      await dialog.dismiss();
+    });
+  });
+  test.afterEach(() => {
+    expect(nativeDialogs).toEqual([]);
   });
 
   test('the sidebar has every section', async ({ page }) => {
@@ -33,8 +43,11 @@ test.describe('admin as admin', () => {
   });
 
   test('dashboard numbers match the API, and low stock shows how many are left', async ({ page }) => {
-    const card = (title: string) =>
-      page.locator('[data-slot="card"]').filter({ has: page.getByText(title, { exact: true }) }).locator('.text-2xl').first();
+    const kpi = { 'Total Orders': 'kpi-orders', 'Total Revenue': 'kpi-revenue' } as const;
+    const card = (title: keyof typeof kpi) => page.getByTestId(`${kpi[title]}-value`);
+    await page.goto('/admin');
+    await expect(page.getByTestId('kpi-orders')).toContainText('Total Orders');
+    await expect(page.getByTestId('kpi-revenue')).toContainText('Total Revenue');
     // Other tests place and deliver orders meanwhile: compare a fresh page with a fresh API answer
     await expect
       .poll(async () => {
@@ -130,8 +143,8 @@ test.describe('admin as admin', () => {
       const product = await createProduct(admin, { price: 590, stock: 2 });
       await page.goto('/admin/products');
       await page.getByPlaceholder('Search products...').fill(product.name);
-      page.once('dialog', (d) => d.accept());
       await page.getByRole('button', { name: `Deactivate ${product.name}` }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Deactivate' }).click();
       const row = page.getByRole('row').filter({ hasText: product.name });
       await expect(row.getByText('Inactive')).toBeVisible();
       expect((await api.get(`/products?search=${encodeURIComponent(product.name)}`)).body.data.products).toHaveLength(0);
@@ -167,8 +180,8 @@ test.describe('admin as admin', () => {
       await page.getByRole('button', { name: 'Update Category' }).click();
       const renamed = page.getByRole('row').filter({ hasText: `${name} Renamed` });
       await expect(renamed).toBeVisible();
-      page.once('dialog', (d) => d.accept());
       await renamed.getByRole('button', { name: `Deactivate ${name} Renamed` }).click();
+      await page.getByRole('dialog').getByRole('button', { name: /deactivate/i }).click();
       await expect(toast(page, 'Category deactivated')).toBeVisible();
       await expect(renamed.getByText('Inactive')).toBeVisible();
       await renamed.getByRole('button', { name: 'Re-activate' }).click();
@@ -180,8 +193,8 @@ test.describe('admin as admin', () => {
       const category = cat.category ?? cat;
       await createProduct(admin, { category: category._id });
       await page.goto('/admin/categories');
-      page.once('dialog', (d) => d.accept());
       await page.getByRole('button', { name: `Deactivate ${category.name}` }).click();
+      await page.getByRole('dialog').getByRole('button', { name: /deactivate/i }).click();
       await expect(page.locator('[data-sonner-toast]').filter({ hasText: /product/i }).first()).toBeVisible();
       await expect(page.getByRole('row').filter({ hasText: category.name }).getByText('Active', { exact: true })).toBeVisible();
     });
@@ -284,13 +297,14 @@ test.describe('admin as admin', () => {
       await page.getByLabel('Description *').fill('Too generous');
       await page.getByLabel('Discount Value *').fill('150');
       await page.getByLabel('Valid Until *').fill(new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 16));
-      const dialog = page.waitForEvent('dialog').then(async (d) => {
-        const message = d.message();
-        await d.accept();
-        return message;
+      let sent = false;
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && r.url().endsWith('/api/coupons')) sent = true;
       });
       await page.getByRole('button', { name: 'Create Coupon' }).click();
-      expect(await dialog).toMatch(/100/);
+      await expect(toast(page, /100/)).toBeVisible();
+      await expect(page.getByText(/100%/).first()).toBeVisible();
+      expect(sent).toBe(false);
       expect((await admin.get(`/coupons?search=${code}`)).body.data.coupons ?? []).toHaveLength(0);
     });
   });
@@ -363,37 +377,52 @@ test.describe('admin as admin', () => {
     await expect(toast(page, 'FAQ created successfully')).toBeVisible();
   });
 
-  test('settings: a change is saved, and a script link is refused', async ({ page }) => {
-    await page.goto('/admin/settings');
-    const description = page.getByLabel('Site Description');
-    await expect(description).not.toHaveValue('');
-    const original = await description.inputValue();
-    const changed = `Handcrafted jewellery ${uid()}`;
-    await description.fill(changed);
-    const saved = page.waitForEvent('dialog').then(async (d) => {
-      const m = d.message();
-      await d.accept();
-      return m;
-    });
-    await page.getByRole('button', { name: 'Save Changes' }).click();
-    expect(await saved).toBe('Settings saved successfully');
-    expect((await admin.get('/settings')).body.data.siteDescription).toBe(changed);
+  test.describe('settings', () => {
+    // These tests change the one Settings record: run them one after the other
+    test.describe.configure({ mode: 'serial' });
 
-    // Put it back, through the API, so nothing else sees the change
-    const current = (await admin.get('/settings')).body.data;
-    expect((await admin.patch('/settings/general', { siteDescription: original })).status === 200 || (await admin.put('/settings', { ...current, siteDescription: original })).status === 200).toBe(true);
+    test('settings: a change is saved, and a script link is refused', async ({ page }) => {
+      await page.goto('/admin/settings');
+      const description = page.getByLabel('Site Description');
+      await expect(description).not.toHaveValue('');
+      const original = await description.inputValue();
+      const changed = `Handcrafted jewellery ${uid()}`;
+      await description.fill(changed);
+      await page.getByRole('button', { name: 'Save Changes' }).click();
+      await expect(toast(page, 'Settings saved successfully')).toBeVisible();
+      expect((await admin.get('/settings')).body.data.siteDescription).toBe(changed);
 
-    await page.reload();
-    await page.getByRole('tab', { name: 'Social' }).click();
-    await page.getByLabel('YouTube').fill('javascript:alert(1)');
-    const refused = page.waitForEvent('dialog').then(async (d) => {
-      const m = d.message();
-      await d.accept();
-      return m;
+      // Put it back, through the API, so nothing else sees the change
+      const current = (await admin.get('/settings')).body.data;
+      expect((await admin.patch('/settings/general', { siteDescription: original })).status === 200 || (await admin.put('/settings', { ...current, siteDescription: original })).status === 200).toBe(true);
+
+      await page.reload();
+      await page.getByRole('tab', { name: 'Social' }).click();
+      await page.getByLabel('YouTube').fill('javascript:alert(1)');
+      await page.getByRole('button', { name: 'Save Changes' }).click();
+      await expect(page.locator('[data-sonner-toast][data-type="error"]').first()).toBeVisible();
+      await expect(toast(page, 'Settings saved successfully')).toHaveCount(0);
+      expect((await admin.get('/settings')).body.data.socialMedia.youtube || '').not.toContain('javascript');
     });
-    await page.getByRole('button', { name: 'Save Changes' }).click();
-    expect(await refused).not.toBe('Settings saved successfully');
-    expect((await admin.get('/settings')).body.data.socialMedia.youtube || '').not.toContain('javascript');
+
+    test('a changed street address shows on the contact page straight away', async ({ page }) => {
+      const original = (await admin.get('/settings')).body.data.address.street;
+      expect(original).toBe('12 Artisan Lane');
+      const street = `12 Artisan Lane, Studio ${uid()}`;
+      try {
+        await page.goto('/admin/settings');
+        await page.getByLabel('Street Address').fill(street);
+        await page.getByRole('button', { name: 'Save Changes' }).click();
+        await expect(toast(page, 'Settings saved successfully')).toBeVisible();
+        expect((await admin.get('/settings')).body.data.address.street).toBe(street);
+        await page.goto('/contact');
+        await expect(page.getByRole('main')).toContainText(street);
+      } finally {
+        // Put it back through the address section alone, so no other setting is rewritten
+        const address = (await admin.get('/settings')).body.data.address;
+        expect((await admin.patch('/settings/address', { ...address, street: original })).status).toBe(200);
+      }
+    });
   });
 });
 

@@ -17,6 +17,21 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const img = (file, alt) => ({ url: `/images/${file}`, publicId: `e2e/${file}`, alt, isPrimary: false });
 
+/**
+ * A photo stored as the shop stores uploads: a Cloudinary URL. The home page's occasion tiles and
+ * product cards then take the Cloudinary loader path that real data takes (a server/client crash
+ * there once reached Vercel because every seeded photo was a local file). The tests answer these
+ * URLs with the frontend's own image of the same file name (fixtures.ts), so nothing is fetched
+ * from the internet; the build never fetches them (the loader sends the browser to Cloudinary).
+ */
+const CLOUDINARY_E2E = 'https://res.cloudinary.com/vasukriti-e2e/image/upload';
+const cloudImg = (folder, file, alt) => ({
+  url: `${CLOUDINARY_E2E}/v1/products/${folder}/${file}`,
+  publicId: `products/${folder}/${file.replace(/\.\w+$/, '')}`,
+  alt,
+  isPrimary: true,
+});
+
 /** Settings that differ from the model defaults, so a test can tell they were read. */
 const SETTINGS = {
   siteName: 'Vasukriti Jewels',
@@ -110,7 +125,8 @@ const seed = async ({ adminPassword, staffPassword, customerPassword }) => {
       stock,
       materials: 'Brass, enamel',
       images: [
-        { ...img(PHOTOS[i % 3], name), isPrimary: true },
+        // Trending pieces (the first photos the home page uses) have Cloudinary photos
+        flags.isTrending ? cloudImg(sku.toLowerCase(), PHOTOS[i % 3], name) : { ...img(PHOTOS[i % 3], name), isPrimary: true },
         img(PHOTOS[(i + 1) % 3], `${name}, side view`),
         img(PHOTOS[(i + 2) % 3], `${name}, worn`),
       ],
@@ -229,4 +245,4 @@ const seed = async ({ adminPassword, staffPassword, customerPassword }) => {
   };
 };
 
-module.exports = { seed, SETTINGS, CATEGORIES, PRODUCTS };
+module.exports = { seed, SETTINGS, CATEGORIES, PRODUCTS, CLOUDINARY_E2E };

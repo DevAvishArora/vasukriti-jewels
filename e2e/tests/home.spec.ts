@@ -33,6 +33,26 @@ test.describe('home page', () => {
     await expect(page.getByText('Retired Filigree Ring')).toHaveCount(0);
   });
 
+  test('shows the three occasion tiles, each with its photograph, Cloudinary photos included', async ({ page, pageErrors }) => {
+    await page.goto('/');
+    const section = page.locator('section[aria-labelledby="occasions-heading"]');
+    await section.scrollIntoViewIfNeeded();
+    for (const name of ['Festive', 'Everyday', 'Gifting']) {
+      await expect(section.getByRole('link', { name: new RegExp(name) })).toBeVisible();
+    }
+    await expect(section.getByRole('link')).toHaveCount(3);
+    const photos = section.locator('img');
+    await expect(photos).toHaveCount(3);
+    // Every photograph actually loaded, not just an <img> with a broken source
+    await expect
+      .poll(async () => photos.evaluateAll((imgs) => imgs.map((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0)))
+      .toEqual([true, true, true]);
+    // At least one tile goes through the Cloudinary loader, as the shop's real photos do
+    const sources = await photos.evaluateAll((imgs) => imgs.map((img) => (img as HTMLImageElement).currentSrc || (img as HTMLImageElement).src));
+    expect(sources.some((src) => src.startsWith('https://res.cloudinary.com/') && src.includes('/f_auto,q_auto,c_limit,w_'))).toBe(true);
+    expect(pageErrors).toEqual([]);
+  });
+
   test('makes no removed claim and no returns promise', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: /words we treasure/i })).toBeVisible();

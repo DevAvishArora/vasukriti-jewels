@@ -42,8 +42,10 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
 - **Mail** never leaves the process: the transport keeps each message, and the tests read them
   from a mailbox on a separate local port (`mailTo`, `linkInMail` in `fixtures.ts`), for example
   to follow a password-reset link.
-- **Cloudinary**: uploads are accepted in memory and answered with one of the frontend's own
-  images. **Razorpay**: the backend gets a stub client; in the browser the tests define
+- **Cloudinary**: uploads are accepted and answered with one of the frontend's own images. The
+  seeded trending pieces have Cloudinary-style photo URLs (`res.cloudinary.com/vasukriti-e2e/…`),
+  so the home page and product cards take the Cloudinary loader path real data takes; the tests
+  answer those URLs with the frontend's image of the same file name (`fixtures.ts`). **Razorpay**: the backend gets a stub client; in the browser the tests define
   `window.Razorpay` themselves (`checkout-online.spec.ts`), so the real script never loads.
 - **Blocked hosts**: every test aborts requests to `onrender.com`, `vasukriti.store` and
   `checkout.razorpay.com`.
@@ -64,7 +66,7 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
 
 | Spec | Covers |
 |---|---|
-| `home` | every CMS section, CMS-empty and API-down fallbacks, no removed claims or returns promise, footer contact from Settings, trending flag, promo bar on scroll |
+| `home` | the three occasion tiles with loaded photos (Cloudinary ones included), every CMS section, CMS-empty and API-down fallbacks, no removed claims or returns promise, footer contact from Settings, trending flag, promo bar on scroll |
 | `navigation` | mega menu, price bands, phone menu and bottom bar, every category link, footer links |
 | `search` | live results, results page, no match, special characters, case, retired products |
 | `shop` | listing, pagination, single and multi-category filters, sort, price, empty and error states |
@@ -79,7 +81,8 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
 | `reviews` | guest login link, moderation, duplicates, validation, helpful |
 | `pages` | contact from Settings, empty fields hidden, contact form, policies, returns, old policy URLs, FAQ, about, 404 |
 | `design` | the Emerald Darbar storefront: content with reduced motion and with motion (scroll reveals never hide it), the 3D stage never loading before attention and falling back to the photographs, category medallions, colourway swatches, and the full journey through the pages: search, add to bag, bag, checkout with COD, thank-you |
-| `admin` | dashboard, products CRUD and re-activation, uploads (JPEG yes, SVG no), categories, order status moves, tracking, coupons, customers, users, inventory, review moderation, CMS, settings; staff limits; customer and guest refused |
+| `admin` | dashboard, products CRUD and re-activation, uploads (JPEG yes, SVG no), categories, order status moves, tracking, coupons, customers, users, inventory, review moderation, CMS, settings (and a changed address on the contact page); staff limits; customer and guest refused; no native alert or confirm anywhere |
+| `admin-journeys` | toasts on every page, in-page delete confirmation (cancel, Escape, confirm), a product created with three images and edited, inline form errors, a large photo shrunk before upload, a refused upload and a failed token refresh that keep the admin signed in, an order found and confirmed; on a phone, the menu drawer and no admin page wider than 360 px |
 | `accessibility` | axe-core WCAG 2.1 A/AA on key pages, keyboard use of header, cart drawer, cart and a whole checkout |
 
 ### Waiting on an owner decision (`test.fixme`)
