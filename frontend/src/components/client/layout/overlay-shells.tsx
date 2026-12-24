@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Search, X } from 'lucide-react';
 import { markShellShown } from './lazy-overlay';
 
@@ -159,12 +160,22 @@ export function MenuShell({ onClose, failed }: { readonly onClose: () => void; r
 export const searchDraft = { value: '' };
 
 export function SearchShell({ onClose, failed }: { readonly onClose: () => void; readonly failed: boolean }) {
+  const router = useRouter();
   useEffect(() => {
     searchDraft.value = '';
   }, []);
+  // Enter searches at once, as the real dialog does: the results page needs none of its code
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const query = searchDraft.value.trim();
+    if (!query) return;
+    searchDraft.value = '';
+    onClose();
+    router.push(`/search?q=${encodeURIComponent(query)}`);
+  };
   return (
     <Shell label="Search the shop" side="top" onClose={onClose} failed={failed}>
-      <div className="relative border-b border-rule">
+      <form role="search" onSubmit={submit} className="relative border-b border-rule">
         <Search className="absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
         <input
           type="search"
@@ -181,7 +192,7 @@ export function SearchShell({ onClose, failed }: { readonly onClose: () => void;
         <button type="button" onClick={onClose} aria-label="Close search" className="absolute right-4 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-jade-800">
           <X className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
         </button>
-      </div>
+      </form>
       <div className="h-40" />
     </Shell>
   );

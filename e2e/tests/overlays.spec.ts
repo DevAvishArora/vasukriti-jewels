@@ -206,6 +206,19 @@ test.describe('a tap before the code has arrived', () => {
     await expect(page.getByRole('searchbox', { name: 'Search for jewellery' })).toHaveValue('bang');
   });
 
+  test('Enter in the search shell opens the results page', async ({ page }) => {
+    const scripts = await holdLateScripts(page);
+    await page.goto('/about');
+    await page.waitForLoadState('networkidle');
+    scripts.start();
+    await page.locator('header button[aria-label="Search"]:visible, header button:visible:has-text("Search bangles")').first().click();
+    await expect(page.getByRole('dialog', { name: 'Search the shop' })).toHaveAttribute('aria-busy', 'true');
+    await page.getByRole('searchbox', { name: 'Search for jewellery' }).pressSequentially('hoop');
+    await page.keyboard.press('Enter');
+    scripts.release();
+    await expect(page).toHaveURL(/\/search\?q=hoop$/);
+  });
+
   test('the phone menu shows its shell, then the menu with the categories', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'the menu button is on phones only');
     const scripts = await holdLateScripts(page);

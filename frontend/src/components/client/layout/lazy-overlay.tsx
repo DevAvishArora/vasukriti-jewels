@@ -108,13 +108,18 @@ export function markShellShown(): void {
 /**
  * Carries on the opening motion where the shell had got to, when the real overlay replaces it:
  * the overlay's CSS animations (the panel's, and its backdrop's just before it) are moved on by
- * the time the shell has been showing, so the slide never starts again. Returns the ref for the
+ * the time the shell has been showing, so the slide never starts again; and keeps the focus in the
+ * overlay as the shell that held it goes. Returns the ref for the
  * overlay's panel (a callback ref: the panel is portalled, and appears a render after its parent).
  */
 export function useContinueEntry(fromShell: boolean): (el: HTMLElement | null) => void {
   return useCallback(
     (el: HTMLElement | null) => {
-      if (!el || !fromShell || shellShownAt === null) return;
+      if (!el || !fromShell) return;
+      // The shell had focus and has just gone: focus the panel in the same commit, so a key
+      // pressed before the overlay's own focus handling starts never lands on the page behind
+      if (document.activeElement === document.body || document.activeElement === null) el.focus({ preventScroll: true });
+      if (shellShownAt === null) return;
       const elapsed = performance.now() - shellShownAt;
       shellShownAt = null;
       const before = el.previousElementSibling;
