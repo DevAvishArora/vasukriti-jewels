@@ -1,45 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Pencil, Plus, Ticket, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios';
+import { errorMessage } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { ResponsiveTable } from '@/components/ui/responsive-table';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import {
-  Plus,
-  Search,
-  Edit,
-  Trash2,
-  Calendar,
-  DollarSign,
-  TrendingUp,
-  Users,
-} from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { FilterBar, PageHeader, Pagination, SearchField, StatusChip, formatDate, formatINR, type Tone } from '@/components/admin/kit';
+import { DataTable, type Column } from '@/components/admin/data-table';
+import { useConfirm } from '@/components/admin/confirm';
 
 interface Coupon {
   _id: string;
@@ -64,414 +36,311 @@ interface Stats {
   totalUsage: number;
 }
 
+type CouponStatus = 'active' | 'upcoming' | 'expired' | 'exhausted' | 'inactive';
+
+const STATUS: Record<CouponStatus, { label: string; tone: Tone }> = {
+  active: { label: 'Running', tone: 'success' },
+  upcoming: { label: 'Upcoming', tone: 'info' },
+  expired: { label: 'Expired', tone: 'danger' },
+  exhausted: { label: 'Used up', tone: 'warning' },
+  inactive: { label: 'Turned off', tone: 'neutral' },
+};
+
+function couponStatus(coupon: Coupon): CouponStatus {
+  const now = new Date();
+  if (!coupon.isActive) return 'inactive';
+  if (new Date(coupon.validFrom) > now) return 'upcoming';
+  if (new Date(coupon.validUntil) < now) return 'expired';
+  if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) return 'exhausted';
+  return 'active';
+}
+
 export default function CouponsPage() {
   const router = useRouter();
+  const confirm = useConfirm();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [selectedCoupon, setSelectedCoupon] = useState<Coupon | null>(null);
+  const [total, setTotal] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    fetchStats();
-  }, []);
-
-  useEffect(() => {
-    fetchCoupons();
-  }, [searchQuery, statusFilter, typeFilter, currentPage]);
-
-  const fetchStats = async () => {
-    try {
-      const response = await axiosInstance.get('/coupons/stats');
-      setStats(response.data.data);
-    } catch (error) {
-      console.error('Error fetching coupon stats:', error);
-    }
-  };
-
-  const fetchCoupons = async () => {
-    try {
-      setLoading(true);
-      const params: Record<string, string | number> = {
-        page: currentPage,
-        limit: 20,
-      };
-
-      if (searchQuery) params.search = searchQuery;
-      if (statusFilter !== 'all') params.status = statusFilter;
-      if (typeFilter !== 'all') params.type = typeFilter;
-
-      const response = await axiosInstance.get('/coupons', { params });
-      setCoupons(response.data.data.coupons);
-      setTotalPages(response.data.data.pagination.pages);
-    } catch (error) {
-      console.error('Error fetching coupons:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const toggleCouponStatus = async (couponId: string) => {
-    try {
-      await axiosInstance.patch(`/coupons/${couponId}/toggle`);
-      fetchCoupons();
-      fetchStats();
-    } catch (error) {
-      console.error('Error toggling coupon status:', error);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!selectedCoupon) return;
-
-    try {
-      await axiosInstance.delete(`/coupons/${selectedCoupon._id}`);
-      setDeleteDialogOpen(false);
-      setSelectedCoupon(null);
-      fetchCoupons();
-      fetchStats();
-    } catch (error) {
-      console.error('Error deleting coupon:', error);
-    }
-  };
-
-  const openDeleteDialog = (coupon: Coupon) => {
-    setSelectedCoupon(coupon);
-    setDeleteDialogOpen(true);
-  };
-
-  const getCouponStatus = (coupon: Coupon) => {
-    const now = new Date();
-    const validFrom = new Date(coupon.validFrom);
-    const validUntil = new Date(coupon.validUntil);
-
-    if (!coupon.isActive) return 'inactive';
-    if (validFrom > now) return 'upcoming';
-    if (validUntil < now) return 'expired';
-    if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit)
-      return 'exhausted';
-    return 'active';
-  };
-
-  const getStatusBadge = (coupon: Coupon) => {
-    const status = getCouponStatus(coupon);
-    const variants: Record<string, 'default' | 'secondary' | 'destructive'> = {
-      active: 'default',
-      upcoming: 'secondary',
-      expired: 'destructive',
-      exhausted: 'destructive',
-      inactive: 'secondary',
+    let active = true;
+    axiosInstance
+      .get('/coupons/stats')
+      .then((response) => active && setStats(response.data.data))
+      .catch(() => {
+        // The figures are a summary; the list below still works without them
+      });
+    return () => {
+      active = false;
     };
+  }, [reloadKey]);
 
-    return (
-      <Badge variant={variants[status]}>
-        {status.charAt(0).toUpperCase() + status.slice(1)}
-      </Badge>
-    );
+  useEffect(() => {
+    let active = true;
+    // Debounced while typing a search
+    const timer = setTimeout(async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const params: Record<string, string | number> = { page: currentPage, limit: 20 };
+        if (searchQuery.trim()) params.search = searchQuery.trim();
+        if (statusFilter !== 'all') params.status = statusFilter;
+        if (typeFilter !== 'all') params.type = typeFilter;
+        const response = await axiosInstance.get('/coupons', { params });
+        if (!active) return;
+        setCoupons(response.data.data.coupons ?? []);
+        setTotalPages(response.data.data.pagination?.pages ?? 1);
+        setTotal(response.data.data.pagination?.total ?? response.data.data.coupons?.length ?? 0);
+      } catch (err) {
+        if (active) setError(errorMessage(err, 'Coupons could not be loaded'));
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, statusFilter, typeFilter, currentPage, reloadKey]);
+
+  const reload = () => setReloadKey((key) => key + 1);
+
+  const toggleCouponStatus = async (coupon: Coupon) => {
+    try {
+      await axiosInstance.patch(`/coupons/${coupon._id}/toggle`);
+      toast.success(coupon.isActive ? `${coupon.code} turned off` : `${coupon.code} turned on`);
+      reload();
+    } catch (err) {
+      toast.error(errorMessage(err, 'The coupon could not be switched'));
+    }
   };
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-IN', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
+  const handleDelete = async (coupon: Coupon) => {
+    const ok = await confirm({
+      title: `Delete coupon ${coupon.code}?`,
+      description: 'Customers can no longer use it. This cannot be undone; to pause a coupon, turn it off instead.',
+      confirmLabel: 'Delete coupon',
+      tone: 'danger',
     });
+    if (!ok) return;
+    try {
+      await axiosInstance.delete(`/coupons/${coupon._id}`);
+      toast.success(`Coupon ${coupon.code} deleted`);
+      reload();
+    } catch (err) {
+      toast.error(errorMessage(err, 'The coupon could not be deleted'));
+    }
   };
 
-  return (
-    <div className="space-y-6">
-      <div className="mb-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
-          <div className="min-w-0">
-            <h1 className="text-2xl sm:text-3xl font-bold truncate">Coupons & Discounts</h1>
-            <p className="text-muted-foreground mt-1">
-              Manage promotional codes and discounts
-            </p>
-          </div>
-          <Button onClick={() => router.push('/admin/coupons/create')} className="flex-shrink-0 w-full sm:w-auto">
-            <Plus className="mr-2 h-4 w-4" />
-            Create Coupon
+  const columns: Column<Coupon>[] = [
+    {
+      key: 'code',
+      header: 'Code',
+      primary: true,
+      cell: (coupon) => (
+        <div className="min-w-0 max-w-[260px]">
+          <p className="font-bold tracking-wide text-jade-800">{coupon.code}</p>
+          <p className="truncate text-xs text-ink-muted">{coupon.description}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'discount',
+      header: 'Discount',
+      align: 'right',
+      cell: (coupon) => (
+        <div>
+          <p className="font-bold">{coupon.discountType === 'percentage' ? `${coupon.discountValue}%` : formatINR(coupon.discountValue)}</p>
+          {coupon.maximumDiscount != null && coupon.maximumDiscount > 0 && <p className="text-xs text-ink-muted">up to {formatINR(coupon.maximumDiscount)}</p>}
+        </div>
+      ),
+    },
+    {
+      key: 'minimum',
+      header: 'Min. order',
+      align: 'right',
+      hideOnMobile: true,
+      cell: (coupon) => (coupon.minimumOrderValue > 0 ? formatINR(coupon.minimumOrderValue) : <span className="text-ink-muted">None</span>),
+    },
+    {
+      key: 'valid',
+      header: 'Valid',
+      cell: (coupon) => (
+        <span className="adm-nowrap text-sm">
+          {formatDate(coupon.validFrom)} – {formatDate(coupon.validUntil)}
+        </span>
+      ),
+    },
+    {
+      key: 'usage',
+      header: 'Used',
+      align: 'right',
+      cell: (coupon) => (
+        <span>
+          {coupon.usedCount}
+          {coupon.usageLimit ? <span className="text-ink-muted"> / {coupon.usageLimit}</span> : null}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (coupon) => {
+        const status = STATUS[couponStatus(coupon)];
+        return <StatusChip tone={status.tone}>{status.label}</StatusChip>;
+      },
+    },
+    {
+      key: 'active',
+      header: 'On',
+      cell: (coupon) => (
+        <Switch
+          checked={coupon.isActive}
+          aria-label={coupon.isActive ? `Turn off coupon ${coupon.code}` : `Turn on coupon ${coupon.code}`}
+          onCheckedChange={() => toggleCouponStatus(coupon)}
+          onClick={(e) => e.stopPropagation()}
+        />
+      ),
+    },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      actions: true,
+      align: 'right',
+      cell: (coupon) => (
+        <div className="flex justify-end gap-1">
+          <Button variant="ghost" size="sm" aria-label={`Edit coupon ${coupon.code}`} onClick={(e) => { e.stopPropagation(); router.push(`/admin/coupons/${coupon._id}/edit`); }}>
+            <Pencil aria-hidden="true" />
+            <span className="md:sr-only">Edit</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-ruby hover:text-ruby"
+            aria-label={`Delete coupon ${coupon.code}`}
+            onClick={(e) => { e.stopPropagation(); handleDelete(coupon); }}
+          >
+            <Trash2 aria-hidden="true" />
+            <span className="md:sr-only">Delete</span>
           </Button>
         </div>
+      ),
+    },
+  ];
 
-        {stats && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Total Coupons
-                </CardTitle>
-                <DollarSign className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.total}</div>
-              </CardContent>
-            </Card>
+  const filtered = Boolean(searchQuery.trim()) || statusFilter !== 'all' || typeFilter !== 'all';
 
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Active Coupons
-                </CardTitle>
-                <TrendingUp className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.active}</div>
-              </CardContent>
-            </Card>
+  return (
+    <div>
+      <PageHeader
+        title="Coupons"
+        description="Codes customers enter at checkout. Turn one off to pause it without deleting it."
+        actions={
+          <Button onClick={() => router.push('/admin/coupons/create')}>
+            <Plus aria-hidden="true" />
+            Create Coupon
+          </Button>
+        }
+      />
 
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Expired</CardTitle>
-                <Calendar className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.expired}</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Total Usage
-                </CardTitle>
-                <Users className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.totalUsage}</div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        <Card>
-          <CardHeader className="px-4 sm:px-6">
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1 relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search by code or description..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-full md:w-[180px]">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="expired">Expired</SelectItem>
-                  <SelectItem value="upcoming">Upcoming</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={typeFilter} onValueChange={setTypeFilter}>
-                <SelectTrigger className="w-full md:w-[180px]">
-                  <SelectValue placeholder="Type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Types</SelectItem>
-                  <SelectItem value="percentage">Percentage</SelectItem>
-                  <SelectItem value="fixed">Fixed Amount</SelectItem>
-                </SelectContent>
-              </Select>
+      <section className="adm-panel mb-5" aria-label="Coupon summary">
+        <div className="adm-kpis">
+          {[
+            { label: 'Coupons', value: stats?.total, note: 'All codes' },
+            { label: 'Running', value: stats?.active, note: 'Can be used now' },
+            { label: 'Expired', value: stats?.expired, note: 'Past their end date' },
+            { label: 'Times used', value: stats?.totalUsage, note: 'Across all codes' },
+          ].map((kpi) => (
+            <div key={kpi.label} className="adm-kpi">
+              <p className="adm-kpi-label">{kpi.label}</p>
+              {kpi.value === undefined ? (
+                <span className="adm-skeleton mt-3" style={{ height: 24, width: '40%' }} />
+              ) : (
+                <p className="adm-kpi-value">{kpi.value}</p>
+              )}
+              <p className="adm-kpi-note">{kpi.note}</p>
             </div>
-          </CardHeader>
-          <CardContent className="px-0 sm:px-6">
-            {loading ? (
-              <div className="text-center py-8">Loading...</div>
-            ) : coupons.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                No coupons found
-              </div>
-            ) : (
-              <>
-                <ResponsiveTable
-                  data={coupons}
-                  columns={[
-                    {
-                      key: 'code',
-                      label: 'Code',
-                      mobileLabel: 'Coupon',
-                      render: (coupon) => (
-                        <div>
-                          <p className="font-mono font-semibold">{coupon.code}</p>
-                          <p className="text-sm text-gray-500 truncate max-w-[200px]">{coupon.description}</p>
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'description',
-                      label: 'Description',
-                      mobileLabel: 'Description',
-                      hideOnMobile: true,
-                      render: (coupon) => (
-                        <span className="truncate max-w-[200px] block">{coupon.description}</span>
-                      ),
-                    },
-                    {
-                      key: 'discount',
-                      label: 'Discount',
-                      mobileLabel: 'Discount',
-                      render: (coupon) => (
-                        <div>
-                          <div>
-                            {coupon.discountType === 'percentage'
-                              ? `${coupon.discountValue}%`
-                              : `₹${coupon.discountValue}`}
-                          </div>
-                          {coupon.maximumDiscount && (
-                            <span className="text-xs text-muted-foreground">
-                              (max ₹{coupon.maximumDiscount})
-                            </span>
-                          )}
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'validPeriod',
-                      label: 'Valid Period',
-                      mobileLabel: 'Valid Period',
-                      hideOnMobile: true,
-                      render: (coupon) => (
-                        <div className="text-sm">
-                          <div>{formatDate(coupon.validFrom)}</div>
-                          <div className="text-muted-foreground">
-                            to {formatDate(coupon.validUntil)}
-                          </div>
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'usage',
-                      label: 'Usage',
-                      mobileLabel: 'Usage',
-                      render: (coupon) => (
-                        <span>
-                          {coupon.usedCount}
-                          {coupon.usageLimit && ` / ${coupon.usageLimit}`}
-                        </span>
-                      ),
-                    },
-                    {
-                      key: 'status',
-                      label: 'Status',
-                      mobileLabel: 'Status',
-                      render: (coupon) => getStatusBadge(coupon),
-                    },
-                    {
-                      key: 'active',
-                      label: 'Active',
-                      mobileLabel: 'Active',
-                      hideOnMobile: true,
-                      render: (coupon) => (
-                        <Switch
-                          checked={coupon.isActive}
-                          onCheckedChange={() => toggleCouponStatus(coupon._id)}
-                          onClick={(e) => e.stopPropagation()}
-                        />
-                      ),
-                    },
-                    {
-                      key: 'actions',
-                      label: 'Actions',
-                      mobileLabel: 'Actions',
-                      className: 'text-right',
-                      render: (coupon) => (
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Edit coupon ${coupon.code}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              router.push(`/admin/coupons/${coupon._id}/edit`);
-                            }}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Delete coupon ${coupon.code}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openDeleteDialog(coupon);
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </div>
-                      ),
-                    },
-                  ]}
-                  keyExtractor={(coupon) => coupon._id}
-                  loading={loading}
-                  loadingMessage="Loading coupons..."
-                  emptyMessage="No coupons found"
-                  mobileCardView={true}
-                  onRowClick={(coupon) => router.push(`/admin/coupons/${coupon._id}/edit`)}
-                />
+          ))}
+        </div>
+      </section>
 
-                {totalPages > 1 && (
-                  <div className="flex items-center justify-between mt-4">
-                    <Button
-                      variant="outline"
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      disabled={currentPage === 1}
-                    >
-                      Previous
-                    </Button>
-                    <span className="text-sm text-muted-foreground">
-                      Page {currentPage} of {totalPages}
-                    </span>
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        setCurrentPage((p) => Math.min(totalPages, p + 1))
-                      }
-                      disabled={currentPage === totalPages}
-                    >
-                      Next
-                    </Button>
-                  </div>
-                )}
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Coupon</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete the coupon &quot;
-              {selectedCoupon?.code}&quot;? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={handleDelete}>
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <section className="adm-panel">
+        <FilterBar>
+          <SearchField
+            className="adm-grow"
+            label="Search coupons by code or description"
+            placeholder="Search by code or description..."
+            value={searchQuery}
+            onChange={(value) => {
+              setSearchQuery(value);
+              setCurrentPage(1);
+            }}
+          />
+          <Select
+            value={statusFilter}
+            onValueChange={(value) => {
+              setStatusFilter(value);
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full sm:w-[160px]" aria-label="Status">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any status</SelectItem>
+              <SelectItem value="active">Running</SelectItem>
+              <SelectItem value="expired">Expired</SelectItem>
+              <SelectItem value="upcoming">Upcoming</SelectItem>
+              <SelectItem value="inactive">Turned off</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={typeFilter}
+            onValueChange={(value) => {
+              setTypeFilter(value);
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full sm:w-[160px]" aria-label="Type">
+              <SelectValue placeholder="Type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any type</SelectItem>
+              <SelectItem value="percentage">Percentage</SelectItem>
+              <SelectItem value="fixed">Fixed amount</SelectItem>
+            </SelectContent>
+          </Select>
+        </FilterBar>
+        <DataTable
+          label="Coupons"
+          columns={columns}
+          rows={coupons}
+          rowKey={(coupon) => coupon._id}
+          loading={loading}
+          error={error}
+          onRetry={reload}
+          onRowClick={(coupon) => router.push(`/admin/coupons/${coupon._id}/edit`)}
+          empty={
+            filtered
+              ? { icon: <Ticket />, title: 'No coupons match', description: 'Try another code, or clear the filters.' }
+              : {
+                  icon: <Ticket />,
+                  title: 'No coupons yet',
+                  description: 'Create a code for a festival, a first order or a loyal customer.',
+                  action: <Button onClick={() => router.push('/admin/coupons/create')}>Create a coupon</Button>,
+                }
+          }
+        />
+        <Pagination page={currentPage} totalPages={totalPages} onPage={setCurrentPage} total={loading ? undefined : total} noun={total === 1 ? 'coupon' : 'coupons'} />
+      </section>
     </div>
   );
 }

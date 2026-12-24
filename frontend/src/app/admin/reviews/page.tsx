@@ -1,47 +1,17 @@
 'use client';
 
-import { useState, useEffect, JSX } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { Check, MessageSquare, Star, Trash2, X } from 'lucide-react';
+import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios';
+import { errorMessage } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { ResponsiveTable } from '@/components/ui/responsive-table';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
-import {
-  Search,
-  Star,
-  CheckCircle,
-  XCircle,
-  Clock,
-  MessageSquare,
-  Trash2,
-  TrendingUp,
-  AlertCircle,
-} from 'lucide-react';
+import { Field, FilterBar, PageHeader, Pagination, SearchField, StatusChip, formatDate, type Tone } from '@/components/admin/kit';
+import { DataTable, type Column } from '@/components/admin/data-table';
+import { useConfirm } from '@/components/admin/confirm';
 
 interface Review {
   _id: string;
@@ -49,12 +19,12 @@ interface Review {
     _id: string;
     name: string;
     images?: Array<{ url: string }>;
-  };
+  } | null;
   user: {
     _id: string;
     fullName: string;
     email: string;
-  };
+  } | null;
   rating: number;
   title: string;
   comment: string;
@@ -77,67 +47,90 @@ interface Stats {
   pending: number;
   approved: number;
   rejected: number;
-  averageRating: number;
+  averageRating: number | null;
+}
+
+const STATUS_TONE: Record<string, Tone> = { pending: 'warning', approved: 'success', rejected: 'danger' };
+const STATUS_LABEL: Record<string, string> = { pending: 'Waiting', approved: 'Published', rejected: 'Rejected' };
+
+function Stars({ rating }: Readonly<{ rating: number }>) {
+  return (
+    <span className="inline-flex items-center gap-1.5" title={`${rating} out of 5`}>
+      <span className="inline-flex" aria-hidden="true">
+        {[1, 2, 3, 4, 5].map((star) => (
+          <Star key={star} className={`h-3.5 w-3.5 ${star <= rating ? 'fill-gilt-500 text-gilt-700' : 'text-[#c9bfa9]'}`} strokeWidth={1.5} />
+        ))}
+      </span>
+      <span className="adm-num text-xs font-bold">{rating}/5</span>
+    </span>
+  );
 }
 
 export default function ReviewsPage() {
-  const router = useRouter();
+  const confirm = useConfirm();
   const [reviews, setReviews] = useState<Review[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [ratingFilter, setRatingFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Dialogs
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   const [responseDialogOpen, setResponseDialogOpen] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedReview, setSelectedReview] = useState<Review | null>(null);
   const [newStatus, setNewStatus] = useState<'approved' | 'rejected'>('approved');
   const [rejectionReason, setRejectionReason] = useState('');
   const [responseMessage, setResponseMessage] = useState('');
+  const [responseError, setResponseError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetchStats();
-  }, []);
+    let active = true;
+    axiosInstance
+      .get('/reviews/stats')
+      .then((response) => active && setStats(response.data.data))
+      .catch(() => {
+        // The figures are a summary; the list below still works without them
+      });
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
   useEffect(() => {
-    fetchReviews();
-  }, [searchQuery, statusFilter, ratingFilter, currentPage]);
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const params: Record<string, string | number> = { page: currentPage, limit: 20 };
+        if (searchQuery.trim()) params.search = searchQuery.trim();
+        if (statusFilter !== 'all') params.status = statusFilter;
+        if (ratingFilter !== 'all') params.rating = ratingFilter;
+        const response = await axiosInstance.get('/reviews', { params });
+        if (!active) return;
+        setReviews(response.data.data.reviews ?? []);
+        setTotalPages(response.data.data.pagination?.pages ?? 1);
+        setTotal(response.data.data.pagination?.total ?? response.data.data.reviews?.length ?? 0);
+      } catch (err) {
+        if (active) setError(errorMessage(err, 'Reviews could not be loaded'));
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, statusFilter, ratingFilter, currentPage, reloadKey]);
 
-  const fetchStats = async () => {
-    try {
-      const response = await axiosInstance.get('/reviews/stats');
-      setStats(response.data.data);
-    } catch (error) {
-      console.error('Error fetching review stats:', error);
-    }
-  };
-
-  const fetchReviews = async () => {
-    try {
-      setLoading(true);
-      const params: Record<string, string | number> = {
-        page: currentPage,
-        limit: 20,
-      };
-
-      if (searchQuery) params.search = searchQuery;
-      if (statusFilter !== 'all') params.status = statusFilter;
-      if (ratingFilter !== 'all') params.rating = ratingFilter;
-
-      const response = await axiosInstance.get('/reviews', { params });
-      setReviews(response.data.data.reviews);
-      setTotalPages(response.data.data.pagination.pages);
-    } catch (error) {
-      console.error('Error fetching reviews:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const reload = () => setReloadKey((key) => key + 1);
 
   const openStatusDialog = (review: Review, status: 'approved' | 'rejected') => {
     setSelectedReview(review);
@@ -148,534 +141,300 @@ export default function ReviewsPage() {
 
   const handleUpdateStatus = async () => {
     if (!selectedReview) return;
-
     try {
-      const payload: { status: string; rejectionReason?: string } = {
-        status: newStatus,
-      };
-
-      if (newStatus === 'rejected' && rejectionReason) {
-        payload.rejectionReason = rejectionReason;
-      }
-
-      await axiosInstance.patch(
-        `/reviews/${selectedReview._id}/status`,
-        payload
-      );
-
+      setSaving(true);
+      const payload: { status: string; rejectionReason?: string } = { status: newStatus };
+      if (newStatus === 'rejected' && rejectionReason) payload.rejectionReason = rejectionReason;
+      await axiosInstance.patch(`/reviews/${selectedReview._id}/status`, payload);
+      toast.success(newStatus === 'approved' ? 'Review published' : 'Review rejected');
       setStatusDialogOpen(false);
       setSelectedReview(null);
-      fetchReviews();
-      fetchStats();
-    } catch (error) {
-      console.error('Error updating review status:', error);
-      alert('Failed to update review status');
+      reload();
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to update review status'));
+    } finally {
+      setSaving(false);
     }
   };
 
   const openResponseDialog = (review: Review) => {
     setSelectedReview(review);
     setResponseMessage(review.adminResponse?.message || '');
+    setResponseError('');
     setResponseDialogOpen(true);
   };
 
   const handleAddResponse = async () => {
-    if (!selectedReview || !responseMessage.trim()) return;
-
+    if (!selectedReview) return;
+    if (!responseMessage.trim()) {
+      setResponseError('Write a reply first.');
+      return;
+    }
     try {
-      await axiosInstance.patch(`/reviews/${selectedReview._id}/respond`, {
-        message: responseMessage,
-      });
-
+      setSaving(true);
+      await axiosInstance.patch(`/reviews/${selectedReview._id}/respond`, { message: responseMessage });
+      toast.success('Reply saved');
       setResponseDialogOpen(false);
       setSelectedReview(null);
       setResponseMessage('');
-      fetchReviews();
-    } catch (error) {
-      console.error('Error adding response:', error);
-      alert('Failed to add response');
+      reload();
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to add response'));
+    } finally {
+      setSaving(false);
     }
   };
 
-  const openDeleteDialog = (review: Review) => {
-    setSelectedReview(review);
-    setDeleteDialogOpen(true);
-  };
-
-  const handleDelete = async () => {
-    if (!selectedReview) return;
-
-    try {
-      await axiosInstance.delete(`/reviews/${selectedReview._id}`);
-      setDeleteDialogOpen(false);
-      setSelectedReview(null);
-      fetchReviews();
-      fetchStats();
-    } catch (error) {
-      console.error('Error deleting review:', error);
-      alert('Failed to delete review');
-    }
-  };
-
-  const getStatusBadge = (status: string) => {
-    if (!status) return null;
-    
-    const variants: Record<
-      string,
-      { variant: 'default' | 'secondary' | 'destructive'; icon: JSX.Element }
-    > = {
-      pending: {
-        variant: 'secondary',
-        icon: <Clock className="h-3 w-3 mr-1" />,
-      },
-      approved: {
-        variant: 'default',
-        icon: <CheckCircle className="h-3 w-3 mr-1" />,
-      },
-      rejected: {
-        variant: 'destructive',
-        icon: <XCircle className="h-3 w-3 mr-1" />,
-      },
-    };
-
-    const config = variants[status] || variants.pending;
-
-    return (
-      <Badge variant={config.variant} className="flex items-center w-fit">
-        {config.icon}
-        {status.charAt(0).toUpperCase() + status.slice(1)}
-      </Badge>
-    );
-  };
-
-  const renderStars = (rating: number) => {
-    return (
-      <div className="flex">
-        {[1, 2, 3, 4, 5].map((star) => (
-          <Star
-            key={star}
-            className={`h-4 w-4 ${
-              star <= rating
-                ? 'fill-yellow-400 text-yellow-400'
-                : 'text-gray-300'
-            }`}
-          />
-        ))}
-      </div>
-    );
-  };
-
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-IN', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
+  const handleDelete = async (review: Review) => {
+    const ok = await confirm({
+      title: 'Delete this review?',
+      description: `“${review.title}” by ${review.user?.fullName ?? 'a customer'} is removed for good. To keep it off the shop but on record, reject it instead.`,
+      confirmLabel: 'Delete review',
+      tone: 'danger',
     });
+    if (!ok) return;
+    try {
+      await axiosInstance.delete(`/reviews/${review._id}`);
+      toast.success('Review deleted');
+      reload();
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to delete review'));
+    }
   };
 
-  return (
-    <div className="space-y-6">
-      <div className="mb-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
-          <div className="min-w-0">
-            <h1 className="text-2xl sm:text-3xl font-bold truncate">Review Management</h1>
-            <p className="text-muted-foreground mt-1">
-              Moderate and respond to customer reviews
-            </p>
-          </div>
+  const columns: Column<Review>[] = [
+    {
+      key: 'review',
+      header: 'Review',
+      primary: true,
+      cell: (review) => (
+        <div className="min-w-[220px] max-w-[360px]">
+          <p className="font-bold">{review.title}</p>
+          <p className="line-clamp-2 text-sm text-ink-muted">{review.comment}</p>
+          {review.adminResponse?.message && <p className="mt-1 text-xs text-jade-700">Replied</p>}
         </div>
-
-        {stats && (
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-6 mb-6">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Total Reviews
-                </CardTitle>
-                <MessageSquare className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.total}</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Pending</CardTitle>
-                <Clock className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.pending}</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Approved</CardTitle>
-                <CheckCircle className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.approved}</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Rejected</CardTitle>
-                <XCircle className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.rejected}</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Avg Rating
-                </CardTitle>
-                <TrendingUp className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {stats.averageRating.toFixed(1)}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        <Card>
-          <CardHeader className="px-4 sm:px-6">
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1 relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search by title or comment..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-full md:w-[180px]">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
-                  <SelectItem value="rejected">Rejected</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={ratingFilter} onValueChange={setRatingFilter}>
-                <SelectTrigger className="w-full md:w-[180px]">
-                  <SelectValue placeholder="Rating" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Ratings</SelectItem>
-                  <SelectItem value="5">5 Stars</SelectItem>
-                  <SelectItem value="4">4 Stars</SelectItem>
-                  <SelectItem value="3">3 Stars</SelectItem>
-                  <SelectItem value="2">2 Stars</SelectItem>
-                  <SelectItem value="1">1 Star</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </CardHeader>
-          <CardContent className="px-0 sm:px-6">
-            {loading ? (
-              <div className="text-center py-8">Loading...</div>
-            ) : reviews.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                No reviews found
-              </div>
-            ) : (
+      ),
+    },
+    { key: 'rating', header: 'Rating', cell: (review) => <Stars rating={review.rating} /> },
+    {
+      key: 'product',
+      header: 'Product',
+      cell: (review) => <span className="block max-w-[200px] truncate">{review.product?.name || 'Removed product'}</span>,
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      cell: (review) => (
+        <div className="min-w-0">
+          <p className="truncate">{review.user?.fullName || 'Removed account'}</p>
+          {review.isVerifiedPurchase && <p className="text-xs text-ink-muted">Verified purchase</p>}
+        </div>
+      ),
+    },
+    { key: 'status', header: 'Status', cell: (review) => <StatusChip tone={STATUS_TONE[review.status] ?? 'neutral'}>{STATUS_LABEL[review.status] ?? review.status}</StatusChip> },
+    { key: 'date', header: 'Written', hideOnMobile: true, cell: (review) => <span className="adm-nowrap text-sm">{formatDate(review.createdAt)}</span> },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      actions: true,
+      align: 'right',
+      cell: (review) => {
+        const who = review.user?.fullName ?? 'customer';
+        return (
+          <div className="flex flex-wrap justify-end gap-1">
+            {review.status === 'pending' && (
               <>
-                <ResponsiveTable
-                  data={reviews}
-                  columns={[
-                    {
-                      key: 'product',
-                      label: 'Product',
-                      mobileLabel: 'Review',
-                      render: (review) => (
-                        <div>
-                          <div className="font-medium max-w-[200px] truncate">
-                            {review.product?.name || 'Unknown Product'}
-                          </div>
-                          <div className="text-sm text-gray-500 truncate">
-                            {review.user?.fullName || 'Unknown User'}
-                          </div>
-                          {review.isVerifiedPurchase && (
-                            <Badge variant="secondary" className="text-xs mt-1">
-                              Verified Purchase
-                            </Badge>
-                          )}
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'customer',
-                      label: 'Customer',
-                      mobileLabel: 'Customer',
-                      hideOnMobile: true,
-                      render: (review) => (
-                        <div>
-                          <div className="font-medium">
-                            {review.user?.fullName || 'Unknown User'}
-                          </div>
-                          {review.isVerifiedPurchase && (
-                            <Badge variant="secondary" className="text-xs">
-                              Verified Purchase
-                            </Badge>
-                          )}
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'rating',
-                      label: 'Rating',
-                      mobileLabel: 'Rating',
-                      render: (review) => renderStars(review.rating),
-                    },
-                    {
-                      key: 'review',
-                      label: 'Review',
-                      mobileLabel: 'Review',
-                      render: (review) => (
-                        <div className="max-w-[300px]">
-                          <div className="font-medium truncate">{review.title}</div>
-                          <div className="text-sm text-muted-foreground truncate">
-                            {review.comment}
-                          </div>
-                          {review.helpful > 0 && (
-                            <div className="text-xs text-muted-foreground mt-1">
-                              {review.helpful} found helpful
-                            </div>
-                          )}
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'status',
-                      label: 'Status',
-                      mobileLabel: 'Status',
-                      render: (review) => getStatusBadge(review.status),
-                    },
-                    {
-                      key: 'date',
-                      label: 'Date',
-                      mobileLabel: 'Date',
-                      hideOnMobile: true,
-                      render: (review) => (
-                        <span className="text-sm">{formatDate(review.createdAt)}</span>
-                      ),
-                    },
-                    {
-                      key: 'actions',
-                      label: 'Actions',
-                      mobileLabel: 'Actions',
-                      className: 'text-right',
-                      render: (review) => (
-                        <div className="flex justify-end gap-2">
-                          {review.status === 'pending' && (
-                            <>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                aria-label={`Approve review by ${review.user?.fullName ?? 'customer'}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openStatusDialog(review, 'approved');
-                                }}
-                                className="text-green-600 hover:text-green-700"
-                              >
-                                <CheckCircle className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                aria-label={`Reject review by ${review.user?.fullName ?? 'customer'}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openStatusDialog(review, 'rejected');
-                                }}
-                                className="text-red-600 hover:text-red-700"
-                              >
-                                <XCircle className="h-4 w-4" />
-                              </Button>
-                            </>
-                          )}
-                          {review.status === 'approved' && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Respond to review by ${review.user?.fullName ?? 'customer'}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openResponseDialog(review);
-                              }}
-                            >
-                              <MessageSquare className="h-4 w-4" />
-                            </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Delete review by ${review.user?.fullName ?? 'customer'}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openDeleteDialog(review);
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </div>
-                      ),
-                    },
-                  ]}
-                  keyExtractor={(review) => review._id}
-                  loading={loading}
-                  loadingMessage="Loading reviews..."
-                  emptyMessage="No reviews found"
-                  mobileCardView={true}
-                />
-
-                {totalPages > 1 && (
-                  <div className="flex items-center justify-between mt-4">
-                    <Button
-                      variant="outline"
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      disabled={currentPage === 1}
-                    >
-                      Previous
-                    </Button>
-                    <span className="text-sm text-muted-foreground">
-                      Page {currentPage} of {totalPages}
-                    </span>
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        setCurrentPage((p) => Math.min(totalPages, p + 1))
-                      }
-                      disabled={currentPage === totalPages}
-                    >
-                      Next
-                    </Button>
-                  </div>
-                )}
+                <Button variant="outline" size="sm" aria-label={`Approve review by ${who}`} onClick={() => openStatusDialog(review, 'approved')}>
+                  <Check aria-hidden="true" />
+                  Approve
+                </Button>
+                <Button variant="ghost" size="sm" aria-label={`Reject review by ${who}`} onClick={() => openStatusDialog(review, 'rejected')}>
+                  <X aria-hidden="true" />
+                  <span className="md:sr-only xl:not-sr-only">Reject</span>
+                </Button>
               </>
             )}
-          </CardContent>
-        </Card>
-      </div>
+            {review.status === 'approved' && (
+              <Button variant="ghost" size="sm" aria-label={`Respond to review by ${who}`} onClick={() => openResponseDialog(review)}>
+                <MessageSquare aria-hidden="true" />
+                <span className="md:sr-only xl:not-sr-only">Reply</span>
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" className="text-ruby hover:text-ruby" aria-label={`Delete review by ${who}`} onClick={() => handleDelete(review)}>
+              <Trash2 aria-hidden="true" />
+              <span className="md:sr-only">Delete</span>
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
 
-      {/* Status Update Dialog */}
-      <Dialog open={statusDialogOpen} onOpenChange={setStatusDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {newStatus === 'approved' ? 'Approve' : 'Reject'} Review
-            </DialogTitle>
-            <DialogDescription>
-              Are you sure you want to {newStatus} this review?
-            </DialogDescription>
-          </DialogHeader>
-          {newStatus === 'rejected' && (
-            <div className="space-y-2">
-              <Label htmlFor="reason">Rejection Reason (Optional)</Label>
-              <Textarea
-                id="reason"
-                value={rejectionReason}
-                onChange={(e) => setRejectionReason(e.target.value)}
-                placeholder="Explain why this review is being rejected..."
-                rows={3}
-              />
+  const filtered = Boolean(searchQuery.trim()) || statusFilter !== 'all' || ratingFilter !== 'all';
+  const average = typeof stats?.averageRating === 'number' ? stats.averageRating.toFixed(1) : '—';
+
+  return (
+    <div>
+      <PageHeader title="Reviews" description="New reviews wait here until you publish them. Published reviews show on the product page." />
+
+      <section className="adm-panel mb-5" aria-label="Review summary">
+        <div className="adm-kpis">
+          {[
+            { label: 'Waiting', value: stats?.pending, note: 'Need a decision' },
+            { label: 'Published', value: stats?.approved, note: 'On product pages' },
+            { label: 'Rejected', value: stats?.rejected, note: 'Kept off the shop' },
+            { label: 'Average rating', value: stats ? average : undefined, note: stats ? `From ${stats.total} reviews` : '' },
+          ].map((kpi) => (
+            <div key={kpi.label} className="adm-kpi">
+              <p className="adm-kpi-label">{kpi.label}</p>
+              {kpi.value === undefined ? (
+                <span className="adm-skeleton mt-3" style={{ height: 24, width: '40%' }} />
+              ) : (
+                <p className="adm-kpi-value">{kpi.value}</p>
+              )}
+              <p className="adm-kpi-note">{kpi.note || '\u00a0'}</p>
             </div>
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setStatusDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleUpdateStatus}
-              variant={newStatus === 'approved' ? 'default' : 'destructive'}
-            >
-              {newStatus === 'approved' ? 'Approve' : 'Reject'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          ))}
+        </div>
+      </section>
 
-      {/* Response Dialog */}
-      <Dialog open={responseDialogOpen} onOpenChange={setResponseDialogOpen}>
-        <DialogContent>
+      <section className="adm-panel">
+        <FilterBar>
+          <SearchField
+            className="adm-grow"
+            label="Search reviews by title or comment"
+            placeholder="Search by title or comment..."
+            value={searchQuery}
+            onChange={(value) => {
+              setSearchQuery(value);
+              setCurrentPage(1);
+            }}
+          />
+          <Select
+            value={statusFilter}
+            onValueChange={(value) => {
+              setStatusFilter(value);
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full sm:w-[160px]" aria-label="Status">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any status</SelectItem>
+              <SelectItem value="pending">Waiting</SelectItem>
+              <SelectItem value="approved">Published</SelectItem>
+              <SelectItem value="rejected">Rejected</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={ratingFilter}
+            onValueChange={(value) => {
+              setRatingFilter(value);
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full sm:w-[140px]" aria-label="Rating">
+              <SelectValue placeholder="Rating" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any rating</SelectItem>
+              <SelectItem value="5">5 stars</SelectItem>
+              <SelectItem value="4">4 stars</SelectItem>
+              <SelectItem value="3">3 stars</SelectItem>
+              <SelectItem value="2">2 stars</SelectItem>
+              <SelectItem value="1">1 star</SelectItem>
+            </SelectContent>
+          </Select>
+        </FilterBar>
+        <DataTable
+          label="Reviews"
+          columns={columns}
+          rows={reviews}
+          rowKey={(review) => review._id}
+          loading={loading}
+          error={error}
+          onRetry={reload}
+          empty={
+            filtered
+              ? { icon: <MessageSquare />, title: 'No reviews match', description: 'Try other words, or clear the filters.' }
+              : { icon: <MessageSquare />, title: 'No reviews yet', description: 'Reviews customers write appear here for you to publish.' }
+          }
+        />
+        <Pagination page={currentPage} totalPages={totalPages} onPage={setCurrentPage} total={loading ? undefined : total} noun={total === 1 ? 'review' : 'reviews'} />
+      </section>
+
+      <Dialog open={statusDialogOpen} onOpenChange={setStatusDialogOpen}>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Respond to Review</DialogTitle>
+            <DialogTitle>{newStatus === 'approved' ? 'Publish this review?' : 'Reject this review?'}</DialogTitle>
             <DialogDescription>
-              Add or update your response to this review
+              {newStatus === 'approved'
+                ? 'It will show on the product page straight away.'
+                : 'It stays on record here but is never shown in the shop.'}
             </DialogDescription>
           </DialogHeader>
           {selectedReview && (
-            <div className="space-y-4">
-              <div className="p-4 bg-muted rounded-lg">
-                <div className="flex items-center gap-2 mb-2">
-                  {renderStars(selectedReview.rating)}
-                  <span className="font-medium">{selectedReview.title}</span>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {selectedReview.comment}
-                </p>
+            <div className="border border-[var(--adm-line)] bg-[var(--adm-sunken)] p-3">
+              <div className="mb-1 flex flex-wrap items-center gap-2">
+                <Stars rating={selectedReview.rating} />
+                <span className="font-bold">{selectedReview.title}</span>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="response">Your Response</Label>
-                <Textarea
-                  id="response"
-                  value={responseMessage}
-                  onChange={(e) => setResponseMessage(e.target.value)}
-                  placeholder="Write your response to the customer..."
-                  rows={4}
-                />
-              </div>
+              <p className="text-sm text-ink-muted">{selectedReview.comment}</p>
             </div>
           )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setResponseDialogOpen(false)}
-            >
+          {newStatus === 'rejected' && (
+            <Field label="Reason (optional)" htmlFor="reason" help="For your own records.">
+              <Textarea id="reason" value={rejectionReason} onChange={(e) => setRejectionReason(e.target.value)} placeholder="e.g. Not about the product" rows={3} />
+            </Field>
+          )}
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" onClick={() => setStatusDialogOpen(false)} disabled={saving}>
               Cancel
             </Button>
-            <Button onClick={handleAddResponse}>Add Response</Button>
+            <Button onClick={handleUpdateStatus} variant={newStatus === 'approved' ? 'default' : 'destructive'} disabled={saving}>
+              {newStatus === 'approved' ? 'Approve and publish' : 'Reject review'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Delete Dialog */}
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
+      <Dialog open={responseDialogOpen} onOpenChange={setResponseDialogOpen}>
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Delete Review</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete this review? This action cannot be
-              undone.
-            </DialogDescription>
+            <DialogTitle>Reply to review</DialogTitle>
+            <DialogDescription>Your reply shows under the review on the product page.</DialogDescription>
           </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteDialogOpen(false)}
-            >
+          {selectedReview && (
+            <div className="grid gap-4">
+              <div className="border border-[var(--adm-line)] bg-[var(--adm-sunken)] p-3">
+                <div className="mb-1 flex flex-wrap items-center gap-2">
+                  <Stars rating={selectedReview.rating} />
+                  <span className="font-bold">{selectedReview.title}</span>
+                </div>
+                <p className="text-sm text-ink-muted">{selectedReview.comment}</p>
+              </div>
+              <Field label="Your reply" htmlFor="response" error={responseError || undefined}>
+                <Textarea
+                  id="response"
+                  value={responseMessage}
+                  onChange={(e) => {
+                    setResponseMessage(e.target.value);
+                    setResponseError('');
+                  }}
+                  placeholder="Write your reply to the customer..."
+                  rows={4}
+                  aria-invalid={responseError ? true : undefined}
+                />
+              </Field>
+            </div>
+          )}
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" onClick={() => setResponseDialogOpen(false)} disabled={saving}>
               Cancel
             </Button>
-            <Button variant="destructive" onClick={handleDelete}>
-              Delete
+            <Button onClick={handleAddResponse} disabled={saving}>
+              Save reply
             </Button>
           </DialogFooter>
         </DialogContent>

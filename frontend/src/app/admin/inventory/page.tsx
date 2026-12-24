@@ -1,39 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
+import { Download, Loader2, Package, PackageSearch, Pencil } from 'lucide-react';
+import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios-instance';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { errorMessage } from '@/lib/api-error';
+import { loaderFor } from '@/lib/image-loader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { ResponsiveTable } from '@/components/ui/responsive-table';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import {
-  Package,
-  Search,
-  AlertTriangle,
-  TrendingDown,
-  DollarSign,
-  Edit,
-  History,
-  Download,
-  Loader2,
-} from 'lucide-react';
-import Image from 'next/image';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Field, FilterBar, PageHeader, Pagination, SearchField, StockChip, formatINR } from '@/components/admin/kit';
+import { DataTable, type Column } from '@/components/admin/data-table';
 
 interface Product {
   _id: string;
@@ -52,76 +31,93 @@ interface Stats {
   totalValue: number;
 }
 
+/** The inventory API counts 10 or fewer as low stock. */
+const LOW_STOCK = 10;
+
+/** One CSV cell: quoted when it holds a comma, quote or line break (a product name can). */
+function csvCell(value: unknown): string {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
 export default function InventoryPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [stockFilter, setStockFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ total: 0, pages: 0 });
-  
+  const [reloadKey, setReloadKey] = useState(0);
+  const [exporting, setExporting] = useState(false);
+
   // Update stock dialog
   const [updateDialog, setUpdateDialog] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [newStock, setNewStock] = useState('');
+  const [stockError, setStockError] = useState('');
   const [reason, setReason] = useState('');
   const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
-    fetchInventory();
+    let active = true;
+    (async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const params = new URLSearchParams({ page: page.toString(), limit: '20', sortBy: 'stock', order: 'asc' });
+        if (search.trim()) params.append('search', search.trim());
+        if (stockFilter !== 'all') params.append('stockStatus', stockFilter);
+        const response = await axiosInstance.get(`/inventory?${params}`);
+        if (!active) return;
+        setProducts(response.data.data.products);
+        setStats(response.data.data.stats);
+        setPagination(response.data.data.pagination ?? { total: 0, pages: 0 });
+      } catch (err) {
+        if (active) setError(errorMessage(err, 'The inventory could not be loaded'));
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+    // The search runs on Search or Enter, not on every key
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, stockFilter]);
+  }, [page, stockFilter, reloadKey]);
 
-  const fetchInventory = async () => {
-    try {
-      setLoading(true);
-      const params = new URLSearchParams({
-        page: page.toString(),
-        limit: '20',
-        sortBy: 'stock',
-        order: 'asc',
-      });
-
-      if (search) params.append('search', search);
-      if (stockFilter !== 'all') params.append('stockStatus', stockFilter);
-
-      const response = await axiosInstance.get(`/inventory?${params}`);
-      setProducts(response.data.data.products);
-      setStats(response.data.data.stats);
-      setPagination(response.data.data.pagination);
-    } catch (error) {
-      console.error('Error fetching inventory:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const reload = () => setReloadKey((key) => key + 1);
 
   const handleSearch = () => {
     setPage(1);
-    fetchInventory();
+    reload();
   };
 
   const openUpdateDialog = (product: Product) => {
     setSelectedProduct(product);
     setNewStock(product.stock.toString());
+    setStockError('');
     setReason('');
     setUpdateDialog(true);
   };
 
-  const handleUpdateStock = async () => {
+  const handleUpdateStock = async (event?: React.FormEvent) => {
+    event?.preventDefault();
     if (!selectedProduct) return;
-
+    const stock = Number(newStock);
+    if (newStock.trim() === '' || !Number.isInteger(stock) || stock < 0) {
+      setStockError('Enter a whole number, 0 or more.');
+      return;
+    }
     try {
       setUpdating(true);
-      await axiosInstance.put(`/inventory/${selectedProduct._id}/stock`, {
-        stock: Number.parseInt(newStock),
-        reason,
-      });
+      await axiosInstance.put(`/inventory/${selectedProduct._id}/stock`, { stock, reason });
+      toast.success(`Stock of ${selectedProduct.name} set to ${stock}`);
       setUpdateDialog(false);
-      fetchInventory();
-    } catch (error) {
-      console.error('Error updating stock:', error);
+      reload();
+    } catch (err) {
+      toast.error(errorMessage(err, 'The stock could not be updated'));
     } finally {
       setUpdating(false);
     }
@@ -129,331 +125,189 @@ export default function InventoryPage() {
 
   const handleExport = async () => {
     try {
+      setExporting(true);
       const response = await axiosInstance.get('/inventory/export');
-      const data = response.data.data;
-      
-      // Convert to CSV
-      const headers = Object.keys(data[0]).join(',');
-      const rows = data.map((row: any) => Object.values(row).join(',')).join('\n');
-      const csv = `${headers}\n${rows}`;
-      
-      // Download
-      const blob = new Blob([csv], { type: 'text/csv' });
+      const data: Record<string, unknown>[] = response.data.data ?? [];
+      if (data.length === 0) {
+        toast.error('There are no products to export');
+        return;
+      }
+      const headers = Object.keys(data[0]);
+      const lines = [headers.map(csvCell).join(','), ...data.map((row) => headers.map((key) => csvCell(row[key])).join(','))];
+      const blob = new Blob([`${lines.join('\n')}\n`], { type: 'text/csv;charset=utf-8' });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = `inventory-${new Date().toISOString().split('T')[0]}.csv`;
       a.click();
-    } catch (error) {
-      console.error('Error exporting:', error);
+      window.URL.revokeObjectURL(url);
+      toast.success(`${data.length} products exported`);
+    } catch (err) {
+      toast.error(errorMessage(err, 'The inventory could not be exported'));
+    } finally {
+      setExporting(false);
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(amount);
-  };
-
-  const getStockBadge = (stock: number) => {
-    if (stock === 0) {
-      return <Badge className="bg-red-100 text-red-800">Out of Stock</Badge>;
-    } else if (stock <= 10) {
-      return <Badge className="bg-yellow-100 text-yellow-800">Low Stock</Badge>;
-    }
-    return <Badge className="bg-green-100 text-green-800">In Stock</Badge>;
-  };
-
-  if (loading && products.length === 0) {
-    return (
-      <div className="p-8 flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin mx-auto text-amber-600" />
-          <p className="mt-4 text-gray-600">Loading inventory...</p>
+  const columns: Column<Product>[] = [
+    {
+      key: 'product',
+      header: 'Product',
+      primary: true,
+      cell: (product) => (
+        <div className="flex min-w-[220px] items-center gap-3">
+          {product.images?.[0]?.url ? (
+            <Image src={product.images[0].url} loader={loaderFor(product.images[0].url)} alt="" width={44} height={44} className="adm-thumb" />
+          ) : (
+            <span className="adm-thumb adm-thumb-empty">
+              <Package className="h-5 w-5" aria-hidden="true" />
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="truncate font-bold">{product.name}</p>
+            <p className="truncate text-xs text-ink-muted">{product.sku}</p>
+          </div>
         </div>
-      </div>
-    );
-  }
+      ),
+    },
+    { key: 'category', header: 'Category', hideOnMobile: true, cell: (product) => product.category?.name || '—' },
+    { key: 'price', header: 'Price', align: 'right', cell: (product) => formatINR(product.price) },
+    { key: 'stock', header: 'Stock', align: 'right', cell: (product) => <span className="font-bold">{product.stock}</span> },
+    { key: 'status', header: 'Status', cell: (product) => <StockChip stock={product.stock} lowAt={LOW_STOCK} /> },
+    { key: 'value', header: 'Value', align: 'right', hideOnMobile: true, cell: (product) => formatINR(product.price * product.stock) },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      actions: true,
+      align: 'right',
+      cell: (product) => (
+        <Button variant="outline" size="sm" aria-label={`Update stock of ${product.name}`} onClick={() => openUpdateDialog(product)}>
+          <Pencil aria-hidden="true" />
+          Stock
+        </Button>
+      ),
+    },
+  ];
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 truncate">Inventory Management</h1>
-          <p className="text-sm text-gray-500 mt-1">Track and manage product stock levels</p>
-        </div>
-        <Button onClick={handleExport} variant="outline" className="flex-shrink-0 w-full sm:w-auto">
-          <Download className="h-4 w-4 mr-2" />
-          Export CSV
-        </Button>
-      </div>
+    <div>
+      <PageHeader
+        title="Inventory"
+        description="Stock levels across the catalogue, lowest first. 10 or fewer counts as low."
+        actions={
+          <Button onClick={handleExport} variant="outline" disabled={exporting}>
+            {exporting ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download aria-hidden="true" />}
+            Export CSV
+          </Button>
+        }
+      />
 
-      {/* Stats Cards */}
-      {stats && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Products</CardTitle>
-              <Package className="h-4 w-4 text-gray-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.totalProducts}</div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Low Stock</CardTitle>
-              <AlertTriangle className="h-4 w-4 text-yellow-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-yellow-600">{stats.lowStock}</div>
-              <p className="text-xs text-gray-500 mt-1">≤ 10 units</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Out of Stock</CardTitle>
-              <TrendingDown className="h-4 w-4 text-red-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-red-600">{stats.outOfStock}</div>
-              <p className="text-xs text-gray-500 mt-1">0 units</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Inventory Value</CardTitle>
-              <DollarSign className="h-4 w-4 text-gray-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{formatCurrency(stats.totalValue)}</div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* Filters */}
-      <Card className="mb-6">
-        <CardContent className="px-0 sm:px-6 pt-6">
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="flex-1 flex gap-2">
-              <Input
-                placeholder="Search by product name or SKU..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                className="flex-1"
-              />
-              <Button onClick={handleSearch} aria-label="Search" className="bg-amber-600 hover:bg-amber-700">
-                <Search className="h-4 w-4" />
-              </Button>
+      <section className="adm-panel mb-5" aria-label="Stock summary">
+        <div className="adm-kpis">
+          {[
+            { label: 'Total products', value: stats ? String(stats.totalProducts) : null, note: 'In the catalogue' },
+            { label: 'Low stock', value: stats ? String(stats.lowStock) : null, note: `1 to ${LOW_STOCK} left` },
+            { label: 'Out of stock', value: stats ? String(stats.outOfStock) : null, note: 'None left' },
+            { label: 'Inventory value', value: stats ? formatINR(stats.totalValue) : null, note: 'At selling price' },
+          ].map((kpi) => (
+            <div key={kpi.label} className="adm-kpi">
+              <p className="adm-kpi-label">{kpi.label}</p>
+              {kpi.value === null ? (
+                <span className="adm-skeleton mt-3" style={{ height: 24, width: '50%' }} />
+              ) : (
+                <p className="adm-kpi-value">{kpi.value}</p>
+              )}
+              <p className="adm-kpi-note">{kpi.note}</p>
             </div>
+          ))}
+        </div>
+      </section>
 
-            <Select value={stockFilter} onValueChange={setStockFilter}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Stock Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Products</SelectItem>
-                <SelectItem value="low">Low Stock</SelectItem>
-                <SelectItem value="out">Out of Stock</SelectItem>
-                <SelectItem value="in">In Stock</SelectItem>
-              </SelectContent>
-            </Select>
+      <section className="adm-panel">
+        <FilterBar>
+          <div className="adm-grow flex min-w-0 gap-2">
+            <SearchField
+              className="min-w-0 flex-1"
+              label="Search by product name or SKU"
+              placeholder="Search by product name or SKU..."
+              value={search}
+              onChange={setSearch}
+              onSubmit={handleSearch}
+            />
+            <Button onClick={handleSearch}>Search</Button>
           </div>
-        </CardContent>
-      </Card>
+          <Select
+            value={stockFilter}
+            onValueChange={(value) => {
+              setStockFilter(value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full sm:w-[180px]" aria-label="Stock status">
+              <SelectValue placeholder="Stock status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All products</SelectItem>
+              <SelectItem value="low">Low stock</SelectItem>
+              <SelectItem value="out">Out of stock</SelectItem>
+              <SelectItem value="in">In stock</SelectItem>
+            </SelectContent>
+          </Select>
+        </FilterBar>
+        <DataTable
+          label="Inventory"
+          columns={columns}
+          rows={products}
+          rowKey={(product) => product._id}
+          loading={loading}
+          error={error}
+          onRetry={reload}
+          empty={
+            search.trim() || stockFilter !== 'all'
+              ? { icon: <PackageSearch />, title: 'No products match', description: 'Try another search, or show all products.' }
+              : { icon: <Package />, title: 'No products yet', description: 'Products you add appear here with their stock.' }
+          }
+        />
+        <Pagination page={page} totalPages={pagination.pages} onPage={setPage} total={loading ? undefined : pagination.total} noun="products" />
+      </section>
 
-      {/* Inventory Table */}
-      <Card>
-        <CardContent className="px-0 sm:px-6 pt-6">
-          <ResponsiveTable
-            data={products}
-            columns={[
-              {
-                key: 'product',
-                label: 'Product',
-                mobileLabel: 'Product',
-                render: (product) => (
-                  <div className="flex items-center gap-3 min-w-[200px]">
-                    {product.images && product.images[0] ? (
-                      <Image
-                        src={product.images[0].url}
-                        alt={product.images[0].alt || product.name}
-                        width={40}
-                        height={40}
-                        className="rounded object-cover flex-shrink-0"
-                      />
-                    ) : (
-                      <div className="w-10 h-10 bg-gray-200 rounded flex items-center justify-center flex-shrink-0">
-                        <Package className="h-5 w-5 text-gray-400" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <span className="font-medium truncate block">{product.name}</span>
-                      <span className="font-mono text-sm text-gray-500 block">{product.sku}</span>
-                    </div>
-                  </div>
-                ),
-              },
-              {
-                key: 'sku',
-                label: 'SKU',
-                mobileLabel: 'SKU',
-                hideOnMobile: true,
-                render: (product) => (
-                  <span className="font-mono text-sm">{product.sku}</span>
-                ),
-              },
-              {
-                key: 'category',
-                label: 'Category',
-                mobileLabel: 'Category',
-                hideOnMobile: true,
-                render: (product) => product.category?.name || '-',
-              },
-              {
-                key: 'price',
-                label: 'Price',
-                mobileLabel: 'Price',
-                render: (product) => formatCurrency(product.price),
-              },
-              {
-                key: 'stock',
-                label: 'Stock',
-                mobileLabel: 'Stock',
-                render: (product) => (
-                  <span className="font-bold">{product.stock}</span>
-                ),
-              },
-              {
-                key: 'status',
-                label: 'Status',
-                mobileLabel: 'Status',
-                render: (product) => getStockBadge(product.stock),
-              },
-              {
-                key: 'value',
-                label: 'Value',
-                mobileLabel: 'Value',
-                hideOnMobile: true,
-                render: (product) => formatCurrency(product.price * product.stock),
-              },
-              {
-                key: 'actions',
-                label: 'Actions',
-                mobileLabel: 'Actions',
-                className: 'text-right',
-                render: (product) => (
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Update stock of ${product.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openUpdateDialog(product);
-                      }}
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                      }}
-                    >
-                      <History className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ),
-              },
-            ]}
-            keyExtractor={(product) => product._id}
-            loading={loading && products.length === 0}
-            loadingMessage="Loading inventory..."
-            emptyMessage="No products found"
-            mobileCardView={true}
-          />
-
-          {/* Pagination */}
-          {pagination.pages > 1 && (
-            <div className="flex items-center justify-between mt-6">
-              <p className="text-sm text-gray-500">
-                Showing page {page} of {pagination.pages} ({pagination.total} total products)
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => setPage((p) => Math.min(pagination.pages, p + 1))}
-                  disabled={page === pagination.pages}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Update Stock Dialog */}
       <Dialog open={updateDialog} onOpenChange={setUpdateDialog}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Update Stock - {selectedProduct?.name}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div>
-              <Label>Current Stock</Label>
-              <p className="text-2xl font-bold">{selectedProduct?.stock} units</p>
-            </div>
-            <div>
-              <Label htmlFor="newStock">New Stock Quantity *</Label>
+        <DialogContent className="sm:max-w-md">
+          <form onSubmit={handleUpdateStock} noValidate className="grid gap-4">
+            <DialogHeader>
+              <DialogTitle>Update stock</DialogTitle>
+              <DialogDescription>
+                {selectedProduct?.name}: <span className="adm-num font-bold">{selectedProduct?.stock}</span> in stock now.
+              </DialogDescription>
+            </DialogHeader>
+            <Field label="New Stock Quantity" htmlFor="newStock" required error={stockError || undefined}>
               <Input
                 id="newStock"
                 type="number"
+                inputMode="numeric"
                 min="0"
+                step="1"
                 value={newStock}
-                onChange={(e) => setNewStock(e.target.value)}
+                onChange={(e) => {
+                  setNewStock(e.target.value);
+                  setStockError('');
+                }}
+                aria-invalid={stockError ? true : undefined}
               />
-            </div>
-            <div>
-              <Label htmlFor="reason">Reason</Label>
-              <Input
-                id="reason"
-                placeholder="e.g., Restock, Damaged goods, etc."
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setUpdateDialog(false)} disabled={updating}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleUpdateStock}
-              disabled={updating}
-              className="bg-amber-600 hover:bg-amber-700"
-            >
-              {updating && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Update Stock
-            </Button>
-          </DialogFooter>
+            </Field>
+            <Field label="Reason" htmlFor="reason" help="Optional, e.g. restock or damaged.">
+              <Input id="reason" placeholder="e.g. Restock" value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+            <DialogFooter className="gap-2 sm:gap-2">
+              <Button type="button" variant="outline" onClick={() => setUpdateDialog(false)} disabled={updating}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={updating}>
+                {updating && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                Update Stock
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

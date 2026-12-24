@@ -1,24 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Layers, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios-instance';
+import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { ResponsiveTable } from '@/components/ui/responsive-table';
-import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Edit, Trash2, Layers, Loader2, ArrowLeft } from 'lucide-react';
-import Link from 'next/link';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ActiveChip, Field, FilterBar, PageHeader, Panel, SearchField } from '@/components/admin/kit';
+import { DataTable, type Column } from '@/components/admin/data-table';
+import { useConfirm } from '@/components/admin/confirm';
 
 interface Category {
   _id: string;
@@ -33,70 +26,90 @@ interface Category {
   };
 }
 
+const EMPTY_FORM = { name: '', description: '', parentCategory: '' };
+type FormErrors = Partial<Record<'name' | 'parentCategory', string>>;
+
 export default function SubcategoriesPage() {
+  const confirm = useConfirm();
   const [subcategories, setSubcategories] = useState<Category[]>([]);
   const [parentCategories, setParentCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
   const [error, setError] = useState('');
+  const [errors, setErrors] = useState<FormErrors>({});
   const [editingSubcategoryId, setEditingSubcategoryId] = useState<string | null>(null);
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    parentCategory: '',
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const formRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    if (showForm) formRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [showForm, editingSubcategoryId]);
 
   const fetchData = async () => {
     try {
-      // Fetch all categories
       const response = await axiosInstance.get('/categories');
-      const allCategories = response.data.data.categories;
-      
-      // Separate parent categories (no parent) and subcategories (have parent)
-      const parents = allCategories.filter((cat: Category) => !cat.parentCategory);
-      const subs = allCategories.filter((cat: Category) => cat.parentCategory);
-      
-      setParentCategories(parents);
-      setSubcategories(subs);
-    } catch (error) {
-      console.error('Error fetching categories:', error);
+      const allCategories: Category[] = response.data.data.categories;
+      // Parent categories have no parent; subcategories have one
+      setParentCategories(allCategories.filter((cat) => !cat.parentCategory));
+      setSubcategories(allCategories.filter((cat) => cat.parentCategory));
+      setLoadError('');
+    } catch (err) {
+      setLoadError(errorMessage(err, 'Subcategories could not be loaded'));
     } finally {
       setLoading(false);
     }
   };
 
+  useEffect(() => {
+    // Loaded once on arrival; the state is set when the answer comes
+    void (async () => {
+      await fetchData();
+    })();
+  }, []);
+
+  const closeForm = () => {
+    setShowForm(false);
+    setFormData(EMPTY_FORM);
+    setEditingSubcategoryId(null);
+    setError('');
+    setErrors({});
+  };
+
+  const openNew = () => {
+    setEditingSubcategoryId(null);
+    setFormData(EMPTY_FORM);
+    setError('');
+    setErrors({});
+    setShowForm(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (!formData.parentCategory) {
-      setError('Please select a parent category');
-      return;
-    }
-    
+    const found: FormErrors = {};
+    if (!formData.parentCategory) found.parentCategory = 'Choose the parent category.';
+    if (!formData.name.trim()) found.name = 'Enter the subcategory name.';
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+
     setFormLoading(true);
     setError('');
-
     try {
       if (editingSubcategoryId) {
         await axiosInstance.put(`/categories/${editingSubcategoryId}`, formData);
+        toast.success('Subcategory saved');
       } else {
         await axiosInstance.post('/categories', formData);
+        toast.success('Subcategory created');
       }
-      setFormData({ name: '', description: '', parentCategory: '' });
-      setShowForm(false);
-      setEditingSubcategoryId(null);
+      closeForm();
       fetchData();
-    } catch (error: unknown) {
-      console.error('Error saving subcategory:', error);
-      if (error instanceof Error) {
-        setError(error.message || 'Failed to save subcategory');
-      }
+    } catch (err: unknown) {
+      const byField = fieldErrors(err);
+      const details = Object.values(byField);
+      setError(details.length > 0 ? details.join('. ') : errorMessage(err, 'Failed to save subcategory'));
     } finally {
       setFormLoading(false);
     }
@@ -104,118 +117,147 @@ export default function SubcategoriesPage() {
 
   const handleEdit = (subcategory: Category) => {
     setEditingSubcategoryId(subcategory._id);
-    setFormData({ 
-      name: subcategory.name, 
+    setFormData({
+      name: subcategory.name,
       description: subcategory.description || '',
-      parentCategory: subcategory.parentCategory?._id || ''
+      parentCategory: subcategory.parentCategory?._id || '',
     });
     setShowForm(true);
     setError('');
+    setErrors({});
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this subcategory?')) return;
-
+  const handleDelete = async (subcategory: Category) => {
+    const ok = await confirm({
+      title: `Delete ${subcategory.name}?`,
+      description: 'A subcategory that still has products cannot be deleted.',
+      confirmLabel: 'Delete subcategory',
+      tone: 'danger',
+    });
+    if (!ok) return;
     try {
-      await axiosInstance.delete(`/categories/${id}`);
+      await axiosInstance.delete(`/categories/${subcategory._id}`);
+      toast.success('Subcategory deleted');
       fetchData();
-    } catch (error) {
-      console.error('Error deleting subcategory:', error);
-      alert('Failed to delete subcategory. It may have associated products.');
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to delete subcategory. It may have associated products.'));
     }
   };
 
-  const filteredSubcategories = subcategories.filter((subcategory) =>
-    subcategory.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    subcategory.parentCategory?.name.toLowerCase().includes(searchQuery.toLowerCase())
+  const query = searchQuery.trim().toLowerCase();
+  const filteredSubcategories = subcategories.filter(
+    (subcategory) => subcategory.name.toLowerCase().includes(query) || subcategory.parentCategory?.name.toLowerCase().includes(query)
   );
 
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="mb-6">
-        <div className="flex items-center gap-4 mb-2">
-          <Link href="/admin/categories">
-            <Button variant="ghost" size="sm">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Categories
-            </Button>
-          </Link>
+  const columns: Column<Category>[] = [
+    {
+      key: 'name',
+      header: 'Subcategory',
+      primary: true,
+      cell: (subcategory) => (
+        <div className="min-w-0">
+          <p className="truncate font-bold">{subcategory.name}</p>
+          <p className="truncate text-xs text-ink-muted">/{subcategory.slug}</p>
         </div>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 flex items-center gap-2 truncate">
-              <Layers className="h-6 w-6 sm:h-8 sm:w-8 flex-shrink-0" />
-              Subcategories
-            </h1>
-            <p className="text-sm text-gray-500 mt-1">Manage subcategories within parent categories</p>
-          </div>
+      ),
+    },
+    { key: 'parent', header: 'Parent category', cell: (subcategory) => subcategory.parentCategory?.name ?? '—' },
+    {
+      key: 'description',
+      header: 'Description',
+      hideOnMobile: true,
+      cell: (subcategory) =>
+        subcategory.description ? (
+          <p className="max-w-md truncate text-sm">{subcategory.description}</p>
+        ) : (
+          <span className="text-sm text-ink-muted">No description</span>
+        ),
+    },
+    { key: 'status', header: 'Status', cell: (subcategory) => <ActiveChip active={subcategory.isActive} /> },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      actions: true,
+      align: 'right',
+      cell: (subcategory) => (
+        <div className="flex items-center justify-end gap-1">
+          <Button variant="ghost" size="sm" aria-label={`Edit ${subcategory.name}`} onClick={() => handleEdit(subcategory)}>
+            <Pencil aria-hidden="true" />
+            <span className="md:sr-only">Edit</span>
+          </Button>
           <Button
-            onClick={() => {
-              if (!showForm) {
-                setEditingSubcategoryId(null);
-                setFormData({ name: '', description: '', parentCategory: '' });
-                setError('');
-              }
-              setShowForm(!showForm);
-            }}
-            className="bg-gradient-to-r from-red-700 to-red-800 hover:from-red-800 hover:to-red-900 flex-shrink-0 w-full sm:w-auto"
+            variant="ghost"
+            size="sm"
+            className="text-ruby hover:text-ruby"
+            aria-label={`Delete ${subcategory.name}`}
+            onClick={() => handleDelete(subcategory)}
           >
-            <Plus className="h-4 w-4 mr-2" />
-            {showForm ? 'Cancel' : 'Add Subcategory'}
+            <Trash2 aria-hidden="true" />
+            <span className="md:sr-only">Delete</span>
           </Button>
         </div>
-      </div>
+      ),
+    },
+  ];
 
-      {/* New Subcategory Form */}
+  return (
+    <div>
+      <PageHeader
+        title="Subcategories"
+        description="Finer groups inside a parent category, such as Studs within Earrings."
+        back={{ href: '/admin/categories', label: 'Categories' }}
+        actions={
+          !showForm && (
+            <Button onClick={openNew}>
+              <Plus aria-hidden="true" />
+              Add Subcategory
+            </Button>
+          )
+        }
+      />
+
       {showForm && (
-        <Card className="mb-6 border-red-200">
-          <CardHeader>
-            <CardTitle>{editingSubcategoryId ? 'Edit Subcategory' : 'Create New Subcategory'}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
+        <div ref={formRef} className="mb-5 scroll-mt-20">
+          <Panel title={editingSubcategoryId ? 'Edit subcategory' : 'New subcategory'}>
+            <form onSubmit={handleSubmit} noValidate className="grid max-w-2xl gap-4">
               {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
+                <div className="border border-[#e6c3bf] bg-[#f6e3e1] px-4 py-3 text-sm text-ruby" role="alert">
+                  {error}
+                </div>
               )}
-
-              <div>
-                <Label htmlFor="parentCategory">Parent Category *</Label>
+              <Field label="Parent Category" htmlFor="parentCategory" required error={errors.parentCategory} help="The category this one sits inside.">
                 <Select
                   value={formData.parentCategory}
-                  onValueChange={(value) => setFormData({ ...formData, parentCategory: value })}
+                  onValueChange={(value) => {
+                    setFormData({ ...formData, parentCategory: value });
+                    setErrors((prev) => ({ ...prev, parentCategory: undefined }));
+                  }}
                 >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select parent category" />
+                  <SelectTrigger id="parentCategory" className="w-full" aria-invalid={errors.parentCategory ? true : undefined}>
+                    <SelectValue placeholder="Choose a parent category" />
                   </SelectTrigger>
                   <SelectContent>
-                    {parentCategories.map(cat => (
+                    {parentCategories.map((cat) => (
                       <SelectItem key={cat._id} value={cat._id}>
                         {cat.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-gray-500 mt-1">
-                  Choose the parent category for this subcategory
-                </p>
-              </div>
-              
-              <div>
-                <Label htmlFor="name">Subcategory Name *</Label>
+              </Field>
+              <Field label="Subcategory Name" htmlFor="name" required error={errors.name}>
                 <Input
                   id="name"
                   value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="e.g., Gold Chains, Diamond Studs"
-                  required
+                  onChange={(e) => {
+                    setFormData({ ...formData, name: e.target.value });
+                    setErrors((prev) => ({ ...prev, name: undefined }));
+                  }}
+                  placeholder="e.g. Studs, Hoops"
+                  aria-invalid={errors.name ? true : undefined}
                 />
-              </div>
-
-              <div>
-                <Label htmlFor="description">Description</Label>
+              </Field>
+              <Field label="Description" htmlFor="description">
                 <Textarea
                   id="description"
                   value={formData.description}
@@ -223,178 +265,58 @@ export default function SubcategoriesPage() {
                   placeholder="Brief description of the subcategory"
                   rows={3}
                 />
-              </div>
-
-              <div className="flex gap-3">
-                <Button
-                  type="submit"
-                  disabled={formLoading}
-                  className="bg-gradient-to-r from-red-700 to-red-800 hover:from-red-800 hover:to-red-900"
-                >
-                  {formLoading ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      {editingSubcategoryId ? 'Updating...' : 'Creating...'}
-                    </>
-                  ) : (
-                    <>{editingSubcategoryId ? 'Update Subcategory' : 'Create Subcategory'}</>
-                  )}
+              </Field>
+              <div className="flex flex-wrap gap-2 border-t border-[var(--adm-line)] pt-4">
+                <Button type="submit" disabled={formLoading}>
+                  {formLoading && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                  {editingSubcategoryId ? 'Update Subcategory' : 'Create Subcategory'}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setShowForm(false);
-                    setFormData({ name: '', description: '', parentCategory: '' });
-                    setEditingSubcategoryId(null);
-                    setError('');
-                  }}
-                >
+                <Button type="button" variant="outline" onClick={closeForm}>
                   Cancel
                 </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
+          </Panel>
+        </div>
       )}
 
-      {/* Subcategories List */}
-      <Card>
-        <CardHeader className="px-4 sm:px-6">
-          <div className="flex items-center justify-between">
-            <CardTitle>All Subcategories ({filteredSubcategories.length})</CardTitle>
-            <div className="relative w-64">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <Input
-                placeholder="Search subcategories..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="px-0 sm:px-6">
-          {loading ? (
-            <div className="text-center py-12">
-              <Layers className="h-12 w-12 mx-auto text-gray-400 animate-pulse" />
-              <p className="mt-4 text-gray-500">Loading subcategories...</p>
-            </div>
-          ) : (
-            <>
-              {filteredSubcategories.length === 0 ? (
-                <div className="text-center py-12">
-                  <Layers className="h-12 w-12 mx-auto text-gray-400" />
-                  <p className="mt-4 text-gray-500">
-                    {searchQuery ? 'No subcategories found' : 'No subcategories yet'}
-                  </p>
-                  {!searchQuery && (
-                    <Button
-                      className="mt-4 bg-red-700 hover:bg-red-800"
-                      onClick={() => setShowForm(true)}
-                    >
-                      Add Your First Subcategory
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <ResponsiveTable
-                  data={filteredSubcategories}
-                  columns={[
-                    {
-                      key: 'name',
-                      label: 'Subcategory Name',
-                      mobileLabel: 'Subcategory',
-                      render: (subcategory) => (
-                        <div>
-                          <p className="font-medium">{subcategory.name}</p>
-                          <p className="text-sm text-gray-500">{subcategory.slug}</p>
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'parent',
-                      label: 'Parent Category',
-                      mobileLabel: 'Parent',
-                      render: (subcategory) => (
-                        <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">
-                          {subcategory.parentCategory?.name}
-                        </Badge>
-                      ),
-                    },
-                    {
-                      key: 'slug',
-                      label: 'Slug',
-                      mobileLabel: 'Slug',
-                      hideOnMobile: true,
-                      render: (subcategory) => (
-                        <span className="text-gray-500">{subcategory.slug}</span>
-                      ),
-                    },
-                    {
-                      key: 'description',
-                      label: 'Description',
-                      mobileLabel: 'Description',
-                      hideOnMobile: true,
-                      render: (subcategory) => (
-                        <p className="text-sm text-gray-600 truncate max-w-md">
-                          {subcategory.description || 'No description'}
-                        </p>
-                      ),
-                    },
-                    {
-                      key: 'status',
-                      label: 'Status',
-                      mobileLabel: 'Status',
-                      render: (subcategory) => (
-                        <Badge variant={subcategory.isActive ? 'default' : 'secondary'}>
-                          {subcategory.isActive ? 'Active' : 'Inactive'}
-                        </Badge>
-                      ),
-                    },
-                    {
-                      key: 'actions',
-                      label: 'Actions',
-                      mobileLabel: 'Actions',
-                      className: 'text-right',
-                      render: (subcategory) => (
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleEdit(subcategory);
-                            }}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDelete(subcategory._id);
-                            }}
-                            className="text-red-600 hover:text-red-700"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      ),
-                    },
-                  ]}
-                  keyExtractor={(subcategory) => subcategory._id}
-                  loading={false}
-                  loadingMessage="Loading subcategories..."
-                  emptyMessage="No subcategories found"
-                  mobileCardView={true}
-                />
-              )}
-            </>
-          )}
-        </CardContent>
-      </Card>
+      <section className="adm-panel">
+        <FilterBar>
+          <SearchField
+            className="adm-grow sm:max-w-sm"
+            label="Search subcategories"
+            placeholder="Search subcategories..."
+            value={searchQuery}
+            onChange={setSearchQuery}
+          />
+          <span className="adm-help adm-num sm:ml-auto">
+            {filteredSubcategories.length} of {subcategories.length}
+          </span>
+        </FilterBar>
+        <DataTable
+          label="Subcategories"
+          columns={columns}
+          rows={filteredSubcategories}
+          rowKey={(subcategory) => subcategory._id}
+          loading={loading}
+          error={loadError}
+          onRetry={() => {
+            setLoading(true);
+            setLoadError('');
+            fetchData();
+          }}
+          empty={
+            query
+              ? { icon: <Layers />, title: 'No subcategories match', description: `Nothing matches “${searchQuery.trim()}”.` }
+              : {
+                  icon: <Layers />,
+                  title: 'No subcategories yet',
+                  description: 'Subcategories are optional. Add one to split a large category into smaller groups.',
+                  action: <Button onClick={openNew}>Add your first subcategory</Button>,
+                }
+          }
+        />
+      </section>
     </div>
   );
 }

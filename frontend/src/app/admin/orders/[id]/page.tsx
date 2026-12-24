@@ -1,36 +1,28 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
 import Image from 'next/image';
+import { Loader2, Mail, Package, Phone } from 'lucide-react';
+import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios-instance';
 import { errorMessage, errorStatus } from '@/lib/api-error';
-import { toast } from 'sonner';
+import { loaderFor } from '@/lib/image-loader';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import {
-  ArrowLeft,
-  Package,
-  User,
-  MapPin,
-  CreditCard,
-  Truck,
-  Clock,
-  Phone,
-  Mail,
-  Calendar,
-} from 'lucide-react';
+  ErrorState,
+  Field,
+  OrderStatusChip,
+  PageHeader,
+  PageSkeleton,
+  Panel,
+  PaymentStatusChip,
+  formatDate,
+  formatINR,
+} from '@/components/admin/kit';
 
 interface OrderItem {
   product: string;
@@ -48,7 +40,7 @@ interface Order {
     fullName: string;
     email: string;
     phone: string;
-  };
+  } | null;
   items: OrderItem[];
   shippingAddress: {
     fullName: string;
@@ -78,41 +70,61 @@ interface Order {
   createdAt: string;
 }
 
+const STATUSES = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'processing', label: 'Processing' },
+  { value: 'shipped', label: 'Shipped' },
+  { value: 'delivered', label: 'Delivered' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+
+function SummaryRow({ label, value, strong, tone }: Readonly<{ label: string; value: string; strong?: boolean; tone?: 'muted' }>) {
+  return (
+    <div className={`flex items-baseline justify-between gap-4 ${strong ? 'border-t border-[var(--adm-line)] pt-3 text-base font-bold' : 'text-sm'}`}>
+      <dt className={tone === 'muted' ? 'text-ink-muted' : undefined}>{label}</dt>
+      <dd className="adm-num">{value}</dd>
+    </div>
+  );
+}
+
 export default function OrderDetailsPage() {
   const params = useParams();
-  const router = useRouter();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [updating, setUpdating] = useState(false);
   const [newStatus, setNewStatus] = useState('');
   const [statusNote, setStatusNote] = useState('');
+  const [trackingErrors, setTrackingErrors] = useState<{ trackingNumber?: string; courier?: string }>({});
   const [trackingInfo, setTrackingInfo] = useState({
     trackingNumber: '',
     courier: '',
     estimatedDelivery: '',
   });
 
-  useEffect(() => {
-    if (params.id) {
-      fetchOrder();
-    }
-  }, [params.id]);
-
-  const fetchOrder = async () => {
+  const fetchOrder = useCallback(async () => {
     try {
       const response = await axiosInstance.get(`/orders/${params.id}`);
       setOrder(response.data.data.order);
       setNewStatus(response.data.data.order.orderStatus);
-    } catch (error) {
-      toast.error(errorMessage(error, 'The order could not be loaded'));
+      setLoadError('');
+    } catch (err) {
+      setLoadError(errorMessage(err, 'The order could not be loaded'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [params.id]);
+
+  useEffect(() => {
+    if (!params.id) return;
+    void (async () => {
+      await fetchOrder();
+    })();
+  }, [params.id, fetchOrder]);
 
   const handleStatusUpdate = async () => {
     if (!newStatus) return;
-
     setUpdating(true);
     try {
       await axiosInstance.put(`/orders/${params.id}/status`, {
@@ -122,282 +134,152 @@ export default function OrderDetailsPage() {
       await fetchOrder();
       setStatusNote('');
       toast.success(`Order marked ${newStatus}`);
-    } catch (error) {
+    } catch (err) {
       // 400: the move is not allowed (for example from cancelled); 409: someone else changed the
       // order first. Both carry a message for the admin; on 409 the order is reloaded.
-      toast.error(errorMessage(error, 'Failed to update order status'), { duration: 8000 });
-      if (errorStatus(error) === 409) await fetchOrder();
+      toast.error(errorMessage(err, 'Failed to update order status'), { duration: 8000 });
+      if (errorStatus(err) === 409) await fetchOrder();
     } finally {
       setUpdating(false);
     }
   };
 
   const handleAddTracking = async () => {
-    if (!trackingInfo.trackingNumber || !trackingInfo.courier) {
-      alert('Please fill in tracking number and courier');
+    const found: { trackingNumber?: string; courier?: string } = {};
+    if (!trackingInfo.trackingNumber.trim()) found.trackingNumber = 'Enter the tracking number.';
+    if (!trackingInfo.courier.trim()) found.courier = 'Enter the courier.';
+    setTrackingErrors(found);
+    if (Object.keys(found).length > 0) {
+      toast.error('Fill in the tracking number and courier');
       return;
     }
-
     setUpdating(true);
     try {
       await axiosInstance.put(`/orders/${params.id}/tracking`, trackingInfo);
       await fetchOrder();
       setTrackingInfo({ trackingNumber: '', courier: '', estimatedDelivery: '' });
-    } catch (error) {
-      toast.error(errorMessage(error, 'Failed to add tracking information'));
+      toast.success('Tracking added and order marked shipped');
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to add tracking information'));
     } finally {
       setUpdating(false);
     }
   };
 
-  const getStatusColor = (status: string) => {
-    const colors: Record<string, string> = {
-      pending: 'bg-yellow-100 text-yellow-800',
-      confirmed: 'bg-blue-100 text-blue-800',
-      processing: 'bg-purple-100 text-purple-800',
-      shipped: 'bg-indigo-100 text-indigo-800',
-      delivered: 'bg-green-100 text-green-800',
-      cancelled: 'bg-red-100 text-red-800',
-    };
-    return colors[status] || 'bg-gray-100 text-gray-800';
-  };
-
-  if (loading) {
-    return (
-      <div className="p-8 flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <Package className="h-12 w-12 mx-auto text-gray-400 animate-pulse" />
-          <p className="mt-4 text-gray-500">Loading order details...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <PageSkeleton label="Loading the order" />;
 
   if (!order) {
     return (
-      <div className="p-8">
-        <p>Order not found</p>
+      <div>
+        <PageHeader title="Order" back={{ href: '/admin/orders', label: 'Orders' }} />
+        <Panel>
+          <ErrorState
+            title="This order could not be shown"
+            message={loadError || 'Order not found'}
+            onRetry={() => {
+              setLoading(true);
+              fetchOrder();
+            }}
+          />
+        </Panel>
       </div>
     );
   }
 
+  const address = order.shippingAddress;
+  const customerName = order.user?.fullName || address?.fullName || 'Guest';
+
   return (
-    <div className="p-8">
-      {/* Header */}
-      <div className="mb-6">
-        <Button variant="ghost" onClick={() => router.push('/admin/orders')} className="mb-4">
-          <ArrowLeft className="h-4 w-4 mr-2" />
-          Back to Orders
-        </Button>
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Order #{order.orderNumber}</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Placed on {new Date(order.createdAt).toLocaleString('en-IN')}
-            </p>
+    <div>
+      <PageHeader
+        title={`Order #${order.orderNumber}`}
+        description={`Placed ${formatDate(order.createdAt, true)}`}
+        back={{ href: '/admin/orders', label: 'Orders' }}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <OrderStatusChip status={order.orderStatus} />
+            <PaymentStatusChip status={order.paymentStatus} />
           </div>
-          <Badge className={getStatusColor(order.orderStatus)}>
-            {order.orderStatus.toUpperCase()}
-          </Badge>
-        </div>
-      </div>
+        }
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column - Order Details */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Order Items */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Package className="h-5 w-5" />
-                Order Items
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {order.items.map((item, index) => (
-                  <div key={index} className="flex items-center gap-4 pb-4 border-b last:border-0">
-                    <Image
-                      src={item.image || '/placeholder.png'}
-                      alt={item.name}
-                      width={64}
-                      height={64}
-                      className="rounded object-cover"
-                    />
-                    <div className="flex-1">
-                      <p className="font-medium">{item.name}</p>
-                      <p className="text-sm text-gray-500">Quantity: {item.quantity}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-semibold">₹{item.price.toLocaleString()}</p>
-                      <p className="text-sm text-gray-500">
-                        Subtotal: ₹{item.subtotal.toLocaleString()}
-                      </p>
-                    </div>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="grid min-w-0 content-start gap-5 lg:col-span-2">
+          <Panel title="Items" flush>
+            <ul>
+              {order.items.map((item, index) => (
+                <li key={`${item.product}-${index}`} className="adm-card-row flex items-center gap-3">
+                  {item.image ? (
+                    <Image src={item.image} loader={loaderFor(item.image)} alt="" width={56} height={56} className="adm-thumb h-14 w-14" />
+                  ) : (
+                    <span className="adm-thumb adm-thumb-empty h-14 w-14">
+                      <Package className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold">{item.name}</p>
+                    <p className="text-sm text-ink-muted">
+                      <span className="adm-num">{item.quantity}</span> × <span className="adm-num">{formatINR(item.price)}</span>
+                    </p>
                   </div>
-                ))}
-              </div>
+                  <span className="adm-num font-bold">{formatINR(item.subtotal)}</span>
+                </li>
+              ))}
+            </ul>
+            <dl className="grid gap-2 border-t border-[var(--adm-line)] px-4 py-4 sm:px-5">
+              <SummaryRow label="Subtotal" value={formatINR(order.subtotal)} />
+              <SummaryRow label="Shipping" value={order.shippingCharge > 0 ? formatINR(order.shippingCharge) : 'Free'} />
+              {order.discount > 0 && <SummaryRow label="Discount" value={`−${formatINR(order.discount)}`} />}
+              <SummaryRow label="Total" value={formatINR(order.totalAmount)} strong />
+              <p className="text-xs text-ink-muted">
+                {order.tax > 0 ? `Includes ${formatINR(order.tax, true)} GST` : 'Prices include GST'}
+              </p>
+            </dl>
+          </Panel>
 
-              {/* Order Summary */}
-              <div className="mt-6 pt-6 border-t space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span>Subtotal</span>
-                  <span>₹{order.subtotal.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span>Shipping</span>
-                  <span>₹{order.shippingCharge.toLocaleString()}</span>
-                </div>
-                {order.discount > 0 && (
-                  <div className="flex justify-between text-sm text-green-600">
-                    <span>Discount</span>
-                    <span>-₹{order.discount.toLocaleString()}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-lg font-bold pt-2 border-t">
-                  <span>Total</span>
-                  <span>₹{order.totalAmount.toLocaleString()}</span>
-                </div>
-                <p className="text-xs text-gray-500">
-                  {order.tax > 0 ? `Includes ₹${order.tax.toLocaleString('en-IN')} GST` : 'Prices include GST'}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Status History */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Clock className="h-5 w-5" />
-                Order Timeline
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
+          <Panel title="Timeline">
+            {order.statusHistory.length === 0 ? (
+              <p className="adm-help">No status changes yet.</p>
+            ) : (
+              <ol className="grid gap-0">
                 {order.statusHistory.map((history, index) => (
-                  <div key={index} className="flex gap-4">
-                    <div className="flex flex-col items-center">
-                      <div className="w-3 h-3 bg-amber-500 rounded-full" />
-                      {index !== order.statusHistory.length - 1 && (
-                        <div className="w-0.5 h-full bg-gray-300 my-1" />
-                      )}
-                    </div>
-                    <div className="flex-1 pb-4">
-                      <div className="flex items-center gap-2">
-                        <Badge className={getStatusColor(history.status)}>
-                          {history.status}
-                        </Badge>
-                        <span className="text-sm text-gray-500">
-                          {new Date(history.timestamp).toLocaleString('en-IN')}
-                        </span>
+                  <li key={`${history.status}-${history.timestamp}-${index}`} className="relative grid grid-cols-[14px_1fr] gap-3 pb-5 last:pb-0">
+                    <span className="relative flex justify-center" aria-hidden="true">
+                      <span className="mt-1.5 h-2 w-2 rotate-45 bg-gilt-500 ring-2 ring-paper" />
+                      {index !== order.statusHistory.length - 1 && <span className="absolute top-4 bottom-[-1.25rem] w-px bg-[var(--adm-line)]" />}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <OrderStatusChip status={history.status} />
+                        <span className="text-sm text-ink-muted">{formatDate(history.timestamp, true)}</span>
                       </div>
-                      {history.note && (
-                        <p className="text-sm text-gray-600 mt-1">{history.note}</p>
-                      )}
+                      {history.note && <p className="mt-1 text-sm">{history.note}</p>}
                     </div>
-                  </div>
+                  </li>
                 ))}
-              </div>
-            </CardContent>
-          </Card>
+              </ol>
+            )}
+          </Panel>
         </div>
 
-        {/* Right Column - Customer & Actions */}
-        <div className="space-y-6">
-          {/* Customer Info */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <User className="h-5 w-5" />
-                Customer
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div>
-                <p className="font-medium">{order.user.fullName}</p>
-              </div>
-              <div className="flex items-center gap-2 text-sm text-gray-600">
-                <Mail className="h-4 w-4" />
-                {order.user.email}
-              </div>
-              <div className="flex items-center gap-2 text-sm text-gray-600">
-                <Phone className="h-4 w-4" />
-                {order.user.phone}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Shipping Address */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <MapPin className="h-5 w-5" />
-                Shipping Address
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              <p className="font-medium">{order.shippingAddress.fullName}</p>
-              <p>{order.shippingAddress.addressLine1}</p>
-              {order.shippingAddress.addressLine2 && <p>{order.shippingAddress.addressLine2}</p>}
-              <p>
-                {order.shippingAddress.city}, {order.shippingAddress.state}
-              </p>
-              <p>{order.shippingAddress.pincode}</p>
-              <p className="flex items-center gap-2 mt-2">
-                <Phone className="h-4 w-4" />
-                {order.shippingAddress.phone}
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* Payment Info */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <CreditCard className="h-5 w-5" />
-                Payment
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span>Method:</span>
-                <span className="font-medium uppercase">{order.paymentMethod}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span>Status:</span>
-                <Badge variant={order.paymentStatus === 'completed' ? 'default' : 'secondary'}>
-                  {order.paymentStatus}
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Update Status */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Update Status</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <Label htmlFor="order-status">Order Status</Label>
+        <div className="grid min-w-0 content-start gap-5">
+          <Panel title="Update status">
+            <div className="grid gap-4">
+              <Field label="Order Status" htmlFor="order-status">
                 <Select value={newStatus} onValueChange={setNewStatus}>
-                  <SelectTrigger id="order-status">
+                  <SelectTrigger id="order-status" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="confirmed">Confirmed</SelectItem>
-                    <SelectItem value="processing">Processing</SelectItem>
-                    <SelectItem value="shipped">Shipped</SelectItem>
-                    <SelectItem value="delivered">Delivered</SelectItem>
-                    <SelectItem value="cancelled">Cancelled</SelectItem>
+                    {STATUSES.map((status) => (
+                      <SelectItem key={status.value} value={status.value}>
+                        {status.label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
-              </div>
-
-              <div>
-                <Label htmlFor="order-note">Note (Optional)</Label>
+              </Field>
+              <Field label="Note (Optional)" htmlFor="order-note" help="Kept in the timeline.">
                 <Textarea
                   id="order-note"
                   value={statusNote}
@@ -405,99 +287,134 @@ export default function OrderDetailsPage() {
                   placeholder="Add a note about this status change..."
                   rows={3}
                 />
-              </div>
-
-              <Button
-                onClick={handleStatusUpdate}
-                disabled={updating || newStatus === order.orderStatus}
-                className="w-full"
-              >
-                {updating ? 'Updating...' : 'Update Status'}
+              </Field>
+              <Button onClick={handleStatusUpdate} disabled={updating || newStatus === order.orderStatus} className="w-full">
+                {updating && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                Update Status
               </Button>
-            </CardContent>
-          </Card>
+              {newStatus === 'cancelled' && order.orderStatus !== 'cancelled' && (
+                <p className="adm-help">Cancelling puts the items back into stock.</p>
+              )}
+            </div>
+          </Panel>
 
-          {/* Tracking Info */}
           {order.orderStatus === 'processing' && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Truck className="h-5 w-5" />
-                  Add Tracking
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <Label htmlFor="tracking-number">Tracking Number</Label>
+            <Panel title="Add tracking" description="Adding tracking marks the order shipped.">
+              <div className="grid gap-4">
+                <Field label="Tracking Number" htmlFor="tracking-number" error={trackingErrors.trackingNumber}>
                   <Input
                     id="tracking-number"
                     value={trackingInfo.trackingNumber}
-                    onChange={(e) =>
-                      setTrackingInfo({ ...trackingInfo, trackingNumber: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setTrackingInfo({ ...trackingInfo, trackingNumber: e.target.value });
+                      setTrackingErrors((prev) => ({ ...prev, trackingNumber: undefined }));
+                    }}
                     placeholder="Enter tracking number"
+                    aria-invalid={trackingErrors.trackingNumber ? true : undefined}
                   />
-                </div>
-
-                <div>
-                  <Label htmlFor="tracking-courier">Courier</Label>
+                </Field>
+                <Field label="Courier" htmlFor="tracking-courier" error={trackingErrors.courier}>
                   <Input
                     id="tracking-courier"
                     value={trackingInfo.courier}
-                    onChange={(e) => setTrackingInfo({ ...trackingInfo, courier: e.target.value })}
-                    placeholder="e.g., BlueDart, DTDC"
+                    onChange={(e) => {
+                      setTrackingInfo({ ...trackingInfo, courier: e.target.value });
+                      setTrackingErrors((prev) => ({ ...prev, courier: undefined }));
+                    }}
+                    placeholder="e.g. India Post, DTDC"
+                    aria-invalid={trackingErrors.courier ? true : undefined}
                   />
-                </div>
-
-                <div>
-                  <Label htmlFor="tracking-eta">Estimated Delivery</Label>
+                </Field>
+                <Field label="Estimated Delivery" htmlFor="tracking-eta">
                   <Input
                     id="tracking-eta"
                     type="date"
                     value={trackingInfo.estimatedDelivery}
-                    onChange={(e) =>
-                      setTrackingInfo({ ...trackingInfo, estimatedDelivery: e.target.value })
-                    }
+                    onChange={(e) => setTrackingInfo({ ...trackingInfo, estimatedDelivery: e.target.value })}
                   />
-                </div>
-
-                <Button onClick={handleAddTracking} disabled={updating} className="w-full">
-                  {updating ? 'Adding...' : 'Add Tracking & Mark as Shipped'}
+                </Field>
+                <Button onClick={handleAddTracking} disabled={updating} className="w-full whitespace-normal">
+                  Add Tracking & Mark as Shipped
                 </Button>
-              </CardContent>
-            </Card>
+              </div>
+            </Panel>
           )}
 
-          {/* Display Tracking if Available */}
           {order.trackingNumber && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Truck className="h-5 w-5" />
-                  Tracking Information
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span>Tracking #:</span>
-                  <span className="font-medium">{order.trackingNumber}</span>
+            <Panel title="Tracking">
+              <dl className="grid gap-2 text-sm">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-ink-muted">Tracking number</dt>
+                  <dd className="font-bold break-all">{order.trackingNumber}</dd>
                 </div>
-                <div className="flex justify-between">
-                  <span>Courier:</span>
-                  <span className="font-medium">{order.courier}</span>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-ink-muted">Courier</dt>
+                  <dd className="font-bold">{order.courier}</dd>
                 </div>
                 {order.estimatedDelivery && (
-                  <div className="flex justify-between items-center">
-                    <span>Est. Delivery:</span>
-                    <span className="font-medium flex items-center gap-1">
-                      <Calendar className="h-4 w-4" />
-                      {new Date(order.estimatedDelivery).toLocaleDateString('en-IN')}
-                    </span>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-ink-muted">Estimated delivery</dt>
+                    <dd className="font-bold">{formatDate(order.estimatedDelivery)}</dd>
                   </div>
                 )}
-              </CardContent>
-            </Card>
+              </dl>
+            </Panel>
           )}
+
+          <Panel title="Customer">
+            <div className="grid gap-2 text-sm">
+              <p className="font-bold">{customerName}</p>
+              {order.user?.email && (
+                <a href={`mailto:${order.user.email}`} className="flex items-center gap-2 break-all text-jade-800 hover:underline">
+                  <Mail className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                  {order.user.email}
+                </a>
+              )}
+              {order.user?.phone && (
+                <a href={`tel:${order.user.phone}`} className="flex items-center gap-2 text-jade-800 hover:underline">
+                  <Phone className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                  {order.user.phone}
+                </a>
+              )}
+              {!order.user && <p className="adm-help">The customer&apos;s account no longer exists.</p>}
+            </div>
+          </Panel>
+
+          <Panel title="Shipping address">
+            {address ? (
+              <address className="grid gap-0.5 text-sm not-italic">
+                <span className="font-bold">{address.fullName}</span>
+                <span>{address.addressLine1}</span>
+                {address.addressLine2 && <span>{address.addressLine2}</span>}
+                <span>
+                  {address.city}, {address.state} {address.pincode}
+                </span>
+                {address.phone && (
+                  <a href={`tel:${address.phone}`} className="mt-2 flex items-center gap-2 text-jade-800 hover:underline">
+                    <Phone className="h-4 w-4" aria-hidden="true" />
+                    {address.phone}
+                  </a>
+                )}
+              </address>
+            ) : (
+              <p className="adm-help">No address on this order.</p>
+            )}
+          </Panel>
+
+          <Panel title="Payment">
+            <dl className="grid gap-2 text-sm">
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-ink-muted">Method</dt>
+                <dd className="font-bold">{order.paymentMethod === 'cod' ? 'Cash on delivery' : order.paymentMethod === 'razorpay' ? 'Online (Razorpay)' : order.paymentMethod}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-ink-muted">Status</dt>
+                <dd>
+                  <PaymentStatusChip status={order.paymentStatus} />
+                </dd>
+              </div>
+            </dl>
+          </Panel>
         </div>
       </div>
     </div>
