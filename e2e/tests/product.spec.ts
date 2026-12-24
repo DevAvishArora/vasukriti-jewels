@@ -1,4 +1,4 @@
-import { test, expect, seed, cartInStorage, SETTINGS } from '../fixtures';
+import { test, expect, seed, cartInStorage, SETTINGS, adminLogin, createProduct, registerCustomer, signIn } from '../fixtures';
 
 const addToCart = (page) => page.getByRole('button', { name: 'Add to bag', exact: true });
 
@@ -127,6 +127,53 @@ test.describe('product page', () => {
     await page.goto('/products/layered-chain-necklace');
     await page.getByRole('main').getByRole('button', { name: 'Add to Wishlist', exact: true }).click();
     await expect(page.getByRole('main').getByRole('button', { name: 'Remove from Wishlist', exact: true })).toBeVisible();
+  });
+
+  test('wishlist: a signed-in shopper saves a piece, finds it in the wishlist and removes it there', async ({ page, context, api }) => {
+    await signIn(context, await registerCustomer(api));
+    await page.goto('/products/daisy-flower-earring');
+    await page.getByRole('main').getByRole('button', { name: 'Add to Wishlist', exact: true }).click();
+    await page.goto('/account/wishlist');
+    await expect(page.getByRole('heading', { name: 'Daisy Flower Earring' })).toBeVisible();
+    await page.getByRole('button', { name: 'Remove from wishlist' }).click();
+    await expect(page.getByRole('heading', { name: 'Daisy Flower Earring' })).toHaveCount(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('wishlist-storage') || '{}').state.items.length)).toBe(0);
+  });
+
+  test('wishlist: a second tap on the heart takes the piece out again', async ({ page }) => {
+    await page.goto('/products/layered-chain-necklace');
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'Add to Wishlist', exact: true }).click();
+    await main.getByRole('button', { name: 'Remove from Wishlist', exact: true }).click();
+    await expect(main.getByRole('button', { name: 'Add to Wishlist', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('wishlist-storage') || '{}').state.items.length)).toBe(0);
+  });
+
+  test('a discounted piece shows its selling price, the price before it struck through, and costs that in the bag', async ({ page, api }) => {
+    const admin = api.as((await adminLogin(api)).token);
+    const piece = await createProduct(admin, { price: 1000, discount: 15, stock: 4 });
+    await page.goto(`/products/${piece.slug}`);
+    const main = page.getByRole('main');
+    await expect(main.getByText('₹850', { exact: true }).first()).toBeVisible();
+    await expect(main.locator('.line-through', { hasText: '₹1,000' }).first()).toBeVisible();
+    await expect(main.getByText('15% OFF').first()).toBeVisible();
+    await addToCart(page).click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('cart-storage') || '{}').state.items[0]?.price)).toBe(850);
+  });
+
+  test('a compare-at price of 0 shows nothing struck through, and no "0% OFF"', async ({ page, context, api }) => {
+    const admin = api.as((await adminLogin(api)).token);
+    const piece = await createProduct(admin, { price: 1100, comparePrice: 0, stock: 2 });
+    await page.goto(`/products/${piece.slug}`);
+    await expect(page.getByRole('main').getByText(/% OFF/)).toHaveCount(0);
+    // The wishlist used to print a stray "0" after the price for such a piece
+    const fresh = (await api.get(`/products/${piece.slug}`)).body.data.product;
+    await context.addInitScript((item) => localStorage.setItem('wishlist-storage', JSON.stringify({ state: { items: [item] }, version: 0 })), fresh);
+    await signIn(context, await registerCustomer(api));
+    await page.goto('/account/wishlist');
+    const card = page.locator('div').filter({ has: page.getByRole('heading', { name: piece.name }) }).last();
+    await expect(card).toContainText('₹1,100');
+    expect(await card.innerText()).not.toMatch(/₹1,100\s*0\b/);
   });
 
   test('the category breadcrumb opens the shop filtered to it', async ({ page }) => {

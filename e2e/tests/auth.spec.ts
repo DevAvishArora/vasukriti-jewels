@@ -281,3 +281,25 @@ test.describe('forgot and reset password', () => {
   });
 });
 
+
+test.describe('verify email', () => {
+  test('a link with a good token confirms the email', async ({ page }) => {
+    // The suite's accounts are verified at registration (AUTO_VERIFY_EMAIL); the token check
+    // itself is covered by the backend tests (routes-auth.test.js)
+    await page.route('**/api/auth/verify-email/good-token', (route) =>
+      route.fulfill({ json: { success: true, message: 'Email verified successfully' } })
+    );
+    await page.goto('/verify-email?token=good-token');
+    await expect(page.getByText('Email verified successfully')).toBeVisible();
+  });
+
+  test('a used, forged or expired token is refused with the reason', async ({ page }) => {
+    await page.goto('/verify-email?token=not-a-real-token');
+    await expect(page.getByText(/invalid or (has )?expired/i).first()).toBeVisible();
+  });
+
+  test('a link without a token says the link is incomplete', async ({ page }) => {
+    await page.goto('/verify-email');
+    await expect(page.getByText('Invalid verification link. No token provided.')).toBeVisible();
+  });
+});

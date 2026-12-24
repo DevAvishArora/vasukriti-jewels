@@ -68,19 +68,33 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
 | `navigation` | mega menu, price bands, phone menu and bottom bar, every category link, footer links |
 | `search` | live results, results page, no match, special characters, case, retired products |
 | `shop` | listing, pagination, single and multi-category filters, sort, price, empty and error states |
-| `product` | gallery, quantity and stock caps, stock 1, sold out, related, reviews, tabs, share, title and Open Graph tags, not found, wishlist |
-| `cart` | add, update, remove, stock caps, persistence, drawer totals, GST included, shipping threshold |
+| `product` | gallery, quantity and stock caps, stock 1, sold out, related, reviews, tabs, share, title and Open Graph tags, not found, wishlist as guest and signed in, discounted and compare-at prices |
+| `cart` | add, update, remove, stock caps, persistence, drawer totals, GST included, shipping threshold; the bag following later price, discount and stock changes, sold-out and retired pieces, and an unreachable shop |
 | `coupons` | valid, wrong case, follows the cart, removed, unknown, expired, used up, below minimum, guest |
-| `auth` | register (plus-address, validation), login, wrong password, redirect back, open-redirect, logout, token refresh, rate limit, forgot and reset password |
+| `auth` | register (plus-address, validation), login, wrong password, redirect back, open-redirect, logout, token refresh, a refresh that fails with 503, 429 or no network (never a logout), server faults, the guest bag after signing in, rate limit, forgot and reset password, verify email |
 | `account` | profile, email change with password, password change, addresses CRUD, default, IDOR |
-| `checkout-cod` | totals equal the server quote, order, thank-you, history, stock taken, last piece refused, saved address by keyboard |
+| `checkout-cod` | totals equal the server quote, order, thank-you, history, stock taken, last piece refused, saved address by keyboard; back button through the steps, reload, double tap, unreachable shop, server fault, slow order, quote retry, unverified email |
 | `checkout-online` | create-order body is only `orderId`, verify 200 / 202 / 409, dismissed window, failure |
 | `orders` | detail, list, another customer's order, unknown ids, awaiting payment, cancelled, delivered |
 | `reviews` | guest login link, moderation, duplicates, validation, helpful |
 | `pages` | contact from Settings, empty fields hidden, contact form, policies, returns, old policy URLs, FAQ, about, 404 |
 | `design` | the Emerald Darbar storefront: content with reduced motion and with motion (scroll reveals never hide it), the 3D stage never loading before attention and falling back to the photographs, category medallions, colourway swatches, and the full journey through the pages: search, add to bag, bag, checkout with COD, thank-you |
 | `admin` | dashboard, products CRUD and re-activation, uploads (JPEG yes, SVG no), categories, order status moves, tracking, coupons, customers, users, inventory, review moderation, CMS, settings; staff limits; customer and guest refused |
+| `overlays` | the bag drawer, search dialog and phone menu answer the tap within 100 ms (painted within 200, open within 450); their shells when the code has not arrived; reduced motion |
+| `responsive` | every storefront page at 320, 768 (phone project) and 1920 px (desktop project): no sideways scrolling, main content visible, main button not covered |
 | `accessibility` | axe-core WCAG 2.1 A/AA on key pages, keyboard use of header, cart drawer, cart and a whole checkout |
+
+The scenarios these cover, with the expected result of each, are listed in [TEST-PLAN.md](TEST-PLAN.md).
+
+### Measuring by hand
+
+With a stack up (`node stack/stack.js`):
+
+- `node scripts/measure-overlays.mjs` times the overlays opening, as a desktop and as a phone
+  slowed 4x on Slow 4G, first and later openings (`ONLY=phone:bag` for one).
+- `node scripts/responsive-audit.mjs --shots --full` checks every page at ten sizes (sideways
+  scrolling, tap targets under 44 px, text under 12 px, stretched photos, a covered page end) and
+  saves screenshots to `.impeccable/qa/responsive/`.
 
 ### Waiting on an owner decision (`test.fixme`)
 
