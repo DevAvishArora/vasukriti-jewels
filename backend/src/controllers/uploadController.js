@@ -1,6 +1,5 @@
 const cloudinary = require('../config/cloudinary');
 const multer = require('multer');
-const streamifier = require('streamifier');
 const logger = require('../utils/logger');
 
 /**
@@ -21,13 +20,25 @@ const ALLOWED_FOLDERS = new Set([
 ]);
 const DEFAULT_FOLDER = 'vasukriti-jewels';
 
+/** The largest image the API takes. The admin panel shrinks photos well below this before sending. */
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const TOO_LARGE_MESSAGE = `Each image must be ${MAX_IMAGE_BYTES / (1024 * 1024)} MB or smaller`;
+
+/** How long one image may take to reach Cloudinary before the upload is abandoned. */
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/** Bytes needed to recognise every allowed type from its magic number. */
+const SNIFF_BYTES = 12;
+
+const STORE_FAILED = 'The image could not be stored. Please try again.';
+
 /**
  * Identifies an image from its first bytes (magic numbers).
  * @param {Buffer} buffer
  * @returns {string|null} the image MIME type, or null when the bytes are not an allowed image
  */
 const detectImageType = (buffer) => {
-  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
+  if (!Buffer.isBuffer(buffer) || buffer.length < SNIFF_BYTES) return null;
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
   if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
     return 'image/png';
@@ -39,7 +50,7 @@ const detectImageType = (buffer) => {
   return null;
 };
 
-const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
+const httpError = (status, message) => Object.assign(new Error(message), { status });
 
 /** The upload folder from the request body, or null when it is not on the allow-list. */
 const resolveFolder = (folder) => {
@@ -47,57 +58,200 @@ const resolveFolder = (folder) => {
   return typeof folder === 'string' && ALLOWED_FOLDERS.has(folder) ? folder : null;
 };
 
-// Configure multer for memory storage
-const storage = multer.memoryStorage();
+const notAnImage = (file) =>
+  httpError(400, `${file.originalname || 'File'} is not a valid JPEG, PNG, WebP, GIF or AVIF image`);
+
+/** Deletes an image Cloudinary already stored, without letting a failure escape. */
+const destroyQuietly = async (publicId) => {
+  if (!publicId) return;
+  try {
+    await cloudinary.uploader.destroy(publicId);
+  } catch (error) {
+    logger.warn(`Could not remove abandoned upload ${publicId}: ${error.message}`);
+  }
+};
+
+/**
+ * A multer storage engine that streams each file straight to Cloudinary instead of holding it in
+ * memory: the server keeps only the first few bytes (to check they really are an image) and the
+ * chunk in flight, so several large photos at once cannot run a small instance out of memory.
+ *
+ * Every way out calls back exactly once: bytes that are not an image (400), a file over the size
+ * limit (413), a Cloudinary error (502) or a Cloudinary that does not answer within
+ * UPLOAD_TIMEOUT_MS (504). The upload stream is destroyed on each failure and the rest of the file
+ * is drained, and an image Cloudinary stored for a request that then failed is removed again.
+ *
+ * The folder is read from the fields sent before the file, so the admin panel sends `folder`
+ * first. A folder that arrives after the file is checked by the controller (checkLateFolder).
+ */
+const cloudinaryStreamStorage = {
+  _handleFile(req, file, cb) {
+    const stream = file.stream;
+    const folder = resolveFolder(req.body?.folder) ?? DEFAULT_FOLDER;
+    let settled = false;
+    let head = Buffer.alloc(0);
+    let upload = null;
+    let timer = null;
+
+    function finish(error, info) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      stream.removeListener('data', onData);
+      stream.removeListener('end', onEnd);
+      stream.removeListener('limit', onLimit);
+      if (error) {
+        stream.unpipe();
+        if (upload && !upload.destroyed) upload.destroy();
+        // Let the rest of the file flow past instead of piling up
+        stream.resume();
+      }
+      cb(error, info);
+    }
+
+    function onLimit() {
+      finish(httpError(413, TOO_LARGE_MESSAGE));
+    }
+
+    function startUpload() {
+      if (!detectImageType(head)) {
+        finish(notAnImage(file));
+        return false;
+      }
+      try {
+        upload = cloudinary.uploader.upload_stream(
+          { folder, resource_type: 'image', timeout: UPLOAD_TIMEOUT_MS },
+          (error, result) => {
+            if (error || !result) {
+              logger.error(`Cloudinary upload error: ${error?.message || 'no result'}`);
+              finish(httpError(502, STORE_FAILED));
+              return;
+            }
+            const info = {
+              url: result.secure_url,
+              publicId: result.public_id,
+              width: result.width,
+              height: result.height,
+              format: result.format,
+              folder,
+            };
+            // The request already failed while Cloudinary was storing this one: do not keep it
+            if (settled) {
+              destroyQuietly(info.publicId);
+              return;
+            }
+            finish(null, info);
+          }
+        );
+      } catch (error) {
+        logger.error(`Cloudinary upload error: ${error.message}`);
+        finish(httpError(502, STORE_FAILED));
+        return false;
+      }
+      upload.on('error', (error) => {
+        logger.error(`Cloudinary upload stream error: ${error.message}`);
+        finish(httpError(502, STORE_FAILED));
+      });
+      timer = setTimeout(() => finish(httpError(504, 'Storing the image took too long. Please try again.')), UPLOAD_TIMEOUT_MS);
+      timer.unref?.();
+      return true;
+    }
+
+    function onData(chunk) {
+      if (settled || upload) return;
+      head = Buffer.concat([head, chunk]);
+      if (head.length < SNIFF_BYTES) return;
+      stream.removeListener('data', onData);
+      stream.pause();
+      if (!startUpload()) return;
+      upload.write(head);
+      head = null;
+      stream.pipe(upload);
+    }
+
+    function onEnd() {
+      // An empty file, or one shorter than the magic numbers
+      if (!upload) finish(notAnImage(file));
+    }
+
+    stream.on('limit', onLimit);
+    stream.on('data', onData);
+    stream.on('end', onEnd);
+  },
+
+  _removeFile(req, file, cb) {
+    destroyQuietly(file.publicId).then(() => cb(null));
+  },
+};
+
 const upload = multer({
-  storage,
+  storage: cloudinaryStreamStorage,
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB limit
+    fileSize: MAX_IMAGE_BYTES,
     files: 10,
+    fields: 10,
   },
   fileFilter: (req, file, cb) => {
-    if (ALLOWED_MIME_TYPES.has(file.mimetype)) {
-      cb(null, true);
-    } else {
-      cb(badRequest('Only JPEG, PNG, WebP, GIF or AVIF images are allowed'), false);
+    if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
+      cb(httpError(400, 'Only JPEG, PNG, WebP, GIF or AVIF images are allowed'), false);
+      return;
     }
+    // A folder sent before the file is checked before anything is stored
+    if (req.body?.folder !== undefined && !resolveFolder(req.body.folder)) {
+      cb(httpError(400, 'Invalid upload folder'), false);
+      return;
+    }
+    cb(null, true);
   },
 });
 
-/** Checks every uploaded file's bytes really are an allowed image. Returns an error message or null. */
-const rejectNonImages = (files) => {
-  for (const file of files) {
-    if (!detectImageType(file.buffer)) {
-      return `${file.originalname || 'File'} is not a valid JPEG, PNG, WebP, GIF or AVIF image`;
-    }
-  }
-  return null;
+/** Plain-language messages for multer's own errors (its defaults are terse). */
+const MULTER_MESSAGES = {
+  LIMIT_FILE_SIZE: TOO_LARGE_MESSAGE,
+  LIMIT_FILE_COUNT: 'Up to 10 images can be uploaded at once',
+  LIMIT_FIELD_COUNT: 'Too many form fields',
+  LIMIT_UNEXPECTED_FILE: 'Unexpected file field',
 };
 
-const uploadBuffer = (buffer, folder) =>
-  new Promise((resolve, reject) => {
-    const uploadStream = cloudinary.uploader.upload_stream(
-      { folder, resource_type: 'image' },
-      (error, result) => {
-        if (error) return reject(error);
-        return resolve({
-          url: result.secure_url,
-          publicId: result.public_id,
-          width: result.width,
-          height: result.height,
-          format: result.format,
-        });
-      }
-    );
-    streamifier.createReadStream(buffer).pipe(uploadStream);
+/**
+ * Runs a multer handler and passes its failures on with the right status (400, 413, 502, 504),
+ * so a bad, oversized or unstorable file is an ordinary JSON error response.
+ */
+const withUpload = (handler) => (req, res, next) => {
+  handler(req, res, (error) => {
+    if (!error) return next();
+    if (error.name === 'MulterError') {
+      error.status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      error.message = MULTER_MESSAGES[error.code] || error.message;
+    }
+    return next(error);
   });
+};
+
+/**
+ * Checks a folder sent after the file (the engine only sees fields sent before it). An invalid one
+ * removes what was stored and refuses the request; a valid one is kept where the engine stored it.
+ */
+const checkLateFolder = async (req, files) => {
+  if (resolveFolder(req.body?.folder)) return true;
+  await Promise.all(files.map((file) => destroyQuietly(file.publicId)));
+  return false;
+};
+
+const describeUpload = (file) => ({
+  url: file.url,
+  publicId: file.publicId,
+  width: file.width,
+  height: file.height,
+  format: file.format,
+});
 
 /**
  * Upload single image to Cloudinary
  * @route POST /api/upload/image
  * @access Private/Admin
  */
-exports.uploadImage = async (req, res) => {
+exports.uploadImage = async (req, res, next) => {
   try {
     if (!req.file) {
       return res.status(400).json({
@@ -105,24 +259,12 @@ exports.uploadImage = async (req, res) => {
         message: 'No file uploaded. Please select an image file.',
       });
     }
-
-    const folder = resolveFolder(req.body?.folder);
-    if (!folder) {
+    if (!(await checkLateFolder(req, [req.file]))) {
       return res.status(400).json({ success: false, message: 'Invalid upload folder' });
     }
-    const invalid = rejectNonImages([req.file]);
-    if (invalid) {
-      return res.status(400).json({ success: false, message: invalid });
-    }
-
-    const data = await uploadBuffer(req.file.buffer, folder);
-    res.status(200).json({ success: true, data });
+    return res.status(200).json({ success: true, data: describeUpload(req.file) });
   } catch (error) {
-    logger.error(`Cloudinary upload error: ${error.message}`);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to upload image',
-    });
+    return next(error);
   }
 };
 
@@ -131,7 +273,7 @@ exports.uploadImage = async (req, res) => {
  * @route POST /api/upload/images
  * @access Private/Admin
  */
-exports.uploadImages = async (req, res) => {
+exports.uploadImages = async (req, res, next) => {
   try {
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({
@@ -139,28 +281,12 @@ exports.uploadImages = async (req, res) => {
         message: 'No files uploaded',
       });
     }
-
-    const folder = resolveFolder(req.body?.folder);
-    if (!folder) {
+    if (!(await checkLateFolder(req, req.files))) {
       return res.status(400).json({ success: false, message: 'Invalid upload folder' });
     }
-    const invalid = rejectNonImages(req.files);
-    if (invalid) {
-      return res.status(400).json({ success: false, message: invalid });
-    }
-
-    const results = await Promise.all(req.files.map((file) => uploadBuffer(file.buffer, folder)));
-
-    res.status(200).json({
-      success: true,
-      data: results,
-    });
+    return res.status(200).json({ success: true, data: req.files.map(describeUpload) });
   } catch (error) {
-    logger.error(`Cloudinary upload error: ${error.message}`);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to upload images',
-    });
+    return next(error);
   }
 };
 
@@ -206,6 +332,10 @@ exports.deleteImage = async (req, res) => {
   }
 };
 
-// Export multer middleware
-exports.uploadMiddleware = upload;
+// Multer middleware for the routes, answering its failures as JSON errors
+exports.uploadMiddleware = {
+  single: (field) => withUpload(upload.single(field)),
+  array: (field, max) => withUpload(upload.array(field, max)),
+};
 exports.detectImageType = detectImageType;
+exports.MAX_IMAGE_BYTES = MAX_IMAGE_BYTES;
