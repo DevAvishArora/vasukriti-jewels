@@ -70,6 +70,7 @@ export default function LoginPage() {
               <input
                 id="email"
                 name="email"
+                autoComplete="email"
                 type="email"
                 placeholder="you@example.com"
                 value={formData.email}
@@ -88,7 +89,7 @@ export default function LoginPage() {
                 </label>
                 <Link
                   href="/forgot-password"
-                  className="text-xs uppercase tracking-wider hover:opacity-60 transition-opacity"
+                  className="sf-hit text-xs uppercase tracking-wider hover:opacity-60 transition-opacity"
                   
                 >
                   Forgot?
@@ -97,6 +98,7 @@ export default function LoginPage() {
               <input
                 id="password"
                 name="password"
+                autoComplete="current-password"
                 type="password"
                 placeholder="Enter your password"
                 value={formData.password}

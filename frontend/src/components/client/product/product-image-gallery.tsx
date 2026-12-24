@@ -130,7 +130,7 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
                 />
               </SceneBoundary>
               {!ready3D && (
-                <span className="absolute inset-x-0 bottom-6 text-center font-label text-[0.7rem] uppercase tracking-[0.2em] text-jade-800">
+                <span className="absolute inset-x-0 bottom-6 text-center font-label text-xs uppercase tracking-[0.2em] text-jade-800">
                   Setting the piece…
                 </span>
               )}
@@ -194,7 +194,7 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
               type="button"
               onClick={() => (turning ? stop3D() : setTurning(true))}
               aria-pressed={turning}
-              className="ml-1 flex h-[78px] w-[78px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-t-full border border-gilt-500 bg-jade-800 font-label text-[0.6rem] uppercase tracking-[0.16em] text-gilt-300 transition-colors hover:bg-jade-700"
+              className="ml-1 flex h-[78px] w-[78px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-t-full border border-gilt-500 bg-jade-800 font-label text-xs uppercase tracking-[0.16em] text-gilt-300 transition-colors hover:bg-jade-700"
             >
               {turning ? <Images className="h-5 w-5" {...ICON} /> : <Rotate3d className="h-5 w-5" {...ICON} />}
               {turning ? 'Photos' : 'Turn in 3D'}

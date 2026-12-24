@@ -124,7 +124,7 @@ function SearchResults() {
               <Link
                 key={term}
                 href={`/search?q=${term.toLowerCase()}`}
-                className="border border-rule bg-paper px-5 py-2 text-sm text-jade-800 transition-colors hover:border-gilt-500"
+                className="inline-flex min-h-11 items-center border border-rule bg-paper px-5 py-2 text-sm text-jade-800 transition-colors hover:border-gilt-500"
               >
                 {term}
               </Link>

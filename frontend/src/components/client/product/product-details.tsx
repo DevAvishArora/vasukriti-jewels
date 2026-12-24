@@ -220,15 +220,15 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
     <div className="pb-20">
       {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-16 pt-6 lg:px-8">
-        <ol className="flex flex-wrap items-center gap-1.5 font-label text-[0.68rem] uppercase tracking-[0.16em] text-ink-muted">
+        <ol className="flex flex-wrap items-center gap-1.5 font-label text-xs uppercase tracking-[0.16em] text-ink-muted">
           <li>
-            <Link href="/" className="hover:text-jade-800">
+            <Link href="/" className="sf-hit hover:text-jade-800">
               Home
             </Link>
           </li>
           <ChevronRight className="h-3 w-3 text-gilt-500" {...ICON} />
           <li>
-            <Link href="/shop" className="hover:text-jade-800">
+            <Link href="/shop" className="sf-hit hover:text-jade-800">
               Shop
             </Link>
           </li>
@@ -237,7 +237,7 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
               <ChevronRight className="h-3 w-3 text-gilt-500" {...ICON} />
               <li>
                 {category?.slug ? (
-                  <Link href={`/shop?category=${category.slug}`} className="hover:text-jade-800">
+                  <Link href={`/shop?category=${category.slug}`} className="sf-hit hover:text-jade-800">
                     {categoryName(product)}
                   </Link>
                 ) : (
@@ -483,7 +483,7 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 aria-pressed={activeTab === tab.id}
-                className={`-mb-px shrink-0 border-b-2 pb-3 font-label text-[0.72rem] uppercase tracking-[0.18em] transition-colors ${
+                className={`-mb-px min-h-11 shrink-0 border-b-2 pb-3 pt-3 font-label text-xs uppercase tracking-[0.18em] transition-colors ${
                   activeTab === tab.id ? 'border-gilt-500 text-jade-800' : 'border-transparent text-ink-muted hover:text-jade-800'
                 }`}
               >
@@ -507,7 +507,7 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
                 <dl className="mx-auto max-w-2xl">
                   {product.specifications.map((spec) => (
                     <div key={`${spec.label}-${spec.value}`} className="flex border-b border-rule py-3">
-                      <dt className="w-1/3 font-label text-[0.7rem] uppercase tracking-[0.16em] text-ink-muted">{spec.label}</dt>
+                      <dt className="w-1/3 font-label text-xs uppercase tracking-[0.16em] text-ink-muted">{spec.label}</dt>
                       <dd className="text-ink">{spec.value}</dd>
                     </div>
                   ))}

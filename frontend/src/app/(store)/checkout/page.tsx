@@ -406,7 +406,7 @@ export default function CheckoutPage() {
                 >
                   {isCompleted ? <CheckCircle2 className="h-5 w-5" strokeWidth={1.4} aria-hidden="true" /> : <StepIcon className="h-5 w-5" strokeWidth={1.4} aria-hidden="true" />}
                 </span>
-                <span className={`mt-2 font-label text-[0.68rem] uppercase tracking-[0.18em] ${isActive || isCompleted ? 'text-jade-800' : 'text-ink-muted'}`}>
+                <span className={`mt-2 font-label text-xs uppercase tracking-[0.18em] ${isActive || isCompleted ? 'text-jade-800' : 'text-ink-muted'}`}>
                   {step.label}
                 </span>
               </div>
@@ -460,7 +460,7 @@ export default function CheckoutPage() {
                               <div className="mb-1 flex items-center gap-2">
                                 <p className="font-display text-lg text-jade-800">{address.fullName}</p>
                                 {address.isDefault && (
-                                  <span className="bg-jade-800 px-2 py-0.5 font-label text-[0.6rem] uppercase tracking-[0.16em] text-gilt-300">Default</span>
+                                  <span className="bg-jade-800 px-2 py-0.5 font-label text-xs uppercase tracking-[0.16em] text-gilt-300">Default</span>
                                 )}
                               </div>
                               <p className="text-sm text-ink">

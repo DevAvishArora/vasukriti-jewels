@@ -205,7 +205,7 @@ export default function AddressesPage() {
             {!showForm && (
               <button
                 onClick={handleAddNew}
-                className="bg-jade-800 text-white px-6 py-2.5 uppercase tracking-wider text-sm hover:bg-jade-700 transition-colors flex items-center gap-2"
+                className="min-h-11 bg-jade-800 text-white px-6 py-2.5 uppercase tracking-wider text-sm hover:bg-jade-700 transition-colors flex items-center gap-2"
               >
                 <Plus className="h-4 w-4" strokeWidth={1.5} />
                 Add New Address
@@ -260,6 +260,7 @@ export default function AddressesPage() {
                     <input
                       id="fullName"
                       {...register('fullName')}
+                      autoComplete="name"
                       placeholder="John Doe"
                       className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
                     />
@@ -276,6 +277,9 @@ export default function AddressesPage() {
                     <input
                       id="phone"
                       {...register('phone')}
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
                       placeholder="9876543210"
                       maxLength={10}
                       className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
@@ -294,6 +298,7 @@ export default function AddressesPage() {
                   <input
                     id="addressLine1"
                     {...register('addressLine1')}
+                    autoComplete="address-line1"
                     placeholder="House No., Building Name"
                     className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
                   />
@@ -310,6 +315,7 @@ export default function AddressesPage() {
                   <input
                     id="addressLine2"
                     {...register('addressLine2')}
+                    autoComplete="address-line2"
                     placeholder="Road Name, Area, Colony"
                     className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
                   />
@@ -324,6 +330,7 @@ export default function AddressesPage() {
                     <input
                       id="city"
                       {...register('city')}
+                      autoComplete="address-level2"
                       placeholder="Mumbai"
                       className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
                     />
@@ -340,6 +347,7 @@ export default function AddressesPage() {
                     <input
                       id="state"
                       {...register('state')}
+                      autoComplete="address-level1"
                       placeholder="Maharashtra"
                       className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
                     />
@@ -356,6 +364,8 @@ export default function AddressesPage() {
                     <input
                       id="pincode"
                       {...register('pincode')}
+                      inputMode="numeric"
+                      autoComplete="postal-code"
                       placeholder="400001"
                       maxLength={6}
                       className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
@@ -453,14 +463,14 @@ export default function AddressesPage() {
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleEdit(address)}
-                      className="p-2 hover:bg-ivory transition-colors"
+                      className="flex h-11 w-11 items-center justify-center hover:bg-ivory transition-colors"
                       aria-label="Edit address"
                     >
                       <Edit2 className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
                     </button>
                     <button
                       onClick={() => handleDelete(address._id)}
-                      className="p-2 hover:bg-ruby/5 transition-colors"
+                      className="flex h-11 w-11 items-center justify-center hover:bg-ruby/5 transition-colors"
                       aria-label="Delete address"
                     >
                       <Trash2 className="h-4 w-4 text-ruby" strokeWidth={1.5} />

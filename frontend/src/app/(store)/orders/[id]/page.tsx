@@ -144,7 +144,7 @@ export default function OrderConfirmationPage() {
         {/* Back Button */}
         <button
           onClick={() => router.push('/account/orders')}
-          className="flex items-center gap-2 text-ink-muted hover:text-jade-800 mb-8 transition-colors"
+          className="flex min-h-11 items-center gap-2 text-ink-muted hover:text-jade-800 mb-8 transition-colors"
         >
           <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
           Back to Orders
@@ -425,7 +425,7 @@ export default function OrderConfirmationPage() {
               <div className="space-y-3 pt-4 border-t border-rule">
                 <button
                   onClick={() => router.push(`/account/orders`)}
-                  className="w-full border border-jade-800 text-ink py-2.5 uppercase tracking-wider text-sm hover:bg-ivory transition-colors flex items-center justify-center gap-2"
+                  className="min-h-11 w-full border border-jade-800 text-ink py-2.5 uppercase tracking-wider text-sm hover:bg-ivory transition-colors flex items-center justify-center gap-2"
                 >
                   <FileText className="h-4 w-4" strokeWidth={1.5} />
                   View All Orders
@@ -433,7 +433,7 @@ export default function OrderConfirmationPage() {
 
                 <Link
                   href="/shop"
-                  className="w-full bg-jade-800 text-white py-2.5 uppercase tracking-wider text-sm hover:bg-jade-700 transition-colors flex items-center justify-center gap-2"
+                  className="min-h-11 w-full bg-jade-800 text-white py-2.5 uppercase tracking-wider text-sm hover:bg-jade-700 transition-colors flex items-center justify-center gap-2"
                 >
                   Continue Shopping
                   <ArrowRight className="h-4 w-4" strokeWidth={1.5} />

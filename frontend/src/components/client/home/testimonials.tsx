@@ -77,7 +77,7 @@ export function Testimonials() {
                 <blockquote className="mt-5 flex-1 font-display text-[1.15rem] italic leading-[1.55] text-ivory lg:text-[1.3rem]">
                   <p>&ldquo;{testimonial.text}&rdquo;</p>
                 </blockquote>
-                <figcaption className="mt-6 font-label text-[0.6875rem] uppercase tracking-[0.22em] text-gilt-300">
+                <figcaption className="mt-6 font-label text-xs uppercase tracking-[0.22em] text-gilt-300">
                   {testimonial.name} · {testimonial.location}
                 </figcaption>
               </figure>

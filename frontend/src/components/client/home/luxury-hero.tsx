@@ -167,7 +167,7 @@ export function LuxuryHero({ initialHeroes, fallbackPhotos = [] }: LuxuryHeroPro
                 <button
                   key={h._id}
                   onClick={() => setCurrentSlide(index)}
-                  className="group flex h-8 w-8 items-center justify-center"
+                  className="group flex h-11 w-11 items-center justify-center"
                   aria-label={`Go to slide ${index + 1}`}
                   aria-current={index === currentSlide ? 'true' : undefined}
                 >

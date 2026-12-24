@@ -149,7 +149,7 @@ export default function CartPage() {
   };
 
   const stepper =
-    'flex h-10 w-10 items-center justify-center text-jade-800 transition-colors hover:bg-ivory disabled:cursor-not-allowed disabled:opacity-30';
+    'flex h-11 w-11 items-center justify-center text-jade-800 transition-colors hover:bg-ivory disabled:cursor-not-allowed disabled:opacity-30';
   const row = 'flex justify-between items-baseline';
 
   if (items.length === 0) {
@@ -275,14 +275,14 @@ export default function CartPage() {
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => handleMoveToWishlist(item)}
-                            className="flex h-10 items-center gap-2 px-2 text-sm text-ink-muted transition-colors hover:text-jade-800"
+                            className="flex h-11 items-center gap-2 px-2 text-sm text-ink-muted transition-colors hover:text-jade-800"
                           >
                             <Heart className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                             <span>Move to Wishlist</span>
                           </button>
                           <button
                             onClick={() => handleRemoveItem(item.product._id, item.product.name)}
-                            className="flex h-10 w-10 items-center justify-center text-ink-muted transition-colors hover:text-ruby"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center text-ink-muted transition-colors hover:text-ruby"
                             aria-label="Remove item"
                           >
                             <Trash2 className="h-[18px] w-[18px]" strokeWidth={1.4} aria-hidden="true" />

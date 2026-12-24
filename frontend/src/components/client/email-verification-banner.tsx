@@ -71,7 +71,7 @@ export default function EmailVerificationBanner({ onDismiss }: Readonly<EmailVer
           </div>
           <button
             onClick={handleDismiss}
-            className="flex h-10 w-10 flex-shrink-0 items-center justify-center text-gilt-300 transition-colors hover:text-ivory"
+            className="flex h-11 w-11 flex-shrink-0 items-center justify-center text-gilt-300 transition-colors hover:text-ivory"
             aria-label="Dismiss notification"
           >
             <X className="h-5 w-5" />

@@ -134,7 +134,7 @@ export default function OrdersPage() {
                 placeholder="Search by order number or product name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 border border-rule text-sm text-ink placeholder:text-gray-400 focus:outline-none focus:border-jade-800 transition-colors"
+                className="w-full pl-10 pr-4 py-3 border border-rule text-base text-ink placeholder:text-ink-muted focus:outline-none focus:border-jade-800 transition-colors"
               />
             </div>
 
@@ -145,7 +145,7 @@ export default function OrdersPage() {
                 <button
                   key={filter.value}
                   onClick={() => setStatusFilter(filter.value)}
-                  className={`px-4 py-2 text-xs  uppercase tracking-wider whitespace-nowrap transition-colors ${
+                  className={`inline-flex min-h-11 items-center px-4 py-2 text-xs uppercase tracking-wider whitespace-nowrap transition-colors ${
                     statusFilter === filter.value
                       ? 'border border-jade-800 text-ink'
                       : 'border border-rule text-ink-muted hover:border-jade-800'

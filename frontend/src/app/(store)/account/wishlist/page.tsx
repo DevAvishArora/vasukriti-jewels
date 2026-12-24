@@ -121,7 +121,7 @@ export default function WishlistPage() {
                   {/* Remove Button */}
                   <button
                     onClick={() => handleRemoveFromWishlist(product._id, product.name)}
-                    className="absolute top-3 right-3 h-10 w-10 bg-paper border border-rule hover:border-ruby flex items-center justify-center transition-colors"
+                    className="absolute top-3 right-3 h-11 w-11 bg-paper border border-rule hover:border-ruby flex items-center justify-center transition-colors"
                     aria-label="Remove from wishlist"
                   >
                     <Trash2 className="h-4 w-4 text-ruby" strokeWidth={1} />
@@ -149,7 +149,7 @@ export default function WishlistPage() {
 
                 {/* Product Info */}
                 <div className="p-4">
-                  <Link href={`/products/${product.slug}`} className="block mb-2">
+                  <Link href={`/products/${product.slug}`} className="mb-2 flex min-h-11 items-center">
                     <h3 className="font-display font-normal text-jade-800 line-clamp-2 hover:opacity-60 transition-opacity">
                       {product.name}
                     </h3>
@@ -187,7 +187,7 @@ export default function WishlistPage() {
                     <button
                       onClick={() => handleAddToCart(product)}
                       disabled={product.stock <= 0}
-                      className="flex-1 px-4 py-2 text-xs uppercase tracking-wider text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                      className="flex-1 min-h-11 px-4 py-2 text-xs uppercase tracking-wider text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                       style={{ backgroundColor: 'var(--color-jade-800)' }}
                     >
                       <ShoppingCart className="h-3 w-3" strokeWidth={1} />

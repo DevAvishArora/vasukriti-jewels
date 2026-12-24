@@ -78,7 +78,7 @@ export function ProductCard({ product, showNewBadge = false, preload = false, si
             </span>
           ) : (
             showNewBadge && (
-              <span className="absolute left-1/2 top-[14%] -translate-x-1/2 bg-jade-800 px-2.5 py-1 font-label text-[0.625rem] tracking-[0.18em] text-gilt-300">
+              <span className="absolute left-1/2 top-[14%] -translate-x-1/2 bg-jade-800 px-2.5 py-1 font-label text-xs tracking-[0.18em] text-gilt-300">
                 NEW
               </span>
             )
@@ -98,7 +98,7 @@ export function ProductCard({ product, showNewBadge = false, preload = false, si
       <button
         type="button"
         onClick={handleToggleWishlist}
-        className="absolute right-[18px] top-[18px] z-10 flex h-9 w-9 items-center justify-center rounded-full bg-ivory text-jade-800 shadow-[0_6px_14px_-8px_rgb(6_28_21/0.6)] transition-transform hover:scale-105 supports-[top:1cqw]:top-[calc(100cqw_*_1.25_-_35px)] sm:right-[26px] sm:supports-[top:1cqw]:top-[calc(100cqw_*_1.25_-_33px)]"
+        className="absolute right-[14px] top-[14px] z-10 flex h-11 w-11 items-center justify-center rounded-full bg-ivory text-jade-800 shadow-[0_6px_14px_-8px_rgb(6_28_21/0.6)] transition-transform hover:scale-105 supports-[top:1cqw]:top-[calc(100cqw_*_1.25_-_35px)] sm:right-[26px] sm:supports-[top:1cqw]:top-[calc(100cqw_*_1.25_-_33px)]"
         aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
         aria-pressed={isWishlisted}
       >
@@ -107,7 +107,7 @@ export function ProductCard({ product, showNewBadge = false, preload = false, si
 
       <div className="mt-auto pt-3">
         {soldOut ? (
-          <span className="inline-block font-label text-[0.6875rem] uppercase tracking-[0.2em] text-ink-muted">Out of stock</span>
+          <span className="inline-block font-label text-xs uppercase tracking-[0.2em] text-ink-muted">Out of stock</span>
         ) : (
           <button type="button" onClick={handleAddToCart} className="sf-link">
             Add to bag<span className="sr-only">: {product.name}</span>

@@ -172,7 +172,7 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
         <div className="container mx-auto px-4">
           <Link
             href="/shop"
-            className="inline-flex items-center text-sm text-ink-muted hover:text-gilt-800 mb-6 transition-colors"
+            className="inline-flex min-h-11 items-center text-sm text-ink-muted hover:text-gilt-800 mb-6 transition-colors"
           >
             <ChevronLeft className="h-4 w-4 mr-1" />
             Back to Shopping
