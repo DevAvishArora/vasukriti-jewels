@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { X, Mail, AlertCircle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import axiosInstance from '@/lib/axios';
 import { toast } from 'sonner';
 
@@ -42,21 +41,19 @@ export default function EmailVerificationBanner({ onDismiss }: Readonly<EmailVer
   }
 
   return (
-    <div className="bg-gradient-to-r from-amber-500 to-rose-600 text-white">
-      <div className="container mx-auto px-4">
+    <div className="on-jade border-b border-gilt-500/50 bg-jade-800 text-ivory" role="status">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-16">
         <div className="flex items-center justify-between py-3 gap-4">
           <div className="flex items-center gap-3 flex-1">
-            <AlertCircle className="h-5 w-5 flex-shrink-0" />
+            <AlertCircle className="h-5 w-5 flex-shrink-0 text-gilt-300" strokeWidth={1.4} aria-hidden="true" />
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1">
               <p className="text-sm font-medium">
                 Please verify your email address to place orders.
               </p>
-              <Button
+              <button
                 onClick={handleResendEmail}
                 disabled={isResending}
-                size="sm"
-                variant="outline"
-                className="text-amber-600 bg-white hover:bg-gray-50 border-white text-xs px-3 py-1 h-auto whitespace-nowrap"
+                className="sf-btn sf-btn-line-gilt sf-btn-sm whitespace-nowrap"
               >
                 {isResending ? (
                   <>
@@ -69,12 +66,12 @@ export default function EmailVerificationBanner({ onDismiss }: Readonly<EmailVer
                     Resend Email
                   </>
                 )}
-              </Button>
+              </button>
             </div>
           </div>
           <button
             onClick={handleDismiss}
-            className="text-white hover:text-gray-200 transition-colors flex-shrink-0"
+            className="flex h-10 w-10 flex-shrink-0 items-center justify-center text-gilt-300 transition-colors hover:text-ivory"
             aria-label="Dismiss notification"
           >
             <X className="h-5 w-5" />

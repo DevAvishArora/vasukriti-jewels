@@ -4,8 +4,9 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Search, X, Loader2, TrendingUp } from 'lucide-react';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Search, X, TrendingUp } from 'lucide-react';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { loaderFor } from '@/lib/image-loader';
 import axiosInstance from '@/lib/axios';
 
 interface SearchProduct {
@@ -32,6 +33,8 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
   const [query, setQuery] = useState('');
   const [products, setProducts] = useState<SearchProduct[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  // The query the shown results answer: "no pieces found" waits until a search has finished
+  const [answered, setAnswered] = useState('');
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -76,6 +79,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
         setProducts([]);
       } finally {
         setIsLoading(false);
+        setAnswered(query);
       }
     }, 300);
 
@@ -104,11 +108,15 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
     onOpenChange(false);
   };
 
-  const popularSearches = ['Rings', 'Necklaces', 'Earrings', 'Bracelets', 'Gold'];
+  // Words from the catalogue's own vocabulary (enamel bangles and earrings, Dec 2026)
+  const popularSearches = ['Enamel', 'Bangle', 'Earring', 'Studs', 'Hoop'];
+  const chip = 'px-4 py-2 border border-rule bg-paper text-sm text-jade-800 hover:border-gilt-500 transition-colors';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl p-0 gap-0 border border-gray-900" showCloseButton={false}
+      <DialogContent
+        className="sf top-[8vh] translate-y-0 max-w-[calc(100%-1.5rem)] gap-0 rounded-none border border-gilt-500 bg-ivory p-0 sm:max-w-2xl"
+        showCloseButton={false}
         // Opened from state, not a Radix trigger: remember what had focus and give it back on close
         onOpenAutoFocus={() => {
           returnFocusRef.current = document.activeElement as HTMLElement | null;
@@ -118,145 +126,116 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
           returnFocusRef.current?.focus();
         }}
       >
-        {/* Search Input */}
-        <div className="border-b border-gray-200 bg-white">       <form onSubmit={handleSearchSubmit} className="relative">
-            <Search className="absolute left-6 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-900" />
-            <input
-              ref={inputRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search for jewelry..."
-              className="w-full pl-14 pr-14 py-6 text-base font-light text-gray-900 placeholder:text-gray-400 focus:outline-none bg-white"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="absolute right-6 top-1/2 -translate-y-1/2 p-1 hover:opacity-60 transition-opacity"
-              >
-                <X className="h-4 w-4 text-gray-900" />
-              </button>
-            )}
-          </form>
-        </div>
+        <DialogTitle className="sr-only">Search the shop</DialogTitle>
+        <form onSubmit={handleSearchSubmit} className="relative border-b border-rule" role="search">
+          <Search className="absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
+          <input
+            ref={inputRef}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search for jewelry..."
+            aria-label="Search for jewellery"
+            className="w-full bg-transparent py-5 pl-14 pr-14 font-display text-xl text-jade-800 placeholder:font-body placeholder:text-base focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="absolute right-4 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center text-jade-800"
+            >
+              <X className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
+            </button>
+          )}
+        </form>
 
-        {/* Results */}
-        <div className="max-h-[60vh] overflow-y-auto bg-white">
-          {/* Loading */}
+        <div className="max-h-[60vh] overflow-y-auto" aria-live="polite">
           {isLoading && (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 text-gray-900 animate-spin" />
+            <div className="space-y-2 p-4" aria-label="Searching">
+              {Array.from({ length: 3 }, (_, i) => (
+                <div key={i} className="sf-skeleton h-[72px]" />
+              ))}
             </div>
           )}
 
-          {/* Search Results */}
           {!isLoading && query && products.length > 0 && (
             <div className="p-4">
-              <div className="text-xs font-light uppercase tracking-wider text-gray-900 mb-4 px-2">
-                Products ({products.length})
-              </div>
-              <div className="space-y-1">
+              <p className="sf-eyebrow mb-3 px-1">Pieces ({products.length})</p>
+              <ul className="space-y-1.5">
                 {products.map((product) => (
-                  <Link
-                    key={product._id}
-                    href={`/products/${product.slug}`}
-                    onClick={handleProductClick}
-                    className="flex items-center gap-4 p-3 border border-gray-100 hover:border-gray-900 transition-colors"
-                  >
-                    <div className="relative w-16 h-16 flex-shrink-0 bg-gray-50 border border-gray-100">
-                      {product.images?.[0]?.url && (
-                        <Image
-                          src={product.images[0].url}
-                          alt={product.name}
-                          fill
-                          className="object-cover"
-                        />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h4 className="text-sm font-light text-gray-900 truncate">
-                        {product.name}
-                      </h4>
-                      {product.category?.name && (
-                        <p className="text-xs text-gray-500 font-light uppercase tracking-wider mt-1">
-                          {product.category.name}
-                        </p>
-                      )}
-                    </div>
-                    <div className="text-sm font-light text-gray-900">
-                      ₹{(product.finalPrice || product.price).toLocaleString('en-IN')}
-                    </div>
-                  </Link>
+                  <li key={product._id}>
+                    <Link
+                      href={`/products/${product.slug}`}
+                      onClick={handleProductClick}
+                      className="flex items-center gap-4 border border-transparent bg-paper p-2.5 transition-colors hover:border-gilt-500"
+                    >
+                      <span className="relative h-16 w-[52px] shrink-0 overflow-hidden rounded-t-full bg-ivory-deep">
+                        {product.images?.[0]?.url && (
+                          <Image src={product.images[0].url} loader={loaderFor(product.images[0].url)} alt="" fill sizes="52px" className="object-cover" />
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-display text-[1.05rem] text-jade-800">{product.name}</span>
+                        {product.category?.name && <span className="mt-0.5 block text-xs text-ink-muted">{product.category.name}</span>}
+                      </span>
+                      <span className="sf-price text-sm">₹{(product.finalPrice || product.price).toLocaleString('en-IN')}</span>
+                    </Link>
+                  </li>
                 ))}
-              </div>
+              </ul>
               <Link
                 href={`/search?q=${encodeURIComponent(query)}`}
                 onClick={() => {
                   saveSearch(query);
                   onOpenChange(false);
                 }}
-                className="block text-center py-3 mt-2 text-sm font-light text-gray-900 hover:opacity-60 transition-opacity border-t border-gray-200"
+                className="sf-btn sf-btn-line sf-btn-sm mt-4 w-full"
               >
                 View all results
               </Link>
             </div>
           )}
 
-          {/* No Results */}
-          {!isLoading && query && products.length === 0 && (
-            <div className="text-center py-12 px-6 bg-white">
-              <Search className="h-12 w-12 text-gray-300 mx-auto mb-4" />
-              <p className="text-sm font-light text-gray-900 mb-4">
-                No products found for &quot;{query}&quot;
-              </p>
+          {!isLoading && query && answered === query && products.length === 0 && (
+            <div className="px-6 py-12 text-center">
+              <p className="font-display text-lg text-jade-800">No pieces found for &quot;{query}&quot;</p>
+              <p className="mt-1 text-sm text-ink-muted">Try a colour, a material or a kind of piece.</p>
               <Link
                 href={`/search?q=${encodeURIComponent(query)}`}
                 onClick={() => {
                   saveSearch(query);
                   onOpenChange(false);
                 }}
-                className="text-sm font-light text-gray-900 hover:opacity-60 transition-opacity border-b border-gray-900"
+                className="sf-link mt-5"
               >
                 Search anyway
               </Link>
             </div>
           )}
 
-          {/* Recent & Popular Searches */}
           {!query && (
-            <div className="p-6 bg-white">
+            <div className="space-y-7 p-6">
               {recentSearches.length > 0 && (
-                <div className="mb-8">
-                  <div className="flex items-center gap-2 text-xs font-light uppercase tracking-wider text-gray-900 mb-4">
-                    <TrendingUp className="h-3 w-3" />
+                <div>
+                  <p className="sf-eyebrow mb-3 flex items-center gap-2">
+                    <TrendingUp className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                     Recent Searches
-                  </div>
+                  </p>
                   <div className="flex flex-wrap gap-2">
                     {recentSearches.map((term, index) => (
-                      <button
-                        key={index}
-                        onClick={() => setQuery(term)}
-                        className="px-4 py-2 border border-gray-200 hover:border-gray-900 text-sm font-light text-gray-900 transition-colors"
-                      >
+                      <button key={index} onClick={() => setQuery(term)} className={chip}>
                         {term}
                       </button>
                     ))}
                   </div>
                 </div>
               )}
-
               <div>
-                <div className="text-xs font-light uppercase tracking-wider text-gray-900 mb-4">
-                  Popular Searches
-                </div>
+                <p className="sf-eyebrow mb-3">Popular Searches</p>
                 <div className="flex flex-wrap gap-2">
                   {popularSearches.map((term) => (
-                    <button
-                      key={term}
-                      onClick={() => setQuery(term)}
-                      className="px-4 py-2 border border-gray-200 hover:border-gray-900 text-sm font-light text-gray-900 transition-colors"
-                    >
+                    <button key={term} onClick={() => setQuery(term)} className={chip}>
                       {term}
                     </button>
                   ))}

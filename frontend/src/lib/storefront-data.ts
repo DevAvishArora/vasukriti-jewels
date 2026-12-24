@@ -11,6 +11,7 @@ import {
   type ProductPage,
 } from './storefront-payloads';
 import type { Category, Product } from '@/types';
+import { pricingRulesFrom, type PublicSettings } from './pricing';
 import type { HeroSection } from '@/components/client/home/luxury-hero';
 import type { PromotionalBarData } from '@/components/client/promotional-bar';
 import type { WhyChooseUsFeature } from '@/components/client/home/why-choose-us';
@@ -33,6 +34,13 @@ export const getHeroes = () => read('/cms/hero/active', (body) => heroesFrom<Her
 export const getPromoBar = () => read('/cms/promotional-bar/active', (body) => promoBarFrom<PromotionalBarData>(body));
 export const getCategories = () => read('/categories', (body) => categoriesFrom<Category>(body));
 export const getWhyChooseUs = () => read('/why-choose-us', (body) => whyChooseUsFrom<WhyChooseUsFeature>(body));
+/**
+ * Whether cash on delivery is offered (admin Settings, GET /settings/public), for the promotional
+ * bar and the home page's promises. Undefined when the settings could not be read: then neither
+ * claims it.
+ */
+export const getCodOffered = () =>
+  read('/settings/public', (body) => pricingRulesFrom((body as { data?: PublicSettings } | null)?.data ?? null).codEnabled);
 export const getBrandStory = () => read('/cms/brand-story', (body) => brandStoryFrom<BrandStoryData>(body));
 
 /** The same query the New Arrivals section sends from the browser. */
@@ -58,8 +66,14 @@ export const getProduct = cache(async (slug: string): Promise<ProductLookup | un
   return product ? { status: 'found', product } : undefined;
 });
 
-/** Up to four other products of a category, as "You may also like" shows them. */
+/**
+ * The other products of a category (up to 24): the product page picks its colourways from them
+ * and shows up to four of the rest as "You may also like".
+ */
 export async function getRelatedProducts(category: string, productId: string): Promise<Product[] | undefined> {
-  const page = await getProductPage(`category=${encodeURIComponent(category)}&limit=5`);
-  return page?.products.filter((p) => p._id !== productId).slice(0, 4);
+  const page = await getProductPage(`category=${encodeURIComponent(category)}&limit=${RELATED_LIMIT}`);
+  return page?.products.filter((p) => p._id !== productId);
 }
+
+/** How many products of the category the product page reads (server and browser alike). */
+export const RELATED_LIMIT = 24;

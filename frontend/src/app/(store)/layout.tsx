@@ -1,5 +1,6 @@
 import { ClientLayout } from '@/components/client/client-layout';
-import { getCategories, getPromoBar } from '@/lib/storefront-data';
+import { StorefrontRoot } from '@/components/emerald/storefront-root';
+import { getCategories, getCodOffered, getPromoBar } from '@/lib/storefront-data';
 
 /**
  * Every storefront page's header, promotional bar, menus and footer. The bar and the Shop menu's
@@ -7,10 +8,12 @@ import { getCategories, getPromoBar } from '@/lib/storefront-data';
  * layout stays mounted while the shopper moves between pages, so they are not loaded again.
  */
 export default async function StoreLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const [promoBar, categories] = await Promise.all([getPromoBar(), getCategories()]);
+  const [promoBar, categories, codOffered] = await Promise.all([getPromoBar(), getCategories(), getCodOffered()]);
   return (
-    <ClientLayout promoBar={promoBar} categories={categories}>
-      {children}
-    </ClientLayout>
+    <StorefrontRoot>
+      <ClientLayout promoBar={promoBar} categories={categories} codOffered={codOffered}>
+        {children}
+      </ClientLayout>
+    </StorefrontRoot>
   );
 }

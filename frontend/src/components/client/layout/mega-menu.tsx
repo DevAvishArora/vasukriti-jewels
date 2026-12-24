@@ -60,124 +60,94 @@ export function MegaMenu({ onClose, initialCategories }: Readonly<MegaMenuProps>
 
   return (
     <m.div
-      className="fixed left-0 right-0 top-[57px] z-40"
-      initial={{ opacity: 0, y: -10 }}
+      className="absolute left-0 right-0 top-full z-40 pt-px"
+      initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.2 }}
-      onMouseEnter={(e) => e.stopPropagation()}
+      exit={{ opacity: 0, y: -8, transition: { duration: 0.15 } }}
+      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
       onMouseLeave={onClose}
     >
-      <div className="bg-white border-t border-b border-gray-200 shadow-lg">
-        <div className="container mx-auto px-8 py-12">
-          <div className="grid grid-cols-12 gap-12">
-            {/* Shop by Category - 4 columns */}
-            <div className="col-span-4">
-              <h3 className="text-xs font-light uppercase tracking-wider text-gray-900 mb-6 pb-3 border-b border-gray-100">
-                Shop by Category
-              </h3>
-
-              {loading ? (
-                <div className="space-y-3">
-                  {Array.from({ length: 6 }, (_, i) => (
-                    <div key={i} className="h-8 bg-gray-50 animate-pulse" />
-                  ))}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {categories.slice(0, 8).map((category) => (
-                    <Link
-                      key={category._id}
-                      href={`/shop?category=${category.slug}`}
-                      className="group flex items-center justify-between py-2 hover:opacity-60 transition-opacity"
-                      onClick={onClose}
-                    >
-                      <span className="text-sm font-light text-gray-900">
-                        {category.name}
-                      </span>
-                      <ChevronRight className="h-3 w-3 text-gray-400 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
-                    </Link>
-                  ))}
-                </div>
-              )}
-
-              <Link
-                href="/shop"
-                className="inline-flex items-center gap-2 mt-6 pt-4 border-t border-gray-100 text-xs font-light uppercase tracking-wider text-gray-900 hover:opacity-60 transition-opacity"
-                onClick={onClose}
-              >
-                View All Products
-                <ChevronRight className="h-3 w-3" />
-              </Link>
-            </div>
-
-            {/* Shop by Price - 3 columns */}
-            <div className="col-span-3">
-              <h3 className="text-xs font-light uppercase tracking-wider text-gray-900 mb-6 pb-3 border-b border-gray-100">
-                Shop by Price
-              </h3>
-
-              <div className="space-y-1">
-                {priceRanges.map((range) => (
-                  <Link
-                    key={range.label}
-                    href={`/shop?minPrice=${range.min}&maxPrice=${range.max}`}
-                    className="group flex items-center justify-between py-2 hover:opacity-60 transition-opacity"
-                    onClick={onClose}
-                  >
-                    <span className="text-sm font-light text-gray-900">
-                      {range.label}
-                    </span>
-                    <ChevronRight className="h-3 w-3 text-gray-400 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
-                  </Link>
+      <div className="sf-panel border-t-0 shadow-[0_30px_60px_-40px_rgb(6_28_21/0.5)]">
+        <div className="grid grid-cols-12 gap-12 px-12 py-10">
+          <div className="col-span-4">
+            <h3 className="sf-eyebrow mb-5 pb-3 border-b border-rule">Shop by category</h3>
+            {loading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 5 }, (_, i) => (
+                  <div key={i} className="h-7 sf-skeleton" />
                 ))}
               </div>
-            </div>
-
-            {/* Featured Images - 5 columns */}
-            <div className="col-span-5">
-              <h3 className="text-xs font-light uppercase tracking-wider text-gray-900 mb-6 pb-3 border-b border-gray-100">
-                Featured Collections
-              </h3>
-
-              <div className="grid grid-cols-2 gap-4">
-                {loading ? (
-                  <>
-                    {Array.from({ length: 4 }, (_, i) => (
-                      <div key={i} className="aspect-square bg-gray-50 animate-pulse" />
-                    ))}
-                  </>
-                ) : (
-                  categories.slice(0, 4).map((category) => (
+            ) : (
+              <ul className="space-y-0.5">
+                {categories.slice(0, 8).map((category) => (
+                  <li key={category._id}>
                     <Link
-                      key={category._id}
                       href={`/shop?category=${category.slug}`}
-                      className="group relative aspect-square overflow-hidden bg-gray-50"
+                      className="group flex items-center justify-between py-2 font-display text-lg text-jade-800 hover:text-gilt-700 transition-colors"
                       onClick={onClose}
                     >
-                      {category.image?.url ? (
-                        <Image
-                          src={category.image.url}
-                          loader={loaderFor(category.image.url)}
-                          alt={category.name}
-                          fill
-                          // Small squares in the desktop menu
-                          sizes="200px"
-                          className="object-cover transition-transform duration-500 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="absolute inset-0 bg-gray-100" />
-                      )}
-
-                      {/* Overlay */}
-                      <div
-                        className="absolute inset-0 opacity-0 group-hover:opacity-90 transition-opacity duration-300"
-                        style={{ backgroundColor: '#7e1219' }}
-                      />
+                      {category.name}
+                      <ChevronRight className="h-4 w-4 text-gilt-500 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" strokeWidth={1.4} aria-hidden="true" />
                     </Link>
-                  ))
-                )}
-              </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Link href="/shop" className="sf-link mt-6" onClick={onClose}>
+              View All Products
+            </Link>
+          </div>
+
+          <div className="col-span-3">
+            <h3 className="sf-eyebrow mb-5 pb-3 border-b border-rule">Shop by budget</h3>
+            <ul className="space-y-0.5">
+              {priceRanges.map((range) => (
+                <li key={range.label}>
+                  <Link
+                    href={`/shop?minPrice=${range.min}&maxPrice=${range.max}`}
+                    className="group flex items-center justify-between py-2 font-display text-lg text-jade-800 hover:text-gilt-700 transition-colors"
+                    onClick={onClose}
+                  >
+                    {range.label}
+                    <ChevronRight className="h-4 w-4 text-gilt-500 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" strokeWidth={1.4} aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="col-span-5">
+            <h3 className="sf-eyebrow mb-5 pb-3 border-b border-rule">Collections</h3>
+            <div className="grid grid-cols-4 gap-5">
+              {loading
+                ? Array.from({ length: 4 }, (_, i) => <div key={i} className="aspect-square rounded-full sf-skeleton" />)
+                : categories
+                    .filter((category) => category.image?.url)
+                    .slice(0, 4)
+                    .map((category) => (
+                      <Link
+                        key={category._id}
+                        href={`/shop?category=${category.slug}`}
+                        className="sf-medallion-link group block text-center"
+                        onClick={onClose}
+                        tabIndex={-1}
+                        aria-hidden="true"
+                      >
+                        <div className="sf-medallion aspect-square">
+                          <div className="relative">
+                            <Image
+                              src={category.image!.url}
+                              loader={loaderFor(category.image!.url)}
+                              alt=""
+                              fill
+                              sizes="120px"
+                              className="object-cover"
+                            />
+                          </div>
+                        </div>
+                        <span className="mt-2.5 block font-display text-sm text-jade-800">{category.name}</span>
+                      </Link>
+                    ))}
             </div>
           </div>
         </div>

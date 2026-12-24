@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Facebook, Instagram, Twitter, Youtube, Globe, Mail, Phone, MapPin, type LucideIcon } from 'lucide-react';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import type { SocialNetwork } from '@/lib/contact';
+import type { Category } from '@/types';
 
 const SOCIAL_ICONS: Record<SocialNetwork, LucideIcon> = {
   facebook: Facebook,
@@ -14,174 +15,167 @@ const SOCIAL_ICONS: Record<SocialNetwork, LucideIcon> = {
   pinterest: Globe,
 };
 
-export function Footer() {
+const heading = 'sf-eyebrow mb-5';
+const link = 'text-sm text-ivory/90 hover:text-gilt-300 transition-colors';
+
+/**
+ * The storefront footer, in the deepest emerald. Its Shop column lists the shop's own categories
+ * (from the API); the contact column shows only what admin Settings holds.
+ */
+export function Footer({ categories = [] }: { readonly categories?: Category[] }) {
   const { contact } = useStoreSettings();
-  // pb-16 on phones keeps the last line clear of the fixed bottom navigation
+  const shopCategories = categories.filter((c) => c.isActive !== false).slice(0, 5);
+
+  // pb-20 on phones keeps the last line clear of the fixed bottom navigation
   return (
-    <footer className="text-neutral-300 pb-16 lg:pb-0" style={{ backgroundColor: '#7e1219' }}>
-      {/* Main Footer Content */}
-      <div className="max-w-7xl mx-auto px-6 py-16">
-        <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-4">
-          {/* Brand */}
+    <footer className="on-jade bg-jade-900 text-ivory pb-20 lg:pb-0">
+      <div className="mx-auto max-w-[1440px] px-6 lg:px-16 pt-16 lg:pt-[70px] pb-10">
+        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1.2fr] lg:gap-10">
           <div>
-            <Link href="/" className="inline-block text-xl font-light tracking-wider mb-6 text-white">
-              VASUKRITI
+            <Link href="/" className="inline-block font-display text-[2.125rem] leading-none text-gilt-300">
+              Vasukriti
             </Link>
-            <p className="text-sm text-neutral-300 leading-relaxed">
+            <p className="mt-4 max-w-xs text-sm leading-[1.8] text-jade-300">
               Handcrafted jewellery inspired by tradition, designed for today.
             </p>
+            {contact.socialLinks.length > 0 && (
+              <div className="mt-6 flex gap-2">
+                {contact.socialLinks.map(({ network, label, url }) => {
+                  const Icon = SOCIAL_ICONS[network];
+                  return (
+                    <a
+                      key={network}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-gilt-500/60 text-gilt-300 hover:bg-gilt-500 hover:text-jade-900 transition-colors"
+                      aria-label={label}
+                    >
+                      <Icon className="h-[18px] w-[18px]" strokeWidth={1.4} aria-hidden="true" />
+                    </a>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Shop */}
           <div>
-            <h3 className="text-xs font-light tracking-widest mb-6 uppercase text-white">Shop</h3>
-            <ul className="space-y-3 text-sm">
+            <h3 className={heading}>Shop</h3>
+            <ul className="space-y-3.5">
               <li>
-                <Link href="/shop" className="text-neutral-300 hover:text-white transition-colors">
+                <Link href="/shop" className={link}>
                   All Products
                 </Link>
               </li>
+              {shopCategories.map((category) => (
+                <li key={category._id}>
+                  <Link href={`/shop?category=${category.slug}`} className={link}>
+                    {category.name}
+                  </Link>
+                </li>
+              ))}
               <li>
-                <Link href="/shop?category=rings" className="text-neutral-300 hover:text-white transition-colors">
-                  Rings
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop?category=necklace" className="text-neutral-300 hover:text-white transition-colors">
-                  Necklaces
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop?category=earrings" className="text-neutral-300 hover:text-white transition-colors">
-                  Earrings
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop?category=bracelets" className="text-neutral-300 hover:text-white transition-colors">
-                  Bracelets
+                <Link href="/shop?minPrice=0&maxPrice=1000" className={link}>
+                  Gifts under ₹1,000
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Support */}
           <div>
-            <h3 className="text-xs font-light tracking-widest mb-6 uppercase text-white">Support</h3>
-            <ul className="space-y-3 text-sm">
+            <h3 className={heading}>Help</h3>
+            <ul className="space-y-3.5">
               <li>
-                <Link href="/contact" className="text-neutral-300 hover:text-white transition-colors">
-                  Contact Us
-                </Link>
-              </li>
-              <li>
-                <Link href="/faq" className="text-neutral-300 hover:text-white transition-colors">
-                  FAQs
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/shipping" className="text-neutral-300 hover:text-white transition-colors">
+                <Link href="/policies/shipping" className={link}>
                   Shipping
                 </Link>
               </li>
               <li>
-                <Link href="/policies/returns" className="text-neutral-300 hover:text-white transition-colors">
-                  Returns Policy
+                <Link href="/account/orders" className={link}>
+                  Track order
                 </Link>
               </li>
               <li>
-                <Link href="/policies/privacy" className="text-neutral-300 hover:text-white transition-colors">
+                <Link href="/faq" className={link}>
+                  FAQs
+                </Link>
+              </li>
+              <li>
+                <Link href="/contact" className={link}>
+                  Contact Us
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 className={heading}>About</h3>
+            <ul className="space-y-3.5">
+              <li>
+                <Link href="/about" className={link}>
+                  Our story
+                </Link>
+              </li>
+              <li>
+                <Link href="/policies/returns" className={link}>
+                  No-returns policy
+                </Link>
+              </li>
+              <li>
+                <Link href="/policies/privacy" className={link}>
                   Privacy Policy
+                </Link>
+              </li>
+              <li>
+                <Link href="/policies/terms" className={link}>
+                  Terms
                 </Link>
               </li>
             </ul>
           </div>
 
           {/* Contact: from admin Settings; an empty field shows nothing */}
-          <div>
-            {(contact.phone || contact.email || contact.addressLines.length > 0) && (
-              <>
-                <h3 className="text-xs font-light tracking-widest mb-6 uppercase text-white">Contact</h3>
-                <ul className="space-y-3 text-sm">
-                  {contact.phone && (
-                    <li>
-                      <a
-                        href={contact.phoneHref}
-                        className="text-neutral-300 hover:text-white transition-colors flex items-center gap-2"
-                      >
-                        <Phone className="h-4 w-4" />
-                        {contact.phone}
-                      </a>
-                    </li>
-                  )}
-                  {contact.email && (
-                    <li>
-                      <a
-                        href={`mailto:${contact.email}`}
-                        className="text-neutral-300 hover:text-white transition-colors flex items-center gap-2 break-all"
-                      >
-                        <Mail className="h-4 w-4 flex-shrink-0" />
-                        {contact.email}
-                      </a>
-                    </li>
-                  )}
-                  {contact.addressLines.length > 0 && (
-                    <li className="text-neutral-300 flex items-start gap-2">
-                      <MapPin className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                      <span>
-                        {contact.addressLines.map((line) => (
-                          <span key={line} className="block">
-                            {line}
-                          </span>
-                        ))}
-                      </span>
-                    </li>
-                  )}
-                </ul>
-              </>
-            )}
-
-            {/* Social Media */}
-            {contact.socialLinks.length > 0 && (
-              <div className={contact.hasAny ? 'mt-8' : ''}>
-                <h4 className="text-xs font-light tracking-widest mb-4 uppercase text-white">Follow Us</h4>
-                <div className="flex gap-3">
-                  {contact.socialLinks.map(({ network, label, url }) => {
-                    const Icon = SOCIAL_ICONS[network];
-                    return (
-                      <a
-                        key={network}
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-neutral-300 hover:text-white transition-colors"
-                        aria-label={label}
-                      >
-                        <Icon className="h-5 w-5" />
-                      </a>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Bar */}
-      <div className="border-t border-neutral-600">
-        <div className="max-w-7xl mx-auto px-6 py-6">
-          <div className="flex flex-col items-center justify-between gap-4 md:flex-row text-xs text-neutral-300">
-            {/* Built pages carry the build year; the visitor's clock sets it on load */}
-            <p suppressHydrationWarning>© {new Date().getFullYear()} Vasukriti. All rights reserved.</p>
-            <div className="flex gap-6">
-              <Link href="/policies/terms" className="hover:text-white transition-colors">
-                Terms
-              </Link>
-              <Link href="/policies/privacy" className="hover:text-white transition-colors">
-                Privacy
-              </Link>
+          {(contact.phone || contact.email || contact.addressLines.length > 0) && (
+            <div>
+              <h3 className={heading}>Contact</h3>
+              <ul className="space-y-3.5 text-sm">
+                {contact.phone && (
+                  <li>
+                    <a href={contact.phoneHref} className={`${link} inline-flex items-center gap-2.5`}>
+                      <Phone className="h-4 w-4 text-gilt-500" strokeWidth={1.4} aria-hidden="true" />
+                      {contact.phone}
+                    </a>
+                  </li>
+                )}
+                {contact.email && (
+                  <li>
+                    <a href={`mailto:${contact.email}`} className={`${link} inline-flex items-center gap-2.5 break-all`}>
+                      <Mail className="h-4 w-4 flex-shrink-0 text-gilt-500" strokeWidth={1.4} aria-hidden="true" />
+                      {contact.email}
+                    </a>
+                  </li>
+                )}
+                {contact.addressLines.length > 0 && (
+                  <li className="flex items-start gap-2.5 text-ivory/90">
+                    <MapPin className="h-4 w-4 mt-0.5 flex-shrink-0 text-gilt-500" strokeWidth={1.4} aria-hidden="true" />
+                    <span>
+                      {contact.addressLines.map((line) => (
+                        <span key={line} className="block">
+                          {line}
+                        </span>
+                      ))}
+                    </span>
+                  </li>
+                )}
+              </ul>
             </div>
-          </div>
+          )}
+        </div>
+
+        <div className="mt-14 pt-6 border-t border-jade-600 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-xs text-jade-300">
+          {/* Built pages carry the build year; the visitor's clock sets it on load */}
+          <p suppressHydrationWarning>© {new Date().getFullYear()} Vasukriti Jewels. All rights reserved.</p>
+          <p>Prices include GST</p>
         </div>
       </div>
     </footer>

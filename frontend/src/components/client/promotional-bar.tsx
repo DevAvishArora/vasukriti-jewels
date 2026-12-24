@@ -1,7 +1,6 @@
 'use client';
 
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Sparkles, X } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import axiosInstance from '@/lib/axios-instance';
 import { promoBarFrom } from '@/lib/storefront-payloads';
@@ -33,10 +32,11 @@ interface PromotionalBarProps {
    * could not read it (it loads here).
    */
   readonly initialData?: PromotionalBarData | null;
+  /** Whether cash on delivery is offered (admin Settings); undefined when it is not known. */
+  readonly codOffered?: boolean;
 }
 
-export default function PromotionalBar({ initialData }: PromotionalBarProps) {
-  const [isVisible, setIsVisible] = useState(true);
+export default function PromotionalBar({ initialData, codOffered }: PromotionalBarProps) {
   const [barData, setBarData] = useState<PromotionalBarData | null>(initialData ?? null);
   const [loading, setLoading] = useState(initialData === undefined);
   const [currentMessageIndex, setCurrentMessageIndex] = useState(0);
@@ -72,87 +72,68 @@ export default function PromotionalBar({ initialData }: PromotionalBarProps) {
     return () => clearInterval(interval);
   }, [barData]);
 
-  // The bar stays in the page and scrolls away with it. It used to unmount after 50px of
-  // scrolling, which pulled the whole page up by its height and could flip back and forth
-  if (loading || !barData || !isVisible) return null;
+  // The house line always leads the bar: prices include GST (owner decision) and, when admin
+  // Settings offer it, cash on delivery. The CMS messages follow it. The bar stays in the page and
+  // scrolls away with it (it used to unmount after 50px, which pulled the page up by its height)
+  const houseLine = codOffered ? 'Prices include GST · Cash on delivery across India' : 'Prices include GST';
+  const messages = barData && !loading ? barData.messages.map((msg) => `${msg.icon ? msg.icon + ' ' : ''}${msg.text}`) : [];
+  const type = barData?.design.type ?? 'static';
+  const separator = <i aria-hidden="true" className="mx-4 inline-block h-1.5 w-1.5 shrink-0 rotate-45 bg-gilt-500 align-middle sm:mx-6" />;
 
-  const messages = barData.messages.map(msg => 
-    `${msg.icon ? msg.icon + ' ' : ''}${msg.text}`
-  );
-
+  // The house colours whatever the CMS colour fields say: the owner's text stays, but emerald and
+  // gold are the storefront's, so the bar always reads as part of it
   return (
-    <m.div
-      // A bar that came with the page is there from the first paint; one loaded later slides in
-      initial={initialData === undefined ? { y: -100 } : false}
-      animate={{ y: 0 }}
-      exit={{ y: -100 }}
-      transition={{ duration: 0.5, ease: [0.4, 0, 0.2, 1] }}
-      className="sticky top-0 z-40 overflow-hidden"
-    >
-      <div 
-        className="relative py-2.5"
-        style={{ 
-          backgroundColor: barData.design.backgroundColor,
-          color: barData.design.textColor,
-        }}
-      >
-        <div className="relative flex items-center justify-center px-4">
-          <div className="flex-1 overflow-hidden">
-            {barData.design.type === 'static' ? (
-              <div className="text-center">
-                <span 
-                  className="font-medium tracking-wide"
-                  style={{ fontSize: barData.design.fontSize }}
-                >
-                  {messages[0]}
+    <div className="on-jade relative z-40 overflow-hidden bg-jade-900 text-gilt-300">
+      <div className="relative px-4 py-2.5 text-center font-label text-[0.6875rem] uppercase tracking-[0.2em] sm:text-xs">
+        {messages.length === 0 || type === 'static' || messages.length === 1 ? (
+          <p className="leading-relaxed">
+            <span>{houseLine}</span>
+            {messages.slice(0, type === 'static' ? undefined : 1).map((msg, index) => (
+              <span key={index}>
+                {separator}
+                <span>{msg}</span>
+              </span>
+            ))}
+          </p>
+        ) : type === 'rotating' ? (
+          <p className="leading-relaxed">
+            <span>{houseLine}</span>
+            {separator}
+            <m.span
+              key={currentMessageIndex}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+              aria-live="polite"
+            >
+              {messages[currentMessageIndex]}
+            </m.span>
+          </p>
+        ) : (
+          <div className="overflow-hidden">
+            <m.div
+              className="flex w-max whitespace-nowrap"
+              animate={
+                reduceMotion
+                  ? undefined
+                  : { x: barData?.design.animation.direction === 'right' ? ['-33.333%', '0%'] : ['0%', '-33.333%'] }
+              }
+              transition={{ duration: barData?.design.animation.speed || 30, repeat: Infinity, ease: 'linear' }}
+            >
+              {[0, 1, 2].map((copy) => (
+                <span key={copy} className="flex items-center" aria-hidden={copy > 0 ? true : undefined}>
+                  {[houseLine, ...messages].map((msg, index) => (
+                    <span key={index} className="flex items-center">
+                      <span className="mx-2">{msg}</span>
+                      {separator}
+                    </span>
+                  ))}
                 </span>
-              </div>
-            ) : barData.design.type === 'rotating' ? (
-              <m.div
-                key={currentMessageIndex}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -20 }}
-                transition={{ duration: 0.5 }}
-                className="text-center"
-              >
-                <span 
-                  className="font-medium tracking-wide"
-                  style={{ fontSize: barData.design.fontSize }}
-                >
-                  {messages[currentMessageIndex]}
-                </span>
-              </m.div>
-            ) : (
-              <m.div
-                className="flex whitespace-nowrap"
-                animate={
-                  reduceMotion
-                    ? undefined
-                    : { x: barData.design.animation.direction === 'right' ? [0, 1000] : [0, -1000] }
-                }
-                transition={{
-                  duration: barData.design.animation.speed || 30,
-                  repeat: Infinity,
-                  ease: 'linear',
-                }}
-              >
-                {[...messages, ...messages, ...messages].map((msg, index) => (
-                  <span
-                    key={index}
-                    className="mx-8 font-medium tracking-wide"
-                    style={{ fontSize: barData.design.fontSize }}
-                  >
-                    {msg}
-                  </span>
-                ))}
-              </m.div>
-            )}
+              ))}
+            </m.div>
           </div>
-        </div>
-
-        <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent"></div>
+        )}
       </div>
-    </m.div>
+    </div>
   );
 }

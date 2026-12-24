@@ -7,6 +7,7 @@ import { LuxuryNavbar } from './layout/luxury-navbar';
 import { Footer, MobileNav } from './layout';
 import EmailVerificationBanner from './email-verification-banner';
 import { useAuthStore } from '@/store/auth-store';
+import { PageTransition } from '@/components/emerald/page-transition';
 import type { Category } from '@/types';
 
 interface ClientLayoutProps {
@@ -17,13 +18,21 @@ interface ClientLayoutProps {
    */
   promoBar?: PromotionalBarData | null;
   categories?: Category[];
+  /** Whether cash on delivery is offered (admin Settings); undefined when unknown. */
+  codOffered?: boolean;
 }
 
 /**
  * The storefront's header, menus and footer. It is rendered once by the store layout and stays
  * mounted while the shopper moves between pages, so none of it loads again on navigation.
  */
-export function ClientLayout({ children, promoBar, categories }: ClientLayoutProps) {
+/** The categories in the owner's display order (admin), then by name; the API sorts by name. */
+function inDisplayOrder(categories: Category[] | undefined): Category[] | undefined {
+  return categories && [...categories].sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || a.name.localeCompare(b.name));
+}
+
+export function ClientLayout({ children, promoBar, categories: unsorted, codOffered }: ClientLayoutProps) {
+  const categories = inDisplayOrder(unsorted);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   // The layout stays mounted across pages: the phone menu closes when the page changes
   const pathname = usePathname();
@@ -38,17 +47,22 @@ export function ClientLayout({ children, promoBar, categories }: ClientLayoutPro
   const showVerificationBanner = isAuthenticated && user && !user.isVerified;
 
   return (
-    <div className="min-h-screen flex flex-col bg-white">
-      <PromotionalBar initialData={promoBar} />
+    <div className="min-h-screen flex flex-col bg-ivory">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:bg-jade-800 focus:px-4 focus:py-3 focus:text-ivory sf-caps text-xs"
+      >
+        Skip to content
+      </a>
+      <PromotionalBar initialData={promoBar} codOffered={codOffered} />
       <LuxuryNavbar onMobileMenuToggle={() => setIsMobileMenuOpen(true)} categories={categories} />
       {showVerificationBanner && <EmailVerificationBanner />}
       {/* Also the phone's bottom navigation bar, so it is always mounted */}
-      <MobileNav
-        isOpen={isMobileMenuOpen}
-        onClose={() => setIsMobileMenuOpen(false)}
-      />
-      <main className="flex-1">{children}</main>
-      <Footer />
+      <MobileNav isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} categories={categories} />
+      <main id="main" className="flex-1">
+        <PageTransition>{children}</PageTransition>
+      </main>
+      <Footer categories={categories} />
     </div>
   );
 }

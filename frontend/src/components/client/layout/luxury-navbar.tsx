@@ -1,28 +1,18 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { m, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '@/store/auth-store';
 import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
-import {
-  Search,
-  ShoppingCart,
-  Heart,
-  User,
-  LogOut,
-  Package,
-  Settings,
-  ChevronDown,
-  Menu,
-} from 'lucide-react';
-import { navbarVariants } from '@/lib/animations';
+import { Search, ShoppingBag, Heart, User, LogOut, Package, Settings, ChevronDown, Menu } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import type { Category } from '@/types';
+import { Wordmark } from '@/components/emerald/wordmark';
 
-// The Shop menu, cart drawer and search dialog are loaded the first time they are opened: none
+// The Shop menu, bag drawer and search dialog are loaded the first time they are opened: none
 // of them is visible when a page loads, so their code is not part of its first download
 const MegaMenu = dynamic(() => import('./mega-menu').then((mod) => mod.MegaMenu));
 const CartDrawer = dynamic(() => import('@/components/client/cart/cart-drawer').then((mod) => mod.CartDrawer));
@@ -30,7 +20,7 @@ const SearchDialog = dynamic(() => import('@/components/client/search/search-dia
 
 interface LuxuryNavbarProps {
   onMobileMenuToggle?: () => void;
-  /** The categories the page came with, for the Shop menu; undefined when they load on opening. */
+  /** The categories the page came with, for the Shop menu and nav row; undefined when they load on opening. */
   categories?: Category[];
 }
 
@@ -41,47 +31,61 @@ function useLatch(value: boolean): boolean {
   return latched || value;
 }
 
+const ICON = { strokeWidth: 1.4, 'aria-hidden': true } as const;
+
+const navLink =
+  'sf-caps text-[0.8125rem] text-jade-800 py-1 bg-[linear-gradient(var(--color-gilt-500),var(--color-gilt-500))] bg-no-repeat bg-[length:0%_1px] bg-[position:50%_100%] hover:bg-[length:100%_1px] transition-[background-size] duration-300';
+
+/**
+ * The storefront header (Emerald Darbar): on a desktop a search field, the centred wordmark and
+ * the account, wishlist and bag icons, with the navigation on a row of its own between gold
+ * hairlines; on a phone a compact bar (menu, wordmark, search, bag) that stays at the top.
+ */
 export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, isAuthenticated, logout } = useAuthStore();
   const { items: cartItems } = useCartStore();
   const { items: wishlistItems } = useWishlistStore();
-  
-  const [scrolled, setScrolled] = useState(false);
+
   const [shopMenuOpen, setShopMenuOpen] = useState(false);
+  const [pagesOpen, setPagesOpen] = useState(false);
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  // Whether the cart drawer and search dialog have been opened yet (see the dynamic imports)
+  // Whether the bag drawer and search dialog have been opened yet (see the dynamic imports)
   const cartDrawerUsed = useLatch(cartDrawerOpen);
   const searchUsed = useLatch(searchOpen);
+  const shopButtonRef = useRef<HTMLButtonElement>(null);
 
   // The header stays mounted across pages (it lives in the store layout), so whatever it had
-  // open closes when the page changes, as it did when every page mounted its own header
+  // open closes when the page changes
   const [shownPath, setShownPath] = useState(pathname);
   if (pathname !== shownPath) {
     setShownPath(pathname);
     setShopMenuOpen(false);
+    setPagesOpen(false);
     setCartDrawerOpen(false);
     setShowProfileMenu(false);
     setSearchOpen(false);
   }
 
+  // Escape closes the desktop menus and gives focus back to the Shop button
+  useEffect(() => {
+    if (!shopMenuOpen && !pagesOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (shopMenuOpen) shopButtonRef.current?.focus();
+      setShopMenuOpen(false);
+      setPagesOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [shopMenuOpen, pagesOpen]);
+
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
   const wishlistCount = wishlistItems.length;
-
-  // Detect scroll
-  useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 50);
-    };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  // Check if on hero page
-  const isOnHeroPage = pathname === '/';
+  const navCategories = (categories ?? []).filter((c) => c.isActive !== false).slice(0, 3);
 
   const handleLogout = () => {
     logout();
@@ -89,138 +93,62 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
     router.push('/');
   };
 
+  // The visible count is part of the name (WCAG label-in-name)
+  const bagLabel = cartCount > 0 ? `Bag, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'Bag';
+
   return (
     <>
-      <m.header
-        className="sticky top-0 left-0 right-0 z-50 border-b transition-all duration-elegant"
-        initial={false}
-        animate={scrolled || !isOnHeroPage ? 'solid' : 'transparent'}
-        variants={navbarVariants}
-      >
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 sm:h-20 items-center justify-between">
-            {/* Mobile Menu Button */}
+      <header className="sticky top-0 z-50 bg-ivory/95 backdrop-blur-[6px] border-b border-rule lg:static lg:bg-ivory lg:backdrop-blur-none lg:border-b-0">
+        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-16">
+          {/* Phone bar */}
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center h-[60px] lg:hidden">
             <button
               onClick={onMobileMenuToggle}
-              className="lg:hidden p-2 hover:bg-gray-100 rounded-md transition-colors flex-shrink-0"
+              className="-ml-2 h-11 w-11 inline-flex items-center justify-center text-jade-800"
               aria-label="Open menu"
             >
-              <Menu className="h-6 w-6 text-gray-900" />
+              <Menu className="h-6 w-6" {...ICON} />
             </button>
-
-            {/* Left Navigation */}
-            <nav className="hidden lg:flex items-center gap-8">
-              <Link
-                href="/"
-                className="text-sm font-medium text-neutral-700 hover:text-neutral-900 transition-colors uppercase tracking-wider"
-              >
-                Home
-              </Link>
-              
-              <button
-                className="relative flex items-center gap-1 text-sm font-medium text-neutral-700 hover:text-neutral-900 transition-colors uppercase tracking-wider"
-                onMouseEnter={() => setShopMenuOpen(true)}
-              >
-                Shop
-                <ChevronDown className={`h-4 w-4 transition-transform ${shopMenuOpen ? 'rotate-180' : ''}`} />
-              </button>
-
-              <div className="relative group">
-                <button className="flex items-center gap-1 text-sm font-medium text-neutral-700 hover:text-neutral-900 transition-colors uppercase tracking-wider">
-                  Pages
-                  <ChevronDown className="h-4 w-4 transition-transform group-hover:rotate-180" />
-                </button>
-                
-                {/* Simple Dropdown */}
-                <div className="absolute left-0 top-full pt-4 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300">
-                  <m.div 
-                    className="glass rounded-luxury shadow-elegant py-3 px-2 min-w-[160px]"
-                    initial={{ y: -10, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ duration: 0.3 }}
-                  >
-                    <Link href="/about" className="block px-4 py-2 text-sm text-charcoal-800 hover:text-champagne-600 hover:bg-champagne-50 rounded-soft transition-elegant">
-                      About Us
-                    </Link>
-                    <Link href="/faq" className="block px-4 py-2 text-sm text-charcoal-800 hover:text-champagne-600 hover:bg-champagne-50 rounded-soft transition-elegant">
-                      FAQ
-                    </Link>
-                  </m.div>
-                </div>
-              </div>
-
-              <Link
-                href="/contact"
-                className="text-sm font-medium text-neutral-700 hover:text-neutral-900 transition-colors uppercase tracking-wider"
-              >
-                Contact
-              </Link>
-            </nav>
-
-            {/* Center Logo */}
-            <Link href="/" className="absolute left-1/2 -translate-x-1/2 group">
-              <m.h1 
-                className="font-display text-xl sm:text-2xl lg:text-3xl font-light text-gray-900 uppercase tracking-widest"
-                whileHover={{ opacity: 0.7 }}
-                transition={{ duration: 0.2 }}
-              >
-                Vasukriti
-              </m.h1>
-            </Link>
-
-            {/* Right Actions */}
-            <div className="flex items-center gap-2 sm:gap-4 lg:gap-6">              {/* Search */}
+            <Wordmark size="sm" />
+            <div className="flex justify-end items-center -mr-2">
               <button
                 onClick={() => setSearchOpen(true)}
-                className="p-2 hover:opacity-60 transition-opacity touch-target"
+                className="h-11 w-11 inline-flex items-center justify-center text-jade-800"
                 aria-label="Search"
               >
-                <Search className="h-5 w-5 text-gray-900" />
+                <Search className="h-[22px] w-[22px]" {...ICON} />
               </button>
+              <BagButton label={bagLabel} count={cartCount} onClick={() => setCartDrawerOpen(true)} />
+            </div>
+          </div>
 
-              {/* Wishlist - Hidden on mobile */}
-              <Link
-                href="/account/wishlist"
-                className="hidden sm:flex relative p-2 hover:opacity-60 transition-opacity touch-target"
-                aria-label="Wishlist"
-              >
-                <Heart className="h-5 w-5 text-gray-900" />
-                {wishlistCount > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-600 text-[11px] font-bold text-white z-10 border border-white">
-                    {wishlistCount}
-                  </span>
-                )}
-              </Link>
-
-              {/* Cart */}
+          {/* Desktop: search, wordmark, account */}
+          <div className="hidden lg:grid grid-cols-[1fr_auto_1fr] items-center pt-6">
+            <div>
               <button
-                onClick={() => setCartDrawerOpen(true)}
-                className="relative p-2 hover:opacity-60 transition-opacity touch-target"
-                // The visible count is part of the name (WCAG label-in-name)
-                aria-label={cartCount > 0 ? `Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'Cart'}
+                onClick={() => setSearchOpen(true)}
+                className="flex w-[300px] items-center gap-2.5 border border-rule bg-paper px-3.5 py-2.5 text-left text-sm text-ink-muted hover:border-[#cdbb97] transition-colors"
               >
-                <ShoppingCart className="h-5 w-5 text-gray-900" />
-                {cartCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-neutral-900 text-[10px] font-bold text-white">
-                    {cartCount}
-                  </span>
-                )}
+                <Search className="h-5 w-5 text-ink-muted" {...ICON} />
+                <span>Search bangles, earrings, gifts…</span>
               </button>
+            </div>
 
-              {/* Profile/Auth - Hidden on mobile */}
+            <Wordmark size="lg" />
+
+            <div className="flex items-center justify-end gap-2">
               {isAuthenticated ? (
-                <div className="relative hidden lg:block">
+                <div className="relative">
                   <button
                     onClick={() => setShowProfileMenu(!showProfileMenu)}
-                    className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-full transition-colors"
+                    className="flex h-11 items-center gap-2 px-2 text-jade-800"
+                    aria-expanded={showProfileMenu}
                     // The visible first name is part of the name (WCAG label-in-name)
                     aria-label={`${user?.fullName.split(' ')[0] ?? ''} profile menu`.trim()}
                   >
-                    <User className="h-5 w-5 text-gray-900" />
-                    <span className="hidden md:block text-sm font-medium text-gray-900">
-                      {user?.fullName.split(' ')[0]}
-                    </span>
-                    <ChevronDown className={`h-4 w-4 text-gray-900 transition-transform hidden md:block ${showProfileMenu ? 'rotate-180' : ''}`} />
+                    <User className="h-[21px] w-[21px]" {...ICON} />
+                    <span className="text-sm">{user?.fullName.split(' ')[0]}</span>
+                    <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showProfileMenu ? 'rotate-180' : ''}`} {...ICON} />
                   </button>
 
                   <AnimatePresence>
@@ -228,57 +156,39 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
                       <>
                         <button
                           type="button"
-                          className="fixed inset-0 z-30" 
+                          className="fixed inset-0 z-30 cursor-default"
                           onClick={() => setShowProfileMenu(false)}
                           onKeyDown={(e) => e.key === 'Escape' && setShowProfileMenu(false)}
                           aria-label="Close menu"
                         />
                         <m.div
-                          initial={{ opacity: 0, y: -10 }}
+                          initial={{ opacity: 0, y: -6 }}
                           animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -10 }}
-                          className="absolute right-0 top-full mt-4 z-40 glass rounded-luxury shadow-elegant py-3 px-2 min-w-[200px]"
+                          exit={{ opacity: 0, y: -6 }}
+                          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                          className="absolute right-0 top-full mt-2 z-40 w-60 sf-panel shadow-[0_18px_40px_-24px_rgb(6_28_21/0.45)] py-2"
                         >
-                          <div className="px-4 py-3 border-b border-champagne-200">
-                            <p className="text-sm font-medium text-charcoal-900">{user?.fullName}</p>
-                            <p className="text-xs text-charcoal-600">{user?.email}</p>
+                          <div className="px-4 py-3 border-b border-rule">
+                            <p className="font-display text-base text-jade-800">{user?.fullName}</p>
+                            <p className="text-xs text-ink-muted break-all">{user?.email}</p>
                           </div>
-                          
-                          <Link
-                            href="/account/orders"
-                            className="flex items-center gap-3 px-4 py-2 text-sm text-charcoal-800 hover:bg-champagne-50 rounded-soft transition-elegant"
-                            onClick={() => setShowProfileMenu(false)}
-                          >
-                            <Package className="h-4 w-4" />
+                          <MenuLink href="/account/orders" onClick={() => setShowProfileMenu(false)} icon={<Package className="h-4 w-4" {...ICON} />}>
                             My Orders
-                          </Link>
-                          
-                          <Link
-                            href="/account/profile"
-                            className="flex items-center gap-3 px-4 py-2 text-sm text-charcoal-800 hover:bg-champagne-50 rounded-soft transition-elegant"
-                            onClick={() => setShowProfileMenu(false)}
-                          >
-                            <Settings className="h-4 w-4" />
+                          </MenuLink>
+                          <MenuLink href="/account/profile" onClick={() => setShowProfileMenu(false)} icon={<Settings className="h-4 w-4" {...ICON} />}>
                             Settings
-                          </Link>
-                          
+                          </MenuLink>
                           {user?.role === 'admin' && (
-                            <Link
-                              href="/admin"
-                              className="flex items-center gap-3 px-4 py-2 text-sm text-emerald-600 hover:bg-emerald-50 rounded-soft transition-elegant"
-                              onClick={() => setShowProfileMenu(false)}
-                            >
-                              <Settings className="h-4 w-4" />
+                            <MenuLink href="/admin" onClick={() => setShowProfileMenu(false)} icon={<Settings className="h-4 w-4" {...ICON} />}>
                               Admin Panel
-                            </Link>
+                            </MenuLink>
                           )}
-                          
-                          <div className="border-t border-champagne-200 mt-2 pt-2">
+                          <div className="border-t border-rule mt-2 pt-2">
                             <button
                               onClick={handleLogout}
-                              className="flex w-full items-center gap-3 px-4 py-2 text-sm text-maroon-600 hover:bg-maroon-50 rounded-soft transition-elegant"
+                              className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-ruby hover:bg-ivory transition-colors"
                             >
-                              <LogOut className="h-4 w-4" />
+                              <LogOut className="h-4 w-4" {...ICON} />
                               Logout
                             </button>
                           </div>
@@ -288,34 +198,143 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
                   </AnimatePresence>
                 </div>
               ) : (
-                <Link
-                  href="/login"
-                  className="hidden lg:inline-flex items-center gap-2 px-6 py-2 bg-neutral-900 text-white text-xs font-medium uppercase tracking-wider hover:bg-neutral-800 transition-colors"
-                >
-                  <User className="h-4 w-4" />
-                  Login
+                <Link href="/login" className="h-11 w-11 inline-flex items-center justify-center text-jade-800" aria-label="Sign in">
+                  <User className="h-[21px] w-[21px]" {...ICON} />
                 </Link>
               )}
 
+              <Link
+                href="/account/wishlist"
+                className="relative h-11 w-11 inline-flex items-center justify-center text-jade-800"
+                aria-label={wishlistCount > 0 ? `Wishlist, ${wishlistCount} saved` : 'Wishlist'}
+              >
+                <Heart className="h-[21px] w-[21px]" {...ICON} />
+                {wishlistCount > 0 && <Count value={wishlistCount} />}
+              </Link>
+
+              <BagButton label={bagLabel} count={cartCount} onClick={() => setCartDrawerOpen(true)} />
             </div>
           </div>
+
+          {/* Desktop navigation row */}
+          <nav
+            aria-label="Main"
+            className="relative hidden lg:flex items-center justify-center gap-11 mt-6 py-4 border-y border-rule"
+            onMouseLeave={() => setShopMenuOpen(false)}
+          >
+            <button
+              ref={shopButtonRef}
+              className={`${navLink} inline-flex items-center gap-1.5`}
+              onMouseEnter={() => {
+                setShopMenuOpen(true);
+                setPagesOpen(false);
+              }}
+              onClick={() => setShopMenuOpen((open) => !open)}
+              aria-expanded={shopMenuOpen}
+            >
+              Shop
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-300 ${shopMenuOpen ? 'rotate-180' : ''}`} {...ICON} />
+            </button>
+            <Link href="/shop?sort=-createdAt" className={navLink} onMouseEnter={() => setShopMenuOpen(false)}>
+              New arrivals
+            </Link>
+            {navCategories.map((category) => (
+              <Link
+                key={category._id}
+                href={`/shop?category=${category.slug}`}
+                className={navLink}
+                onMouseEnter={() => setShopMenuOpen(false)}
+              >
+                {category.name}
+              </Link>
+            ))}
+            <Link href="/shop?minPrice=0&maxPrice=1000" className={navLink} onMouseEnter={() => setShopMenuOpen(false)}>
+              Gifts under ₹1,000
+            </Link>
+            <div
+              className="relative"
+              onMouseEnter={() => {
+                setPagesOpen(true);
+                setShopMenuOpen(false);
+              }}
+              onMouseLeave={() => setPagesOpen(false)}
+            >
+              <button
+                className={`${navLink} inline-flex items-center gap-1.5`}
+                onClick={() => setPagesOpen((open) => !open)}
+                aria-expanded={pagesOpen}
+              >
+                About
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-300 ${pagesOpen ? 'rotate-180' : ''}`} {...ICON} />
+              </button>
+              <div
+                className={`absolute left-1/2 -translate-x-1/2 top-full pt-4 z-40 transition-[opacity,transform,visibility] duration-200 ${
+                  pagesOpen ? 'opacity-100 visible translate-y-0' : 'opacity-0 invisible -translate-y-1'
+                }`}
+              >
+                <div className="sf-panel shadow-[0_18px_40px_-24px_rgb(6_28_21/0.45)] py-2 w-48">
+                  <MenuLink href="/about" onClick={() => setPagesOpen(false)}>About Us</MenuLink>
+                  <MenuLink href="/faq" onClick={() => setPagesOpen(false)}>FAQ</MenuLink>
+                  <MenuLink href="/contact" onClick={() => setPagesOpen(false)}>Contact</MenuLink>
+                </div>
+              </div>
+            </div>
+
+            <AnimatePresence>
+              {shopMenuOpen && <MegaMenu onClose={() => setShopMenuOpen(false)} initialCategories={categories} />}
+            </AnimatePresence>
+          </nav>
         </div>
-      </m.header>
+      </header>
 
-      {/* Mega Menu */}
-      <AnimatePresence>
-        {shopMenuOpen && (
-          <MegaMenu onClose={() => setShopMenuOpen(false)} initialCategories={categories} />
-        )}
-      </AnimatePresence>
-
-      {/* Cart Drawer: mounted from its first opening on (then it can animate open and closed) */}
+      {/* Bag drawer: mounted from its first opening on (then it can animate open and closed) */}
       {cartDrawerUsed && <CartDrawer open={cartDrawerOpen} onOpenChange={setCartDrawerOpen} />}
 
-      {/* Search Dialog */}
-      {/* Keyed by page: each page starts the dialog afresh (empty query, recent searches re-read),
-          as it did when every page mounted its own header */}
+      {/* Keyed by page: each page starts the dialog afresh (empty query, recent searches re-read) */}
       {searchUsed && <SearchDialog key={pathname} open={searchOpen} onOpenChange={setSearchOpen} />}
     </>
+  );
+}
+
+function Count({ value }: { readonly value: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute right-0.5 top-0.5 min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center rounded-full bg-jade-800 text-[10px] font-bold text-ivory ring-2 ring-ivory"
+    >
+      {value}
+    </span>
+  );
+}
+
+function BagButton({ label, count, onClick }: { readonly label: string; readonly count: number; readonly onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="relative h-11 w-11 inline-flex items-center justify-center text-jade-800" aria-label={label}>
+      <ShoppingBag className="h-[22px] w-[22px]" {...ICON} />
+      {count > 0 && <Count value={count} />}
+    </button>
+  );
+}
+
+function MenuLink({
+  href,
+  onClick,
+  icon,
+  children,
+}: {
+  readonly href: string;
+  readonly onClick: () => void;
+  readonly icon?: React.ReactNode;
+  readonly children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      className="flex items-center gap-3 px-4 py-2.5 text-sm text-ink hover:bg-ivory hover:text-jade-800 transition-colors"
+    >
+      {icon}
+      {children}
+    </Link>
   );
 }

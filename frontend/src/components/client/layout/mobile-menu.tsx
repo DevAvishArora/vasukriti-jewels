@@ -2,39 +2,18 @@
 
 import Link from 'next/link';
 import { useAuthStore } from '@/store/auth-store';
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
-import {
-  Heart,
-  User,
-  Package,
-  MapPin,
-  Settings,
-  LogOut,
-  ChevronRight,
-  Sparkles,
-} from 'lucide-react';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Heart, User, Package, MapPin, Settings, LogOut, ChevronRight, LayoutDashboard } from 'lucide-react';
 import type { MobileNavProps } from './mobile-nav';
 
-const categories = [
-  { name: 'All Products', href: '/shop' },
-  // Slugs of the store's categories (GET /categories); there is no pendants category
-  { name: 'Bangle Bracelets', href: '/shop?category=bangle-bracelets' },
-  { name: 'Bracelets', href: '/shop?category=bracelets' },
-  { name: 'Earrings', href: '/shop?category=earrings' },
-  { name: 'Necklaces', href: '/shop?category=necklace' },
-  { name: 'Rings', href: '/shop?category=rings' },
-];
+const ICON = { strokeWidth: 1.4, 'aria-hidden': true, className: 'h-[18px] w-[18px] text-gilt-700' } as const;
 
 /**
  * The phone's slide-out menu. MobileNav loads it the first time the menu is opened, so its code
- * (and the dialog library under the sheet) is not part of any page's first download.
+ * (and the dialog library under the sheet) is not part of any page's first download. The
+ * categories are the shop's own, from the API.
  */
-export function MobileMenu({ isOpen, onClose }: MobileNavProps) {
+export function MobileMenu({ isOpen, onClose, categories = [] }: MobileNavProps) {
   const { user, isAuthenticated, logout } = useAuthStore();
 
   const handleLogout = () => {
@@ -42,176 +21,110 @@ export function MobileMenu({ isOpen, onClose }: MobileNavProps) {
     onClose();
   };
 
+  const shopLinks = [
+    { name: 'All Products', href: '/shop' },
+    ...categories.filter((c) => c.isActive !== false).map((c) => ({ name: c.name, href: `/shop?category=${c.slug}` })),
+  ];
+
+  const row = 'flex items-center justify-between py-3 border-b border-rule/70 font-display text-[1.15rem] text-jade-800';
+  const accountRow = 'flex items-center gap-3 py-2.5 text-[0.95rem] text-ink';
+
   return (
-          <Sheet open={isOpen} onOpenChange={onClose}>
-      <SheetContent side="left" className="w-80 p-0 bg-white">
-        <SheetHeader className="border-b px-6 py-4">
-          <SheetTitle className="text-left font-playfair text-xl text-[#7e1219]">
-            Vasukriti
-          </SheetTitle>
+    <Sheet open={isOpen} onOpenChange={onClose}>
+      <SheetContent side="left" className="sf w-[86%] max-w-sm p-0 gap-0 bg-ivory border-r-0">
+        <SheetHeader className="sf-jade on-jade px-6 pt-7 pb-6 text-left">
+          <SheetTitle className="font-display text-[1.9rem] font-medium leading-none text-gilt-300">Vasukriti</SheetTitle>
+          <SheetDescription className="sf-caps text-[0.6rem] tracking-[0.5em] text-gilt-500">Jewels</SheetDescription>
         </SheetHeader>
 
-        <div className="flex flex-col h-[calc(100vh-80px)]">
-          <div className="flex-1 overflow-y-auto py-4">
-            {/* User Section */}
-            {isAuthenticated && user ? (
-              <div className="px-6 py-4 bg-red-50 mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#7e1219] text-white font-semibold">
-                    {user.fullName.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="font-semibold text-gray-900">
-                      {user.fullName}
-                    </p>
-                    <p className="text-sm text-gray-600">{user.email}</p>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="px-6 mb-4">
-                <div className="flex gap-2">
-                  <Link
-                    href="/login"
-                    className="flex-1 px-4 py-2 text-center text-sm font-medium border border-[#7e1219] text-[#7e1219] rounded-md hover:bg-red-50 transition-colors"
-                    onClick={onClose}
-                  >
-                    Login
-                  </Link>
-                  <Link
-                    href="/register"
-                    className="flex-1 px-4 py-2 text-center text-sm font-medium bg-[#7e1219] text-white rounded-md hover:bg-[#6b0f15] transition-colors"
-                    onClick={onClose}
-                  >
-                    Sign Up
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            {/* Categories */}
-            <div className="px-6 mb-4">
-              <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500">
-                Shop by Category
-              </h3>
-              <nav className="space-y-1">
-                {categories.map((category) => (
-                  <Link
-                    key={category.href}
-                    href={category.href}
-                    className="flex items-center justify-between px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-100 transition-colors"
-                    onClick={onClose}
-                  >
-                    <span>{category.name}</span>
-                    <ChevronRight className="h-4 w-4 text-gray-400" />
-                  </Link>
-                ))}
-              </nav>
+        <div className="flex-1 overflow-y-auto px-6 pb-8">
+          {isAuthenticated && user ? (
+            <div className="flex items-center gap-3 py-5 border-b border-rule">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full border border-gilt-500 font-display text-lg text-jade-800">
+                {user.fullName.charAt(0).toUpperCase()}
+              </span>
+              <span className="min-w-0">
+                <span className="block font-display text-lg text-jade-800 truncate">{user.fullName}</span>
+                <span className="block text-sm text-ink-muted truncate">{user.email}</span>
+              </span>
             </div>
-
-            {/* Account Links */}
-            {isAuthenticated && user && (
-              <div className="px-6 mb-4">
-                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500">
-                  My Account
-                </h3>
-                <nav className="space-y-1">
-                  <Link
-                    href="/account"
-                    className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-100 transition-colors"
-                    onClick={onClose}
-                  >
-                    <User className="h-5 w-5" />
-                    <span>Profile</span>
-                  </Link>
-                  <Link
-                    href="/account/orders"
-                    className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-100 transition-colors"
-                    onClick={onClose}
-                  >
-                    <Package className="h-5 w-5" />
-                    <span>My Orders</span>
-                  </Link>
-                  <Link
-                    href="/account/wishlist"
-                    className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-100 transition-colors"
-                    onClick={onClose}
-                  >
-                    <Heart className="h-5 w-5" />
-                    <span>Wishlist</span>
-                  </Link>
-                  <Link
-                    href="/account/addresses"
-                    className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-100 transition-colors"
-                    onClick={onClose}
-                  >
-                    <MapPin className="h-5 w-5" />
-                    <span>Addresses</span>
-                  </Link>
-                  <Link
-                    href="/account/profile"
-                    className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-100 transition-colors"
-                    onClick={onClose}
-                  >
-                    <Settings className="h-5 w-5" />
-                    <span>Settings</span>
-                  </Link>
-                  {user.role === 'admin' && (
-                    <Link
-                      href="/admin"
-                      className="flex items-center gap-3 px-3 py-2 text-sm font-medium bg-red-50 text-[#7e1219] rounded-md hover:bg-red-100 transition-colors"
-                      onClick={onClose}
-                    >
-                      <Sparkles className="h-5 w-5" />
-                      <span>Admin Dashboard</span>
-                    </Link>
-                  )}
-                </nav>
-              </div>
-            )}
-
-            {/* Other Links */}
-            <div className="px-6">
-              <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500">
-                Help & Support
-              </h3>
-              <nav className="space-y-1">
-                <Link
-                  href="/about"
-                  className="block px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-100 transition-colors"
-                  onClick={onClose}
-                >
-                  About Us
-                </Link>
-                <Link
-                  href="/contact"
-                  className="block px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-100 transition-colors"
-                  onClick={onClose}
-                >
-                  Contact Us
-                </Link>
-                <Link
-                  href="/faq"
-                  className="block px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-100 transition-colors"
-                  onClick={onClose}
-                >
-                  FAQs
-                </Link>
-              </nav>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 py-5">
+              <Link href="/login" className="sf-btn sf-btn-line sf-btn-sm" onClick={onClose}>
+                Login
+              </Link>
+              <Link href="/register" className="sf-btn sf-btn-jade sf-btn-sm" onClick={onClose}>
+                Sign Up
+              </Link>
             </div>
-          </div>
+          )}
 
-          {/* Logout Button */}
+          <h3 className="sf-eyebrow mt-4 mb-1">Shop by category</h3>
+          <nav aria-label="Shop by category">
+            {shopLinks.map((link) => (
+              <Link key={link.href} href={link.href} className={row} onClick={onClose}>
+                <span>{link.name}</span>
+                <ChevronRight className="h-4 w-4 text-gilt-500" strokeWidth={1.4} aria-hidden="true" />
+              </Link>
+            ))}
+            <Link href="/shop?minPrice=0&maxPrice=1000" className={row} onClick={onClose}>
+              <span>Gifts under ₹1,000</span>
+              <ChevronRight className="h-4 w-4 text-gilt-500" strokeWidth={1.4} aria-hidden="true" />
+            </Link>
+          </nav>
+
+          {isAuthenticated && user && (
+            <>
+              <h3 className="sf-eyebrow mt-8 mb-2">My account</h3>
+              <nav aria-label="My account">
+                <Link href="/account" className={accountRow} onClick={onClose}>
+                  <User {...ICON} />
+                  Profile
+                </Link>
+                <Link href="/account/orders" className={accountRow} onClick={onClose}>
+                  <Package {...ICON} />
+                  My Orders
+                </Link>
+                <Link href="/account/wishlist" className={accountRow} onClick={onClose}>
+                  <Heart {...ICON} />
+                  Wishlist
+                </Link>
+                <Link href="/account/addresses" className={accountRow} onClick={onClose}>
+                  <MapPin {...ICON} />
+                  Addresses
+                </Link>
+                <Link href="/account/profile" className={accountRow} onClick={onClose}>
+                  <Settings {...ICON} />
+                  Settings
+                </Link>
+                {user.role === 'admin' && (
+                  <Link href="/admin" className={accountRow} onClick={onClose}>
+                    <LayoutDashboard {...ICON} />
+                    Admin Dashboard
+                  </Link>
+                )}
+              </nav>
+            </>
+          )}
+
+          <h3 className="sf-eyebrow mt-8 mb-2">Help</h3>
+          <nav aria-label="Help">
+            <Link href="/about" className={accountRow} onClick={onClose}>
+              About Us
+            </Link>
+            <Link href="/contact" className={accountRow} onClick={onClose}>
+              Contact Us
+            </Link>
+            <Link href="/faq" className={accountRow} onClick={onClose}>
+              FAQs
+            </Link>
+          </nav>
+
           {isAuthenticated && (
-            <div className="border-t p-4">
-              <button
-                onClick={handleLogout}
-                className="flex w-full items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-red-600 border border-red-600 rounded-md hover:bg-red-50 transition-colors"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>Logout</span>
-              </button>
-            </div>
+            <button onClick={handleLogout} className="sf-btn sf-btn-line sf-btn-sm w-full mt-8">
+              <LogOut className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
+              Logout
+            </button>
           )}
         </div>
       </SheetContent>
