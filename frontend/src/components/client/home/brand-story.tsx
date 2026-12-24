@@ -1,16 +1,15 @@
 'use client';
 
-import { m } from 'framer-motion';
 import Image from 'next/image';
 import { loaderFor } from '@/lib/image-loader';
 import Link from 'next/link';
-import { ArrowRight, Award, Gem, Shield, Star, Heart, Sparkles, Crown, CheckCircle } from 'lucide-react';
+import { Award, Gem, Shield, Star, Heart, Sparkles, Crown, CheckCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import axiosInstance from '@/lib/axios';
 import { brandStoryFrom } from '@/lib/storefront-payloads';
 
 // Icon mapping for features
-const iconMap: any = {
+const iconMap: Record<string, LucideIcon> = {
   Gem,
   Shield,
   Award,
@@ -21,17 +20,9 @@ const iconMap: any = {
   CheckCircle,
 };
 
-const features = [
-  {
-    icon: Gem,
-    title: 'Handcrafted Excellence',
-    description: 'Every piece meticulously crafted by master artisans',
-  },
-  {
-    icon: Award,
-    title: 'Heritage Design',
-    description: 'Traditional craftsmanship meets modern elegance',
-  },
+const features: NonNullable<BrandStoryData['features']> = [
+  { icon: 'Gem', title: 'Handcrafted Excellence', description: 'Every piece meticulously crafted by master artisans' },
+  { icon: 'Award', title: 'Heritage Design', description: 'Traditional craftsmanship meets modern elegance' },
 ];
 
 export interface BrandStoryData {
@@ -84,101 +75,64 @@ export function BrandStory({ initialData }: BrandStoryProps) {
   const displayFeatures = displayData.features || features;
 
   return (
-    <section className="relative overflow-hidden" style={{ backgroundColor: '#1a1a1a' }}>
-      <div className="container mx-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-2">
-          {/* Left Side - Image */}
-          <m.div
-            initial={{ opacity: 0, x: -50 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-            className="relative h-[500px] lg:h-[700px]"
-          >
-            <div className="absolute inset-0 bg-gradient-to-br from-gray-800 to-gray-900">
-              <Image
-                src={displayData.image}
-                loader={loaderFor(displayData.image)}
-                alt="Vasukriti Craftsmanship"
-                fill
-                // Full width on phones, the left half of the section from lg up
-                sizes="(max-width: 1023px) 100vw, 50vw"
-                className="object-cover opacity-80"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-              />
+    <section aria-labelledby="story-heading" className="mx-auto max-w-[1440px] px-5 pt-20 sm:px-6 lg:px-16 lg:pt-28">
+      <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-20">
+        {/* The story's photograph in a tall mehrab, with a second hairline arch behind it */}
+        <div className="relative mx-auto w-full max-w-[440px]">
+          <div className="sf-arch-frame sf-reveal-arch relative aspect-[4/5] bg-ivory">
+            {/* Emerald behind the photograph, so the frame is never an empty ivory arch while it loads */}
+            <div className="sf-arch relative flex h-full items-center justify-center bg-jade-800">
+              <span aria-hidden="true" className="block h-3 w-3 rotate-45 bg-gilt-500" />
+              {displayData.image && (
+                <Image
+                  src={displayData.image}
+                  loader={loaderFor(displayData.image)}
+                  alt=""
+                  fill
+                  sizes="(max-width: 1023px) 90vw, 440px"
+                  className="object-cover"
+                />
+              )}
             </div>
-
-            <div className="absolute inset-0 opacity-10">
-              <div className="absolute inset-0" style={{
-                backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 35px, rgba(255,255,255,.05) 35px, rgba(255,255,255,.05) 70px)',
-              }} />
-            </div>
-
-            <div className="absolute top-8 left-8 right-8 bottom-8 border border-white/20" />
-          </m.div>
-
-          {/* Right Side - Content */}
-          <div className="flex items-center px-8 lg:px-16 py-16 lg:py-24">
-            <m.div
-              initial={{ opacity: 0, x: 50 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.6 }}
-              className="w-full"
-            >
-              <h2 className="text-4xl lg:text-5xl font-light mb-6 text-white">
-                {displayData.heading}
-              </h2>
-
-              <p className="text-base font-light text-gray-300 leading-relaxed mb-8">
-                {displayData.paragraph1}
-              </p>
-              <p className="text-sm font-light text-gray-400 leading-relaxed mb-12">
-                {displayData.paragraph2}
-              </p>
-
-              <div className="space-y-6 mb-12">
-                {displayFeatures.map((feature, idx) => {
-                  // Get icon from feature data or fallback to array icon
-                  const iconName = feature.icon || features[idx]?.icon;
-                  const Icon = iconMap[iconName as string] || Gem;
-                  return (
-                    <m.div
-                      key={feature.title}
-                      initial={{ opacity: 0, y: 20 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.4 }}
-                      className="flex items-start gap-4"
-                    >
-                      <div className="w-10 h-10 border border-gray-700 flex items-center justify-center flex-shrink-0 mt-1">
-                        <Icon className="h-4 w-4" style={{ color: '#7e1219' }} strokeWidth={1} />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-light text-white mb-1">
-                          {feature.title}
-                        </h3>
-                        <p className="text-xs font-light text-gray-400 uppercase tracking-wider">
-                          {feature.description}
-                        </p>
-                      </div>
-                    </m.div>
-                  );
-                })}
-              </div>
-
-              <Link
-                href={displayData.ctaLink || '/about'}
-                className="inline-flex items-center gap-3 px-8 py-4 text-sm font-light uppercase tracking-wider text-white hover:opacity-90 transition-opacity group"
-                style={{ backgroundColor: '#7e1219' }}
-              >
-                {displayData.ctaText || 'Discover Our Story'}
-                <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-              </Link>
-            </m.div>
           </div>
+        </div>
+
+        <div className="sf-reveal text-center lg:text-left">
+          <h2 id="story-heading" className="sf-title">
+            {displayData.heading}
+          </h2>
+          <div className="mt-5 flex justify-center lg:justify-start">
+            <div aria-hidden="true" className="sf-ornament justify-start! before:hidden">
+              <i />
+            </div>
+          </div>
+          <div className="mx-auto mt-6 max-w-[56ch] space-y-4 text-[1.02rem] leading-[1.8] text-ink lg:mx-0">
+            {displayData.paragraph1 && <p>{displayData.paragraph1}</p>}
+            {displayData.paragraph2 && <p className="text-ink-muted">{displayData.paragraph2}</p>}
+          </div>
+
+          {displayFeatures.length > 0 && (
+            <ul className="mx-auto mt-9 grid max-w-xl gap-6 text-left sm:grid-cols-2 lg:mx-0">
+              {displayFeatures.map((feature) => {
+                const Icon = (feature.icon && iconMap[feature.icon]) || Gem;
+                return (
+                  <li key={feature.title} className="flex gap-4">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gilt-500">
+                      <Icon className="h-5 w-5 text-gilt-700" strokeWidth={1.3} aria-hidden="true" />
+                    </span>
+                    <span>
+                      <span className="block font-display text-lg text-jade-800">{feature.title}</span>
+                      <span className="mt-1 block text-sm leading-relaxed text-ink-muted">{feature.description}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <Link href={displayData.ctaLink || '/about'} className="sf-btn sf-btn-line mt-10">
+            {displayData.ctaText || 'Discover Our Story'}
+          </Link>
         </div>
       </div>
     </section>

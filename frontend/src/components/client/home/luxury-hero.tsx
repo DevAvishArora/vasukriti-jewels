@@ -1,12 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { m, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
-import Image from 'next/image';
-import { loaderFor } from '@/lib/image-loader';
 import axiosInstance from '@/lib/axios-instance';
 import { heroesFrom } from '@/lib/storefront-payloads';
+import { ArchStage, type StagePhoto } from '@/components/emerald/arch-stage';
 
 interface HeroImage {
   url: string;
@@ -47,9 +45,39 @@ export interface HeroSection {
 interface LuxuryHeroProps {
   /** The slides as the server read them; undefined when it could not, and they load here. */
   readonly initialHeroes?: HeroSection[];
+  /** Product photographs that fill the arches a slide has no image for. */
+  readonly fallbackPhotos?: StagePhoto[];
 }
 
-export function LuxuryHero({ initialHeroes }: LuxuryHeroProps) {
+/** Shown when the CMS has no active hero: the approved Emerald Darbar line. */
+const BUILT_IN = {
+  subtitle: 'The enamel collection',
+  title: 'Heirloom colour, everyday ease.',
+  description: 'Handcrafted enamel bangles and gold-tone earrings, chosen for colour and priced for every day.',
+  cta: { text: 'Shop the collection', link: '/shop' },
+  secondaryCta: { text: 'Gifts under ₹1,000', link: '/shop?minPrice=0&maxPrice=1000' },
+};
+
+/**
+ * The title split at its first comma (or line break): the first clause in roman, the rest in
+ * gold italic, as "Heirloom colour, / everyday ease." A title with neither stays on one voice.
+ */
+export function splitTitle(title: string): [string, string] {
+  const text = title.trim();
+  const newline = text.indexOf('\n');
+  if (newline > 0) return [text.slice(0, newline).trim(), text.slice(newline + 1).trim()];
+  const comma = text.indexOf(',');
+  if (comma > 0 && comma < text.length - 1) return [text.slice(0, comma + 1), text.slice(comma + 1).trim()];
+  return [text, ''];
+}
+
+/**
+ * The home hero (Emerald Darbar): an emerald panel inside a gold hairline frame; the CMS title,
+ * description and buttons on the left, and a triptych of arched photographs on the right that
+ * leans towards the pointer (and turns in 3D on capable devices, arch-stage.tsx). On a phone
+ * the arches come first and the copy is centred under them.
+ */
+export function LuxuryHero({ initialHeroes, fallbackPhotos = [] }: LuxuryHeroProps) {
   const [heroes, setHeroes] = useState<HeroSection[]>(() => initialHeroes ?? []);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [loading, setLoading] = useState(initialHeroes === undefined);
@@ -70,216 +98,95 @@ export function LuxuryHero({ initialHeroes }: LuxuryHeroProps) {
     fetchHeroes();
   }, [initialHeroes]);
 
-  // Auto-advance slides if multiple heroes
-  useEffect(() => {
-    if (heroes.length <= 1) return;
+  const hero = heroes[currentSlide];
+  const subtitle = hero ? hero.subtitle : BUILT_IN.subtitle;
+  const [lead, tail] = splitTitle(hero ? hero.title : BUILT_IN.title);
+  const description = hero ? hero.description : BUILT_IN.description;
+  const primary = hero ? (hero.cta?.text ? hero.cta : null) : BUILT_IN.cta;
+  const secondary = hero ? (hero.secondaryCta?.text ? hero.secondaryCta : BUILT_IN.secondaryCta) : BUILT_IN.secondaryCta;
 
-    const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % heroes.length);
-    }, 5000);
-
-    return () => clearInterval(timer);
-  }, [heroes.length]);
-
-  const goToSlide = (index: number) => {
-    setCurrentSlide(index);
-  };
-
-  if (loading) {
-    return (
-      <div className="relative h-screen w-full bg-gray-100 flex items-center justify-center">
-        <div className="text-gray-500">Loading...</div>
-      </div>
-    );
-  }
-
-  if (heroes.length === 0) {
-    return null;
-  }
-
-  const currentHero = heroes[currentSlide];
-  const animation = currentHero.design.animation || 'fade';
-  const textAlign = currentHero.design.textAlignment || 'left';
-  const height = currentHero.design.height || '100vh';
-
-  // Animation variants
-  const getAnimationVariants = () => {
-    switch (animation) {
-      case 'slide':
-        return {
-          initial: { opacity: 0, y: 50 },
-          animate: { opacity: 1, y: 0 },
-          exit: { opacity: 0, y: -50 },
-        };
-      case 'zoom':
-        return {
-          initial: { opacity: 0, scale: 0.8 },
-          animate: { opacity: 1, scale: 1 },
-          exit: { opacity: 0, scale: 1.1 },
-        };
-      case 'fade':
-      default:
-        return {
-          initial: { opacity: 0 },
-          animate: { opacity: 1 },
-          exit: { opacity: 0 },
-        };
-    }
-  };
-
-  const variants = getAnimationVariants();
-
-  // Get text alignment classes
-  const getAlignmentClasses = () => {
-    switch (textAlign) {
-      case 'left':
-        return 'justify-start text-left';
-      case 'right':
-        return 'justify-end text-right';
-      case 'center':
-      default:
-        return 'justify-center text-center';
-    }
-  };
+  const photos: StagePhoto[] = [
+    ...(hero?.images ?? []).filter((image) => image?.url).map((image) => ({ url: image.url, alt: image.alt || hero.title })),
+    ...fallbackPhotos,
+  ].slice(0, 3);
 
   return (
-    <div className="relative w-full overflow-hidden" style={{ height }}>
-      {/* Background Image with Animation. initial={false}: the first slide is painted as the
-          server sent it (it is the page's largest image); only later slides fade in */}
-      <AnimatePresence mode="wait" initial={false}>
-        <m.div
-          key={`image-${currentSlide}`}
-          initial={{ opacity: 0, scale: 1.1 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.95 }}
-          transition={{ duration: 1, ease: 'easeInOut' }}
-          className="absolute inset-0 w-full h-full"
-        >
-          {currentHero.images[0]?.url && (
-            <Image
-              src={currentHero.images[0].url}
-              loader={loaderFor(currentHero.images[0].url)}
-              alt={currentHero.images[0].alt || currentHero.title}
-              fill
-              className="object-cover"
-              // Only the first slide is the page's LCP image: preload it, load the rest lazily
-              preload={currentSlide === 0}
-              fetchPriority={currentSlide === 0 ? 'high' : undefined}
-              sizes="100vw"
-            />
+    <section
+      aria-roledescription={heroes.length > 1 ? 'carousel' : undefined}
+      aria-label={heroes.length > 1 ? 'Featured collections' : undefined}
+      className="on-jade sf-jade sf-framed relative mx-2.5 mt-2.5 overflow-hidden lg:mx-16 lg:mt-7"
+    >
+      <div className="relative mx-auto grid max-w-[1312px] items-center gap-2 px-5 pb-12 pt-8 lg:min-h-[clamp(560px,44vw,660px)] lg:grid-cols-2 lg:gap-0 lg:px-0 lg:py-0">
+        {/* Copy: second on a phone, first on a desktop */}
+        <div key={`copy-${currentSlide}`} className="sf-hero-copy order-2 text-center lg:order-1 lg:pl-[clamp(48px,6.25vw,90px)] lg:pr-6 lg:text-left">
+          {subtitle && (
+            <p className="sf-eyebrow" style={{ '--i': 0 } as React.CSSProperties}>
+              {subtitle}
+            </p>
           )}
-        </m.div>
-      </AnimatePresence>
-
-      {/* Overlay */}
-      {currentHero.design.overlay.enabled && (
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{ backgroundColor: currentHero.design.overlay.color }}
-        />
-      )}
-
-      {/* Content */}
-      <div className="relative z-10 h-full flex items-center">
-        <div className="container mx-auto px-6 lg:px-12">
-          <div className={`max-w-3xl ${textAlign === 'center' ? 'mx-auto' : textAlign === 'right' ? 'ml-auto' : ''}`}>
-            <AnimatePresence mode="wait" initial={false}>
-              <m.div
-                key={`content-${currentSlide}`}
-                initial={variants.initial}
-                animate={variants.animate}
-                exit={variants.exit}
-                transition={{ duration: 0.6, delay: 0.2 }}
-                className={textAlign === 'center' ? 'text-center' : textAlign === 'right' ? 'text-right' : 'text-left'}
-              >
-                {/* Title */}
-                <h1 className="text-4xl md:text-5xl lg:text-7xl font-light text-white mb-6 leading-tight whitespace-pre-line">
-                  {currentHero.title}
-                </h1>
-
-                {/* Subtitle */}
-                {currentHero.subtitle && (
-                  <h2 className="text-xl md:text-2xl lg:text-3xl text-white/90 mb-4 font-light">
-                    {currentHero.subtitle}
-                  </h2>
-                )}
-
-                {/* Description */}
-                {currentHero.description && (
-                  <p className="text-base md:text-lg text-white/80 mb-8 max-w-2xl">
-                    {currentHero.description}
-                  </p>
-                )}
-
-                {/* CTA Buttons */}
-                <div className={`flex flex-wrap gap-4 ${textAlign === 'center' ? 'justify-center' : textAlign === 'right' ? 'justify-end' : 'justify-start'}`}>
-                  {currentHero.cta.text && (
-                    <Link
-                      href={currentHero.cta.link || '/shop'}
-                      className={`px-8 py-3 font-medium text-sm uppercase tracking-wider transition-all ${
-                        currentHero.cta.style === 'primary'
-                          ? 'text-white hover:opacity-90'
-                          : 'border-2 border-white text-white hover:bg-white hover:text-gray-900'
-                      }`}
-                      style={
-                        currentHero.cta.style === 'primary'
-                          ? { backgroundColor: '#7e1219' }
-                          : {}
-                      }
-                    >
-                      {currentHero.cta.text}
-                    </Link>
-                  )}
-
-                  {currentHero.secondaryCta.text && (
-                    <Link
-                      href={currentHero.secondaryCta.link || '/about'}
-                      className={`px-8 py-3 font-medium text-sm uppercase tracking-wider transition-all ${
-                        currentHero.secondaryCta.style === 'primary'
-                          ? 'text-white hover:opacity-90'
-                          : 'border-2 border-white text-white hover:bg-white hover:text-gray-900'
-                      }`}
-                      style={
-                        currentHero.secondaryCta.style === 'primary'
-                          ? { backgroundColor: '#7e1219' }
-                          : {}
-                      }
-                    >
-                      {currentHero.secondaryCta.text}
-                    </Link>
-                  )}
-                </div>
-
-                {/* Trust Indicators */}
-                {currentSlide === 0 && (
-                  <div className="mt-12 flex flex-wrap gap-6 text-xs uppercase tracking-wider text-white/70">
-                    <span>Secure Checkout</span>
-                  </div>
-                )}
-              </m.div>
-            </AnimatePresence>
+          <h1
+            className="mt-4 font-display font-normal leading-[1.05] tracking-[-0.015em] text-ivory text-[clamp(2.4rem,1.6rem+3.6vw,4.375rem)] lg:mt-5"
+            style={{ '--i': 1 } as React.CSSProperties}
+          >
+            {loading && !hero ? (
+              <span className="inline-block h-[1em] w-[8ch] bg-jade-700" aria-hidden="true" />
+            ) : (
+              <>
+                <span className={tail ? 'block' : undefined}>{tail ? `${lead} ` : lead}</span>
+                {tail && <em className="block italic text-gilt-300">{tail}</em>}
+              </>
+            )}
+          </h1>
+          {description && (
+            <p
+              className="mx-auto mt-5 max-w-[440px] text-[0.98rem] leading-[1.7] text-jade-200 lg:mx-0 lg:mt-6 lg:text-[1.0625rem]"
+              style={{ '--i': 2 } as React.CSSProperties}
+            >
+              {description}
+            </p>
+          )}
+          <div
+            className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center lg:mt-9 lg:justify-start lg:gap-4"
+            style={{ '--i': 3 } as React.CSSProperties}
+          >
+            {primary && (
+              <Link href={primary.link || '/shop'} className="sf-btn sf-btn-gilt w-full sm:w-auto">
+                {primary.text}
+              </Link>
+            )}
+            {secondary && (
+              <Link href={secondary.link || '/shop'} className="sf-btn sf-btn-line-gilt hidden sm:inline-flex">
+                {secondary.text}
+              </Link>
+            )}
           </div>
+
+          {heroes.length > 1 && (
+            <div className="mt-8 flex justify-center gap-3 lg:justify-start" role="group" aria-label="Choose a slide">
+              {heroes.map((h, index) => (
+                <button
+                  key={h._id}
+                  onClick={() => setCurrentSlide(index)}
+                  className="group flex h-8 w-8 items-center justify-center"
+                  aria-label={`Go to slide ${index + 1}`}
+                  aria-current={index === currentSlide ? 'true' : undefined}
+                >
+                  <span
+                    className={`block h-2 w-2 rotate-45 border border-gilt-500 transition-colors ${
+                      index === currentSlide ? 'bg-gilt-500' : 'bg-transparent group-hover:bg-gilt-500/50'
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* The arches */}
+        <div className="order-1 lg:order-2 lg:h-full lg:flex lg:items-center lg:pr-[clamp(24px,3vw,56px)]">
+          <ArchStage key={`stage-${currentSlide}`} photos={photos} />
         </div>
       </div>
-
-      {/* Slide Indicators */}
-      {heroes.length > 1 && (
-        <div className="absolute bottom-8 left-1/2 transform -translate-x-1/2 z-20 flex gap-3">
-          {heroes.map((_, index) => (
-            <button
-              key={index}
-              onClick={() => goToSlide(index)}
-              className={`transition-all duration-300 ${
-                index === currentSlide ? 'w-8 h-2 rounded-full' : 'w-2 h-2 rounded-full'
-              }`}
-              style={{
-                backgroundColor: index === currentSlide ? '#7e1219' : 'rgba(255,255,255,0.5)',
-              }}
-              aria-label={`Go to slide ${index + 1}`}
-            />
-          ))}
-        </div>
-      )}
-    </div>
+    </section>
   );
 }

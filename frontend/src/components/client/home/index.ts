@@ -5,5 +5,4 @@ export { LuxuryHero } from './luxury-hero';
 export { CategoryCards } from './category-cards';
 export { WhyChooseUs } from './why-choose-us';
 export { NewArrivals } from './new-arrivals';
-export { Newsletter } from './newsletter';
 export { BrandStory } from './brand-story';

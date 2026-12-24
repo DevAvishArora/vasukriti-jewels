@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Star, Quote, ChevronLeft, ChevronRight } from 'lucide-react';
-import { m, AnimatePresence } from 'framer-motion';
+import { useRef } from 'react';
+import { Star, ChevronLeft, ChevronRight } from 'lucide-react';
+import { SectionHeading } from '@/components/emerald/section-heading';
 
 const testimonials = [
   {
@@ -40,186 +40,59 @@ const testimonials = [
   },
 ];
 
+/**
+ * Real customer words (confirmed by the owner), in an emerald room. A row of framed quotes that
+ * scrolls sideways (snapping card by card); arrows move it on a desktop.
+ */
 export function Testimonials() {
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const track = useRef<HTMLUListElement>(null);
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % testimonials.length);
-    }, 5000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const nextTestimonial = () => {
-    setCurrentIndex((prev) => (prev + 1) % testimonials.length);
+  const scrollBy = (direction: 1 | -1) => {
+    const el = track.current;
+    if (!el) return;
+    const card = el.querySelector('li');
+    const step = card ? card.getBoundingClientRect().width + 28 : el.clientWidth;
+    el.scrollBy({ left: direction * step, behavior: 'smooth' });
   };
-
-  const prevTestimonial = () => {
-    setCurrentIndex((prev) => (prev - 1 + testimonials.length) % testimonials.length);
-  };
-
-  const featuredTestimonial = testimonials[currentIndex];
-  const sideTestimonials = testimonials.filter((_, index) => index !== currentIndex).slice(0, 2);
 
   return (
-    <section className="py-20 border-t border-gray-100 bg-gradient-to-b from-white via-gray-50 to-white">
-      <div className="container mx-auto px-4">
-        {/* Section Header */}
-        <m.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.4 }}
-          className="text-center mb-16"
+    <section aria-labelledby="testimonials-heading" className="on-jade sf-jade mt-20 py-20 lg:mt-24 lg:py-[90px]">
+      <div className="mx-auto max-w-[1440px] px-5 sm:px-6 lg:px-16">
+        <SectionHeading id="testimonials-heading" title="Words we treasure" />
+
+        <ul
+          ref={track}
+          className="sf-reveal mt-12 flex snap-x snap-mandatory gap-5 overflow-x-auto pb-4 [scrollbar-color:var(--color-gilt-500)_transparent] lg:gap-7"
+          tabIndex={0}
+          aria-label="Customer testimonials"
         >
-          <h2 className="text-3xl font-light tracking-wide text-gray-900 mb-3">
-            What Our Customers Say
-          </h2>
-          <p className="text-xs font-light uppercase tracking-wider" style={{ color: '#7e1219' }}>
-            In their own words
-          </p>
-        </m.div>
-
-        {/* Testimonials Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-12">
-          {/* Featured Large Testimonial - Left 2 columns */}
-          <div className="lg:col-span-2">
-            <AnimatePresence mode="wait">
-              <m.div
-                key={featuredTestimonial.id}
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.4 }}
-                className="bg-white border-2 p-12 h-full relative"
-                style={{ borderColor: '#7e1219' }}
-              >
-                {/* Large Quote Icon */}
-                <div className="absolute top-8 right-8 opacity-10">
-                  <Quote className="h-32 w-32" strokeWidth={1} style={{ color: '#7e1219' }} />
-                </div>
-
-                {/* Rating */}
-                <div className="flex gap-1 mb-6">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <Star
-                      key={star}
-                      className="h-4 w-4"
-                      fill="#7e1219"
-                      stroke="#7e1219"
-                      strokeWidth={1}
-                    />
+          {testimonials.map((testimonial) => (
+            <li key={testimonial.id} className="w-[86%] shrink-0 snap-start sm:w-[calc(50%-10px)] lg:w-[calc((100%-56px)/3)]">
+              <figure className="flex h-full flex-col border border-gilt-500/50 px-7 py-9 text-center lg:px-8 lg:py-10">
+                <div className="flex justify-center gap-1 text-gilt-500" aria-label={`Rated ${testimonial.rating} out of 5`} role="img">
+                  {Array.from({ length: testimonial.rating }, (_, i) => (
+                    <Star key={i} className="h-4 w-4 fill-current" strokeWidth={0} aria-hidden="true" />
                   ))}
                 </div>
+                <blockquote className="mt-5 flex-1 font-display text-[1.15rem] italic leading-[1.55] text-ivory lg:text-[1.3rem]">
+                  <p>&ldquo;{testimonial.text}&rdquo;</p>
+                </blockquote>
+                <figcaption className="mt-6 font-label text-[0.6875rem] uppercase tracking-[0.22em] text-gilt-300">
+                  {testimonial.name} · {testimonial.location}
+                </figcaption>
+              </figure>
+            </li>
+          ))}
+        </ul>
 
-                {/* Review Text */}
-                <p className="text-lg font-light text-gray-900 mb-12 leading-relaxed relative z-10">
-                  &ldquo;{featuredTestimonial.text}&rdquo;
-                </p>
-
-                {/* Customer Info */}
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <div className="w-14 h-14 border-2 flex items-center justify-center" style={{ borderColor: '#7e1219' }}>
-                      <span className="text-sm font-light uppercase tracking-wider" style={{ color: '#7e1219' }}>
-                        {featuredTestimonial.initials}
-                      </span>
-                    </div>
-                    <div>
-                      <p className="text-base font-light text-gray-900">
-                        {featuredTestimonial.name}
-                      </p>
-                      <p className="text-xs font-light uppercase tracking-wider mt-1" style={{ color: '#7e1219' }}>
-                        {featuredTestimonial.location}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Navigation Arrows */}
-                  <div className="flex gap-2">
-                    <button
-                      onClick={prevTestimonial}
-                      className="w-10 h-10 border border-gray-200 hover:border-gray-900 transition-colors flex items-center justify-center group"
-                      aria-label="Previous testimonial"
-                    >
-                      <ChevronLeft className="h-4 w-4 text-gray-500 group-hover:text-gray-900 transition-colors" />
-                    </button>
-                    <button
-                      onClick={nextTestimonial}
-                      className="w-10 h-10 border transition-colors flex items-center justify-center"
-                      style={{ borderColor: '#7e1219', backgroundColor: '#7e1219' }}
-                      aria-label="Next testimonial"
-                    >
-                      <ChevronRight className="h-4 w-4 text-white" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Dots Indicator */}
-                <div className="flex gap-2 mt-8">
-                  {testimonials.map((_, index) => (
-                    <button
-                      key={index}
-                      onClick={() => setCurrentIndex(index)}
-                      className="h-1 transition-all duration-300"
-                      style={{
-                        width: index === currentIndex ? '32px' : '4px',
-                        backgroundColor: index === currentIndex ? '#7e1219' : '#e5e7eb'
-                      }}
-                      aria-label={`Go to testimonial ${index + 1}`}
-                    />
-                  ))}
-                </div>
-              </m.div>
-            </AnimatePresence>
-          </div>
-
-          {/* Side Testimonials - Right column */}
-          <div className="space-y-6">
-            {sideTestimonials.map((testimonial, index) => (
-              <m.div
-                key={testimonial.id}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.4, delay: index * 0.1 }}
-                className="bg-white border border-gray-100 p-6 hover:shadow-md transition-all cursor-pointer relative overflow-hidden group"
-                onClick={() => setCurrentIndex(testimonials.indexOf(testimonial))}
-              >
-                {/* Hover accent line */}
-                <div className="absolute left-0 top-0 bottom-0 w-1 opacity-0 group-hover:opacity-100 transition-opacity" style={{ backgroundColor: '#7e1219' }} />
-
-                {/* Quote Icon */}
-                <div className="mb-4">
-                  <Quote className="h-6 w-6 text-gray-200 group-hover:opacity-50 transition-opacity" strokeWidth={1} style={{ color: '#7e1219' }} />
-                </div>
-
-                {/* Review Text */}
-                <p className="text-sm font-light text-gray-900 mb-6 leading-relaxed line-clamp-3">
-                  &ldquo;{testimonial.text}&rdquo;
-                </p>
-
-                {/* Customer Info */}
-                <div className="flex items-center gap-3 pt-4 border-t border-gray-100">
-                  <div className="w-8 h-8 border border-gray-900 flex items-center justify-center flex-shrink-0">
-                    <span className="text-xs font-light text-gray-900 uppercase">
-                      {testimonial.initials}
-                    </span>
-                  </div>
-                  <div>
-                    <p className="text-xs font-light text-gray-900">
-                      {testimonial.name}
-                    </p>
-                    <p className="text-xs font-light text-gray-500 uppercase tracking-wider">
-                      {testimonial.location}
-                    </p>
-                  </div>
-                </div>
-              </m.div>
-            ))}
-          </div>
+        <div className="mt-6 hidden justify-center gap-3 lg:flex">
+          <button type="button" onClick={() => scrollBy(-1)} className="flex h-11 w-11 items-center justify-center rounded-full border border-gilt-500/70 text-gilt-300 transition-colors hover:bg-gilt-500 hover:text-jade-900" aria-label="Previous testimonial">
+            <ChevronLeft className="h-5 w-5" strokeWidth={1.4} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={() => scrollBy(1)} className="flex h-11 w-11 items-center justify-center rounded-full border border-gilt-500/70 text-gilt-300 transition-colors hover:bg-gilt-500 hover:text-jade-900" aria-label="Next testimonial">
+            <ChevronRight className="h-5 w-5" strokeWidth={1.4} aria-hidden="true" />
+          </button>
         </div>
-
       </div>
     </section>
   );
