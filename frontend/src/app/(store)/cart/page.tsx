@@ -5,9 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { m, AnimatePresence, LazyMotion } from 'framer-motion';
-import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Tag, Heart, Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Tag, Heart, Loader2, Lock, Truck } from 'lucide-react';
+import { loaderFor } from '@/lib/image-loader';
 import { cartSubtotal, useCartStore } from '@/store/cart-store';
 import { useAuthStore } from '@/store/auth-store';
 import { useWishlistStore } from '@/store/wishlist-store';
@@ -84,7 +83,7 @@ export default function CartPage() {
 
   const handleRemoveItem = (productId: string, productName: string) => {
     removeItem(productId);
-    toast.success('Removed from cart', {
+    toast.success('Removed from bag', {
       description: productName,
     });
   };
@@ -138,387 +137,258 @@ export default function CartPage() {
     setCouponError(null);
   };
 
+  const stepper =
+    'flex h-10 w-10 items-center justify-center text-jade-800 transition-colors hover:bg-ivory disabled:cursor-not-allowed disabled:opacity-30';
+  const row = 'flex justify-between items-baseline';
+
   if (items.length === 0) {
     return (
-      <>
-        <div className="max-w-7xl mx-auto px-4 py-16">
-          <m.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-center"
-          >
-            <ShoppingBag className="h-20 w-20 text-gray-200 mx-auto mb-8" />
-            <h1 className="text-3xl font-light text-gray-900 mb-4 tracking-wide">
-              Your cart is empty
-            </h1>
-            <p className="text-gray-500 mb-8 max-w-md mx-auto font-light">
-              Discover our curated collection of luxury jewelry
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 items-center justify-center">
-              <Button
-                asChild
-                size="lg"
-                className="h-12 px-8 text-white text-xs tracking-wider uppercase font-light"
-                style={{ backgroundColor: '#7e1219' }}
-              >
-                <Link href="/shop">
-                  Start Shopping
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Link>
-              </Button>
-              <Button
-                asChild
-                variant="outline"
-                size="lg"
-                className="h-12 px-8 text-xs tracking-wider uppercase font-light"
-              >
-                <Link href="/account/wishlist">
-                  <Heart className="mr-2 h-4 w-4" />
-                  View Wishlist
-                </Link>
-              </Button>
-            </div>
-          </m.div>
+      <div className="mx-auto max-w-2xl px-6 py-20 text-center lg:py-28">
+        <div aria-hidden="true" className="sf-arch-frame mx-auto mb-10 h-48 w-36">
+          <div className="sf-arch flex h-full items-end justify-center bg-ivory-deep pb-8">
+            <ShoppingBag className="h-9 w-9 text-gilt-700" strokeWidth={1.2} />
+          </div>
         </div>
-      </>
+        <h1 className="sf-page-title">Your bag is empty</h1>
+        <div className="sf-ornament my-6" aria-hidden="true">
+          <i />
+        </div>
+        <p className="mx-auto max-w-md text-ink-muted">Handcrafted colour, chosen piece by piece. Find something you love.</p>
+        <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <Link href="/shop" className="sf-btn sf-btn-jade">
+            Start Shopping
+            <ArrowRight className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
+          </Link>
+          <Link href="/account/wishlist" className="sf-btn sf-btn-line">
+            <Heart className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
+            View Wishlist
+          </Link>
+        </div>
+      </div>
     );
   }
 
   return (
-    <>
-      <div className="max-w-7xl mx-auto px-4 py-8 md:py-12">
-        {/* Header */}
-        <m.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-12"
-        >
-          <h1 className="text-3xl md:text-4xl font-light text-gray-900 mb-2 tracking-wide">
-            Shopping Cart
-          </h1>
-          <p className="text-gray-500 font-light">
-            {items.length} {items.length === 1 ? 'item' : 'items'}
-          </p>
-        </m.div>
+    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-10 sm:px-6 lg:px-16 lg:pt-14">
+      <header className="mb-10 text-center lg:mb-14">
+        <h1 className="sf-page-title">Your bag</h1>
+        <div className="sf-ornament mt-5" aria-hidden="true">
+          <i />
+        </div>
+        <p className="mt-4 text-ink-muted">
+          {items.length} {items.length === 1 ? 'item' : 'items'}
+        </p>
+      </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Cart Items */}
-          <div className="lg:col-span-2 space-y-4">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-14">
+        <div>
+          <ul className="border-t border-rule">
             {/* The items re-flow with a layout animation when one is removed: that needs domMax,
                 loaded after the page and only here (the site's other animations use domAnimation) */}
             <LazyMotion features={loadDomMax}>
-            <AnimatePresence mode="popLayout">
-              {items.map((item, index) => (
-                <m.div
-                  key={item.product._id}
-                  layout
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0, transition: { delay: index * 0.05 } }}
-                  exit={{ opacity: 0, x: -100 }}
-                  className="bg-white border border-gray-100 p-6 md:p-8 hover:border-gray-200 transition-colors"
-                >
-                  <div className="flex gap-4 md:gap-6">
-                    {/* Product Image */}
+              <AnimatePresence mode="popLayout">
+                {items.map((item, index) => (
+                  <m.li
+                    key={item.product._id}
+                    layout
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0, transition: { delay: index * 0.04, duration: 0.4, ease: [0.16, 1, 0.3, 1] } }}
+                    exit={{ opacity: 0, x: -80 }}
+                    className="flex gap-4 border-b border-rule py-6 sm:gap-7"
+                  >
                     <Link
                       href={`/products/${item.product.slug}`}
-                      className="relative h-24 w-24 md:h-32 md:w-32 flex-shrink-0 overflow-hidden bg-gray-50"
+                      className="sf-card relative h-[130px] w-[104px] shrink-0 sm:h-[170px] sm:w-[136px]"
+                      tabIndex={-1}
+                      aria-hidden="true"
                     >
-                      <Image
-                        src={
-                          item.product.images?.[0]?.url ||
-                          '/placeholder-product.jpg'
-                        }
-                        alt={item.product.name}
-                        fill
-                        className="object-cover hover:scale-105 transition-transform duration-300"
-                      />
+                      <span className="sf-arch-frame block h-full">
+                        <span className="sf-arch sf-card-media relative block h-full bg-ivory-deep">
+                          <Image
+                            src={item.product.images?.[0]?.url || '/placeholder-product.jpg'}
+                            loader={loaderFor(item.product.images?.[0]?.url)}
+                            alt=""
+                            fill
+                            sizes="136px"
+                            className="object-cover"
+                          />
+                        </span>
+                      </span>
                     </Link>
 
-                    {/* Product Details */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex justify-between items-start mb-3">
-                        <div className="flex-1">
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
                           <Link
                             href={`/products/${item.product.slug}`}
-                            className="text-base font-light text-gray-900 hover:text-gray-600 line-clamp-2 transition-colors"
+                            className="line-clamp-2 font-display text-lg leading-snug text-jade-800 hover:text-gilt-700 sm:text-xl"
                           >
                             {item.product.name}
                           </Link>
-                          <p className="text-xs text-gray-500 mt-2 uppercase tracking-wider font-light">
-                            SKU: {item.product.sku}
-                          </p>
+                          <p className="mt-1 text-xs uppercase tracking-[0.14em] text-ink-muted">SKU: {item.product.sku}</p>
                         </div>
-
-                        {/* Remove Button - Desktop */}
-                        <button
-                          onClick={() =>
-                            handleRemoveItem(item.product._id, item.product.name)
-                          }
-                          className="hidden md:flex ml-4 text-gray-500 hover:text-red-500 transition-colors"
-                          aria-label="Remove item"
-                        >
-                          <Trash2 className="h-5 w-5" />
-                        </button>
+                        <div className="text-right">
+                          <p className="sf-price sm:text-lg">₹{(item.price * item.quantity).toLocaleString('en-IN')}</p>
+                          {item.product.discount > 0 && (
+                            <p className="text-sm text-ink-muted line-through">₹{(item.product.price * item.quantity).toLocaleString('en-IN')}</p>
+                          )}
+                        </div>
                       </div>
 
-                      {/* Price and Quantity */}
-                      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mt-4">
-                        {/* Quantity Controls */}
-                        <div className="flex items-center gap-3">
-                          <span className="text-xs font-light text-gray-500 uppercase tracking-wider">
-                            Qty:
-                          </span>
-                          <div className="flex items-center border border-gray-200">
-                            <button
-                              onClick={() =>
-                                handleQuantityChange(
-                                  item.product._id,
-                                  item.quantity - 1
-                                )
-                              }
-                              disabled={item.quantity <= 1}
-                              aria-label="Decrease quantity"
-                              className="p-2 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                            >
-                              <Minus className="h-4 w-4" />
-                            </button>
-                            <span className="px-4 font-light min-w-[3rem] text-center">
-                              {item.quantity}
-                            </span>
-                            <button
-                              onClick={() =>
-                                handleQuantityChange(
-                                  item.product._id,
-                                  item.quantity + 1
-                                )
-                              }
-                              disabled={item.quantity >= (item.product.stock || 0)}
-                              aria-label="Increase quantity"
-                              className="p-2 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                            >
-                              <Plus className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
+                      {(item.product.stock ?? 0) <= 0 ? (
+                        <p className="mt-2 text-sm text-ruby">Sold out: remove it to check out</p>
+                      ) : (
+                        item.quantity >= item.product.stock && <p className="mt-2 text-xs text-ink-muted">Only {item.product.stock} available</p>
+                      )}
 
-                        {/* Price */}
-                        <div className="flex items-center justify-between md:justify-end gap-4">
-                          <div className="text-right">
-                            <p className="text-lg font-light text-gray-900">
-                              ₹
-                              {(item.price * item.quantity).toLocaleString(
-                                'en-IN'
-                              )}
-                            </p>
-                            {item.product.discount > 0 && (
-                              <p className="text-sm text-gray-500 line-through font-light">
-                                ₹
-                                {(
-                                  item.product.price * item.quantity
-                                ).toLocaleString('en-IN')}
-                              </p>
-                            )}
-                          </div>
-
-                          {/* Remove Button - Mobile */}
+                      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-4">
+                        <div className="flex items-center border border-rule bg-paper" role="group" aria-label={`Quantity of ${item.product.name}`}>
                           <button
-                            onClick={() =>
-                              handleRemoveItem(
-                                item.product._id,
-                                item.product.name
-                              )
-                            }
-                            className="md:hidden text-gray-500 hover:text-red-500 transition-colors"
+                            onClick={() => handleQuantityChange(item.product._id, item.quantity - 1)}
+                            disabled={item.quantity <= 1}
+                            aria-label="Decrease quantity"
+                            className={stepper}
+                          >
+                            <Minus className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
+                          </button>
+                          <span className="min-w-[2.5rem] text-center tabular-nums">{item.quantity}</span>
+                          <button
+                            onClick={() => handleQuantityChange(item.product._id, item.quantity + 1)}
+                            disabled={item.quantity >= (item.product.stock || 0)}
+                            aria-label="Increase quantity"
+                            className={stepper}
+                          >
+                            <Plus className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => handleMoveToWishlist(item)}
+                            className="flex h-10 items-center gap-2 px-2 text-sm text-ink-muted transition-colors hover:text-jade-800"
+                          >
+                            <Heart className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
+                            <span>Move to Wishlist</span>
+                          </button>
+                          <button
+                            onClick={() => handleRemoveItem(item.product._id, item.product.name)}
+                            className="flex h-10 w-10 items-center justify-center text-ink-muted transition-colors hover:text-ruby"
                             aria-label="Remove item"
                           >
-                            <Trash2 className="h-5 w-5" />
+                            <Trash2 className="h-[18px] w-[18px]" strokeWidth={1.4} aria-hidden="true" />
                           </button>
                         </div>
                       </div>
-
-                      {/* Stock Warning */}
-                      {(item.product.stock ?? 0) <= 0 ? (
-                        <p className="text-sm text-[#7e1219] mt-2">Sold out: remove it to check out</p>
-                      ) : (
-                        item.quantity >= item.product.stock && (
-                          <p className="text-xs text-gray-500 mt-2">
-                            Only {item.product.stock} available
-                          </p>
-                        )
-                      )}
-
-                      {/* Move to Wishlist Button */}
-                      <div className="mt-4 pt-4 border-t border-gray-100">
-                        <button
-                          onClick={() => handleMoveToWishlist(item)}
-                          className="flex items-center gap-2 text-sm text-gray-600 hover:text-rose-600 transition-colors"
-                        >
-                          <Heart className="h-4 w-4" />
-                          <span>Move to Wishlist</span>
-                        </button>
-                      </div>
                     </div>
-                  </div>
-                </m.div>
-              ))}
-            </AnimatePresence>
+                  </m.li>
+                ))}
+              </AnimatePresence>
             </LazyMotion>
-
-            {/* Continue Shopping Button - Mobile */}
-            <Button
-              asChild
-              variant="outline"
-              className="w-full md:hidden mt-4"
-            >
-              <Link href="/shop">Continue Shopping</Link>
-            </Button>
-          </div>
-
-          {/* Order Summary Sidebar */}
-          <m.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.2 }}
-            className="lg:col-span-1"
-          >
-            <div className="bg-gray-50 border border-gray-100 p-8 sticky top-24 space-y-8">
-              <h2 className="text-xl font-light text-gray-900 tracking-wide">Order Summary</h2>
-
-              {/* Coupon Code */}
-              <div className="space-y-3">
-                <p className="text-xs font-light text-gray-600 uppercase tracking-wider">
-                  Coupon Code
-                </p>
-                <div className="flex gap-2">
-                  <Input
-                    type="text"
-                    placeholder="Enter code"
-                    value={couponInput}
-                    onChange={(e) => setCouponInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleApplyCoupon();
-                    }}
-                    disabled={!!storedCouponCode || isCheckingCoupon}
-                    aria-label="Coupon code"
-                    className="flex-1"
-                  />
-                  <Button
-                    onClick={handleApplyCoupon}
-                    disabled={!!storedCouponCode || isCheckingCoupon}
-                    variant="outline"
-                  >
-                    {isCheckingCoupon ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Apply'}
-                  </Button>
-                </div>
-                {couponError && (
-                  <p className="text-xs text-red-600" role="alert">
-                    {couponError}
-                    {!isAuthenticated && (
-                      <>
-                        {' '}
-                        <Link href="/login?redirect=/cart" className="underline">
-                          Log in
-                        </Link>
-                      </>
-                    )}
-                  </p>
-                )}
-                {storedCouponCode && (
-                  <div className="flex items-center justify-between text-xs bg-gray-100 border border-gray-200 p-3">
-                    <span className="text-gray-700 font-light flex items-center gap-2">
-                      <Tag className="h-3 w-3" />
-                      {storedCouponCode}
-                      {!appliedCoupon && <span className="text-red-600">(not applied)</span>}
-                    </span>
-                    <button
-                      onClick={handleRemoveCoupon}
-                      className="text-gray-500 hover:text-gray-700 font-light"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                )}
-                
-            
-              </div>
-
-              {/* Price Breakdown */}
-              <div className="space-y-4 border-t border-gray-200 pt-6">
-                <div className="flex justify-between text-gray-600 font-light">
-                  <span className="text-xs uppercase tracking-wider">Subtotal</span>
-                  <span className="text-sm">{formatRupees(subtotal)}</span>
-                </div>
-
-                {discount > 0 && (
-                  <div className="flex justify-between text-gray-600 font-light">
-                    <span className="text-xs uppercase tracking-wider">Discount</span>
-                    <span className="text-sm">-{formatRupees(discount)}</span>
-                  </div>
-                )}
-
-                <div className="flex justify-between text-gray-600 font-light">
-                  <span className="text-xs uppercase tracking-wider">Shipping</span>
-                  <span className="text-sm">
-                    {shipping === 0 ? (
-                      <span className="text-gray-600 font-light">Free</span>
-                    ) : (
-                      formatRupees(shipping)
-                    )}
-                  </span>
-                </div>
-
-                {shipping > 0 && Number.isFinite(rules.freeShippingThreshold) && (
-                  <p className="text-xs text-gray-500">
-                    Add {formatRupees(rules.freeShippingThreshold - subtotal)} more for free shipping
-                  </p>
-                )}
-
-                <div className="flex justify-between text-base font-light text-gray-900 border-t border-gray-200 pt-4">
-                  <span className="uppercase tracking-wider">Total</span>
-                  <span>{formatRupees(total)}</span>
-                </div>
-                <p className="text-xs text-gray-500">{gstIncludedLine(tax)}</p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="space-y-3">
-                <Button
-                  onClick={() => router.push('/checkout')}
-                  size="lg"
-                  className="w-full h-12 text-white text-xs tracking-wider uppercase font-light"
-                  style={{ backgroundColor: '#7e1219' }}
-                >
-                  Proceed to Checkout
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-
-                <Button
-                  asChild
-                  variant="outline"
-                  size="lg"
-                  className="w-full h-12 hidden md:flex border-gray-200 text-xs tracking-wider uppercase font-light"
-                >
-                  <Link href="/shop">Continue Shopping</Link>
-                </Button>
-              </div>
-
-              {/* Trust Badges */}
-              <div className="border-t border-gray-200 pt-6 space-y-3 text-xs text-gray-500 font-light">
-                <p className="flex items-center gap-2">
-                  <span className="text-gray-500">✓</span>
-                  Secure checkout
-                </p>
-                {shippingLine && (
-                  <p className="flex items-center gap-2">
-                    <span className="text-gray-500">✓</span>
-                    {shippingLine}
-                  </p>
-                )}
-              </div>
-            </div>
-          </m.div>
+          </ul>
+          <Link href="/shop" className="sf-link mt-6">
+            Continue Shopping
+          </Link>
         </div>
+
+        <aside aria-labelledby="summary-heading">
+          <div className="sf-panel space-y-7 p-6 sm:p-8 lg:sticky lg:top-8">
+            <h2 id="summary-heading" className="font-display text-2xl text-jade-800">
+              Order Summary
+            </h2>
+
+            <div className="space-y-3">
+              <label htmlFor="coupon-code" className="sf-label">
+                Coupon Code
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="coupon-code"
+                  type="text"
+                  placeholder="Enter code"
+                  value={couponInput}
+                  onChange={(e) => setCouponInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleApplyCoupon();
+                  }}
+                  disabled={!!storedCouponCode || isCheckingCoupon}
+                  aria-label="Coupon code"
+                  className="sf-field flex-1 uppercase placeholder:normal-case"
+                />
+                <button onClick={handleApplyCoupon} disabled={!!storedCouponCode || isCheckingCoupon} className="sf-btn sf-btn-line px-5">
+                  {isCheckingCoupon ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Checking" /> : 'Apply'}
+                </button>
+              </div>
+              {couponError && (
+                <p className="text-sm text-ruby" role="alert">
+                  {couponError}
+                  {!isAuthenticated && (
+                    <>
+                      {' '}
+                      <Link href="/login?redirect=/cart" className="underline">
+                        Log in
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
+              {storedCouponCode && (
+                <div className="flex items-center justify-between border border-gilt-500 bg-ivory px-3 py-2 text-sm">
+                  <span className="flex items-center gap-2 text-jade-800">
+                    <Tag className="h-3.5 w-3.5 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
+                    {storedCouponCode}
+                    {!appliedCoupon && <span className="text-ruby">(not applied)</span>}
+                  </span>
+                  <button onClick={handleRemoveCoupon} className="sf-link">
+                    Remove
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-3 border-t border-rule pt-6 text-[0.95rem]">
+              <div className={row}>
+                <span className="text-ink-muted">Subtotal</span>
+                <span className="tabular-nums">{formatRupees(subtotal)}</span>
+              </div>
+              {discount > 0 && (
+                <div className={row}>
+                  <span className="text-ink-muted">Discount</span>
+                  <span className="tabular-nums text-jade-800">-{formatRupees(discount)}</span>
+                </div>
+              )}
+              <div className={row}>
+                <span className="text-ink-muted">Shipping</span>
+                <span className="tabular-nums">{shipping === 0 ? 'Free' : formatRupees(shipping)}</span>
+              </div>
+              {shipping > 0 && Number.isFinite(rules.freeShippingThreshold) && (
+                <p className="text-sm text-gilt-700">Add {formatRupees(rules.freeShippingThreshold - subtotal)} more for free shipping</p>
+              )}
+              <div className={`${row} border-t border-rule pt-4`}>
+                <span className="font-display text-xl text-jade-800">Total</span>
+                <span className="sf-price text-xl">{formatRupees(total)}</span>
+              </div>
+              <p className="text-xs text-ink-muted">{gstIncludedLine(tax)}</p>
+            </div>
+
+            <button onClick={() => router.push('/checkout')} className="sf-btn sf-btn-jade w-full">
+              Proceed to Checkout
+              <ArrowRight className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
+            </button>
+
+            <ul className="space-y-2.5 border-t border-rule pt-6 text-sm text-ink-muted">
+              <li className="flex items-center gap-2.5">
+                <Lock className="h-4 w-4 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
+                Secure checkout
+              </li>
+              {shippingLine && (
+                <li className="flex items-center gap-2.5">
+                  <Truck className="h-4 w-4 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
+                  {shippingLine}
+                </li>
+              )}
+            </ul>
+          </div>
+        </aside>
       </div>
-    </>
+    </div>
   );
 }

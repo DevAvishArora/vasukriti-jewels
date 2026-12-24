@@ -46,22 +46,22 @@ export default function WishlistPage() {
     <AccountLayout requireAuth={false}>
       <div className="space-y-6">
         {/* Header */}
-        <div className="bg-white border-2 border-gray-900 p-6">
+        <div className="bg-paper border border-rule p-6">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-light tracking-wide text-gray-900 flex items-center gap-3">
-                <Heart className="h-6 w-6" strokeWidth={1} style={{ color: '#7e1219' }} />
+              <h2 className="font-display font-normal text-jade-800 text-2xl flex items-center gap-3">
+                <Heart className="h-6 w-6" strokeWidth={1} style={{ color: 'var(--color-gilt-700)' }} />
                 My Wishlist
               </h2>
-              <p className="text-xs font-light uppercase tracking-wider text-gray-500 mt-1">
+              <p className="text-xs uppercase tracking-wider text-ink-muted mt-1">
                 {items.length} {items.length === 1 ? 'item' : 'items'} saved for later
               </p>
             </div>
             {items.length > 0 && (
               <button
                 onClick={handleMoveAllToCart}
-                className="flex items-center gap-2 px-6 py-3 text-sm font-light uppercase tracking-wider text-white hover:opacity-90 transition-opacity"
-                style={{ backgroundColor: '#7e1219' }}
+                className="flex items-center gap-2 px-6 py-3 text-sm uppercase tracking-wider text-white hover:opacity-90 transition-opacity"
+                style={{ backgroundColor: 'var(--color-jade-800)' }}
               >
                 <ShoppingCart className="h-4 w-4" strokeWidth={1} />
                 Add All to Cart
@@ -75,19 +75,19 @@ export default function WishlistPage() {
           <m.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white border-2 border-gray-900 p-12 text-center"
+            className="bg-paper border border-rule p-12 text-center"
           >
-            <Heart className="h-16 w-16 text-gray-300 mx-auto mb-4" strokeWidth={1} />
-            <h3 className="text-xl font-light tracking-wide text-gray-900 mb-2">
+            <Heart className="h-16 w-16 text-jade-300 mx-auto mb-4" strokeWidth={1} />
+            <h3 className="font-display font-normal text-jade-800 text-xl mb-2">
               Your wishlist is empty
             </h3>
-            <p className="text-sm font-light text-gray-600 mb-6">
+            <p className="text-sm text-ink-muted mb-6">
               Save your favorite items to buy them later!
             </p>
             <button
               onClick={() => router.push('/shop')}
-              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-light uppercase tracking-wider text-white hover:opacity-90 transition-opacity"
-              style={{ backgroundColor: '#7e1219' }}
+              className="inline-flex items-center gap-2 px-6 py-3 text-sm uppercase tracking-wider text-white hover:opacity-90 transition-opacity"
+              style={{ backgroundColor: 'var(--color-jade-800)' }}
             >
               Explore Products
               <ArrowRight className="h-4 w-4" strokeWidth={1} />
@@ -101,10 +101,10 @@ export default function WishlistPage() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.05 }}
-                className="bg-white border border-gray-100 hover:border-gray-900 transition-colors group"
+                className="bg-paper border border-rule hover:border-jade-800 transition-colors group"
               >
                 {/* Product Image */}
-                <div className="relative aspect-square bg-gray-50">
+                <div className="relative aspect-square bg-ivory">
                   <Link href={`/products/${product.slug}`}>
                     <Image
                       src={product.images?.[0]?.url || '/placeholder-product.jpg'}
@@ -117,26 +117,26 @@ export default function WishlistPage() {
                   {/* Remove Button */}
                   <button
                     onClick={() => handleRemoveFromWishlist(product._id, product.name)}
-                    className="absolute top-3 right-3 h-10 w-10 bg-white border border-gray-200 hover:border-red-600 flex items-center justify-center transition-colors"
+                    className="absolute top-3 right-3 h-10 w-10 bg-paper border border-rule hover:border-ruby flex items-center justify-center transition-colors"
                     aria-label="Remove from wishlist"
                   >
-                    <Trash2 className="h-4 w-4 text-red-600" strokeWidth={1} />
+                    <Trash2 className="h-4 w-4 text-ruby" strokeWidth={1} />
                   </button>
 
                   {/* Badges */}
                   <div className="absolute top-3 left-3 flex flex-col gap-2">
                     {product.discount > 0 && (
-                      <span className="px-2 py-1 text-xs font-light uppercase tracking-wider text-white bg-red-600">
+                      <span className="px-2 py-1 text-xs uppercase tracking-wider text-white bg-red-600">
                         {product.discount}% OFF
                       </span>
                     )}
                     {product.isFeatured && (
-                      <span className="px-2 py-1 text-xs font-light uppercase tracking-wider text-white bg-neutral-900">
+                      <span className="px-2 py-1 text-xs uppercase tracking-wider text-white bg-jade-800">
                         Featured
                       </span>
                     )}
                     {product.stock <= 0 && (
-                      <span className="px-2 py-1 text-xs font-light uppercase tracking-wider text-gray-700 bg-gray-200">
+                      <span className="px-2 py-1 text-xs uppercase tracking-wider text-ink bg-ivory-deep">
                         Out of Stock
                       </span>
                     )}
@@ -146,13 +146,13 @@ export default function WishlistPage() {
                 {/* Product Info */}
                 <div className="p-4">
                   <Link href={`/products/${product.slug}`} className="block mb-2">
-                    <h3 className="font-light tracking-wide text-gray-900 line-clamp-2 hover:opacity-60 transition-opacity">
+                    <h3 className="font-display font-normal text-jade-800 line-clamp-2 hover:opacity-60 transition-opacity">
                       {product.name}
                     </h3>
                   </Link>
 
                   {/* Category */}
-                  <p className="text-xs font-light uppercase tracking-wider text-gray-500 mb-3">
+                  <p className="text-xs uppercase tracking-wider text-ink-muted mb-3">
                     {typeof product.category === 'string'
                       ? product.category
                       : product.category?.name || 'Jewelry'}
@@ -160,11 +160,11 @@ export default function WishlistPage() {
 
                   {/* Price */}
                   <div className="flex items-baseline gap-2 mb-4">
-                    <span className="text-lg font-light text-gray-900">
+                    <span className="text-lg text-ink">
                       ₹{(product.finalPrice || product.price).toLocaleString('en-IN')}
                     </span>
                     {product.comparePrice && product.comparePrice > (product.finalPrice || product.price) && (
-                      <span className="text-sm font-light text-gray-500 line-through">
+                      <span className="text-sm text-ink-muted line-through">
                         ₹{product.comparePrice.toLocaleString('en-IN')}
                       </span>
                     )}
@@ -172,7 +172,7 @@ export default function WishlistPage() {
 
                   {/* Stock Status */}
                   {product.stock > 0 && product.stock <= 10 && (
-                    <p className="text-xs font-light uppercase tracking-wider text-orange-600 mb-3">
+                    <p className="text-xs uppercase tracking-wider text-gilt-800 mb-3">
                       Only {product.stock} left in stock!
                     </p>
                   )}
@@ -182,15 +182,15 @@ export default function WishlistPage() {
                     <button
                       onClick={() => handleAddToCart(product)}
                       disabled={product.stock <= 0}
-                      className="flex-1 px-4 py-2 text-xs font-light uppercase tracking-wider text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                      style={{ backgroundColor: '#7e1219' }}
+                      className="flex-1 px-4 py-2 text-xs uppercase tracking-wider text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                      style={{ backgroundColor: 'var(--color-jade-800)' }}
                     >
                       <ShoppingCart className="h-3 w-3" strokeWidth={1} />
                       Add to Cart
                     </button>
                     <Link
                       href={`/products/${product.slug}`}
-                      className="px-4 py-2 border border-gray-200 hover:border-gray-900 text-xs font-light uppercase tracking-wider text-gray-900 transition-colors flex items-center justify-center"
+                      className="px-4 py-2 border border-rule hover:border-jade-800 text-xs uppercase tracking-wider text-ink transition-colors flex items-center justify-center"
                     >
                       View
                     </Link>
@@ -207,17 +207,17 @@ export default function WishlistPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.3 }}
-            className="bg-gray-50 border border-gray-200 p-6 text-center"
+            className="bg-ivory border border-rule p-6 text-center"
           >
-            <h3 className="text-lg font-light tracking-wide text-gray-900 mb-2">
+            <h3 className="font-display font-normal text-jade-800 text-lg mb-2">
               Looking for more?
             </h3>
-            <p className="text-sm font-light text-gray-600 mb-4">
+            <p className="text-sm text-ink-muted mb-4">
               Discover our latest collection and trending designs
             </p>
             <Link
               href="/shop"
-              className="inline-flex items-center gap-2 px-6 py-3 border border-gray-900 text-sm font-light uppercase tracking-wider text-gray-900 hover:bg-gray-900 hover:text-white transition-colors"
+              className="inline-flex items-center gap-2 px-6 py-3 border border-jade-800 text-sm uppercase tracking-wider text-ink hover:bg-jade-800 hover:text-white transition-colors"
             >
               Browse All Products
               <ArrowRight className="h-4 w-4" strokeWidth={1} />

@@ -55,8 +55,8 @@ export function Rating({
             <Star
               className={cn(
                 sizeClasses[size],
-                isFilled && 'fill-amber-400 text-amber-400',
-                !isFilled && 'fill-gray-200 text-gray-200'
+                isFilled && 'fill-amber-400 text-gilt-500',
+                !isFilled && 'fill-gray-200 text-jade-200'
               )}
             />
             {isPartiallyFilled && (
@@ -64,14 +64,14 @@ export function Rating({
                 className="absolute inset-0 overflow-hidden"
                 style={{ width: `${(value % 1) * 100}%` }}
               >
-                <Star className={cn(sizeClasses[size], 'fill-amber-400 text-amber-400')} />
+                <Star className={cn(sizeClasses[size], 'fill-amber-400 text-gilt-500')} />
               </div>
             )}
           </button>
         );
       })}
       {showValue && (
-        <span className="ml-1 text-sm text-gray-600">
+        <span className="ml-1 text-sm text-ink-muted">
           {value.toFixed(1)}
         </span>
       )}

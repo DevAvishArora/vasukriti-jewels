@@ -21,11 +21,11 @@ function ResetPasswordForm() {
   if (!token) {
     return (
       <AuthCard title="Reset link missing">
-        <p className="text-sm font-light text-gray-700">
+        <p className="text-sm text-ink">
           This page needs the link from the password reset email. Ask for a new one if it has expired.
         </p>
-        <p className="mt-6 text-sm font-light">
-          <Link href="/forgot-password" className="underline" style={{ color: '#7e1219' }}>
+        <p className="mt-6 text-sm">
+          <Link href="/forgot-password" className="underline" style={{ color: 'var(--color-gilt-700)' }}>
             Send a new reset link
           </Link>
         </p>
@@ -60,7 +60,7 @@ function ResetPasswordForm() {
     <AuthCard title="Choose a new password">
       <form onSubmit={handleSubmit} className="space-y-6" noValidate>
         {error && (
-          <div className="p-4 border border-red-200 bg-red-50 text-sm font-light text-red-900" role="alert">
+          <div className="p-4 border border-ruby/30 bg-ruby/5 text-sm text-ruby" role="alert">
             {error}{' '}
             <Link href="/forgot-password" className="underline">
               Send a new link
@@ -68,7 +68,7 @@ function ResetPasswordForm() {
           </div>
         )}
         <div className="space-y-2">
-          <label htmlFor="password" className="block text-xs font-light uppercase tracking-wider text-gray-900">
+          <label htmlFor="password" className="block text-xs uppercase tracking-wider text-ink">
             New Password
           </label>
           <input
@@ -83,7 +83,7 @@ function ResetPasswordForm() {
           />
         </div>
         <div className="space-y-2">
-          <label htmlFor="confirmPassword" className="block text-xs font-light uppercase tracking-wider text-gray-900">
+          <label htmlFor="confirmPassword" className="block text-xs uppercase tracking-wider text-ink">
             Confirm New Password
           </label>
           <input
@@ -97,7 +97,7 @@ function ResetPasswordForm() {
             required
           />
         </div>
-        <button type="submit" disabled={saving} className={authButtonClass} style={{ backgroundColor: '#7e1219' }}>
+        <button type="submit" disabled={saving} className={authButtonClass} style={{ backgroundColor: 'var(--color-jade-800)' }}>
           {saving && <Loader2 className="h-4 w-4 animate-spin" />}
           {saving ? 'Saving...' : 'Change password'}
         </button>

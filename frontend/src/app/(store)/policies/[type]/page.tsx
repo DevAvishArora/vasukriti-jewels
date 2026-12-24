@@ -168,24 +168,24 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
     <>
     <div className="min-h-screen">
       {/* Header */}
-      <section className="bg-gradient-to-br from-amber-50 via-white to-amber-50 py-12">
+      <section className="border-b border-rule py-12 lg:py-16">
         <div className="container mx-auto px-4">
           <Link
             href="/shop"
-            className="inline-flex items-center text-sm text-gray-600 hover:text-amber-600 mb-6 transition-colors"
+            className="inline-flex items-center text-sm text-ink-muted hover:text-gilt-800 mb-6 transition-colors"
           >
             <ChevronLeft className="h-4 w-4 mr-1" />
             Back to Shopping
           </Link>
           <div className="flex items-center gap-4 mb-4">
-            <div className="w-14 h-14 bg-amber-100 rounded-xl flex items-center justify-center">
-              <Icon className="h-7 w-7 text-amber-600" />
+            <div className="w-14 h-14 rounded-full border border-gilt-500 flex items-center justify-center">
+              <Icon className="h-6 w-6 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-3xl md:text-4xl font-bold text-gray-900">
+              <h1 className="font-display font-normal text-jade-800 text-3xl md:text-4xl">
                 {policy.title}
               </h1>
-              <p className="text-sm text-gray-600 mt-1">
+              <p className="text-sm text-ink-muted mt-1">
                 Last updated: {policy.lastUpdated}
               </p>
             </div>
@@ -199,11 +199,11 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
           <div className="max-w-4xl mx-auto">
             <div className="space-y-8">
               {policy.content.map((section) => (
-                <div key={section.heading} className="bg-white border border-gray-200 rounded-xl p-6 md:p-8">
-                  <h2 className="text-xl md:text-2xl font-bold text-gray-900 mb-4">
+                <div key={section.heading} className="bg-paper border border-rule p-6 md:p-8">
+                  <h2 className="font-display font-normal text-jade-800 text-xl md:text-2xl mb-4">
                     {section.heading}
                   </h2>
-                  <p className="text-gray-600 leading-relaxed whitespace-pre-line">
+                  <p className="text-ink leading-relaxed whitespace-pre-line max-w-[68ch]">
                     {'fromSettings' in section && section.fromSettings ? <ShippingChargesText /> : section.text}
                   </p>
                 </div>
@@ -211,18 +211,18 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
             </div>
 
             {/* Contact Info */}
-            <div className="mt-12 bg-amber-50 border border-amber-200 rounded-xl p-6 md:p-8">
+            <div className="mt-12 bg-gilt-100/60 border border-gilt-500 p-6 md:p-8">
               <div className="flex items-start gap-3">
-                <FileText className="h-6 w-6 text-amber-600 mt-1 flex-shrink-0" />
+                <FileText className="h-6 w-6 text-gilt-700 mt-1 flex-shrink-0" />
                 <div>
-                  <h3 className="font-semibold text-gray-900 mb-2">
+                  <h3 className="font-display font-normal text-jade-800 mb-2">
                     Questions about our policies?
                   </h3>
-                  <p className="text-gray-600 mb-4">
+                  <p className="text-ink-muted mb-4">
                     If you have any questions or concerns about our policies, please don&apos;t hesitate to contact us.
                   </p>
                   {/* From admin Settings: an empty field is left out */}
-                  <ContactDetailsBlock className="text-gray-700 mb-4" />
+                  <ContactDetailsBlock className="text-ink mb-4" />
                   <div className="flex flex-col sm:flex-row gap-3">
                     <Button asChild variant="default">
                       <Link href="/contact">Contact Us</Link>
@@ -239,10 +239,10 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
       </section>
 
       {/* Related Policies */}
-      <section className="py-12 bg-gray-50">
+      <section className="py-12 bg-ivory">
         <div className="container mx-auto px-4">
           <div className="max-w-4xl mx-auto">
-            <h2 className="text-2xl font-bold text-gray-900 mb-6">
+            <h2 className="font-display font-normal text-jade-800 text-2xl mb-6">
               Other Policies
             </h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -254,10 +254,10 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
                     <Link
                       key={key}
                       href={`/policies/${key}`}
-                      className="bg-white border border-gray-200 rounded-lg p-4 hover:border-amber-600 hover:shadow-md transition-all group"
+                      className="bg-paper border border-rule p-4 hover:border-gilt-700 transition-colors group"
                     >
-                      <PolicyIcon className="h-6 w-6 text-amber-600 mb-2 group-hover:scale-110 transition-transform" />
-                      <h3 className="font-semibold text-gray-900 text-sm">
+                      <PolicyIcon className="h-6 w-6 text-gilt-700 mb-2 group-hover:scale-110 transition-transform" />
+                      <h3 className="font-display font-normal text-jade-800 text-sm">
                         {value.title}
                       </h3>
                     </Link>

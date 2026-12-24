@@ -3,10 +3,7 @@
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { m } from 'framer-motion';
-import { CheckCircle2, Package, Home, FileText } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { CheckCircle2, Package, Home, FileText, Truck, Lock } from 'lucide-react';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { freeShippingLine } from '@/lib/pricing';
 
@@ -21,161 +18,85 @@ function ThankYouContent() {
   // Reached without an order (a bookmark, a typed URL): do not claim an order was placed
   if (!orderId) {
     return (
-      <>
-        <div className="max-w-2xl mx-auto px-4 py-24 text-center space-y-4">
-          <h1 className="text-2xl font-light text-gray-900">No order to show</h1>
-          <p className="text-gray-600">Your orders are listed in your account.</p>
-          <div className="flex gap-4 justify-center">
-            <Link href="/account/orders" className="underline">My Orders</Link>
-            <Link href="/shop" className="underline">Continue Shopping</Link>
-          </div>
+      <div className="mx-auto max-w-2xl px-6 py-24 text-center">
+        <h1 className="sf-page-title">No order to show</h1>
+        <p className="mt-4 text-ink-muted">Your orders are listed in your account.</p>
+        <div className="mt-8 flex justify-center gap-3">
+          <Link href="/account/orders" className="sf-btn sf-btn-jade">
+            My Orders
+          </Link>
+          <Link href="/shop" className="sf-btn sf-btn-line">
+            Continue Shopping
+          </Link>
         </div>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
-      <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-amber-50 py-20 px-4">
-        <div className="max-w-2xl mx-auto">
-          <m.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.5 }}
-          >
-            <Card className="border-2 border-green-200 shadow-xl">
-              <CardContent className="p-8 text-center">
-                {/* Success Icon */}
-                <m.div
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  transition={{ delay: 0.2, type: 'spring', stiffness: 200 }}
-                  className="mx-auto w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-6"
-                >
-                  <CheckCircle2 className="h-12 w-12 text-green-600" />
-                </m.div>
-
-                {/* Success Message */}
-                <m.h1
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.3 }}
-                  className="text-3xl font-bold text-gray-900 mb-3"
-                >
-                  Thank You for Your Order! 🎉
-                </m.h1>
-
-                <m.p
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.4 }}
-                  className="text-lg text-gray-600 mb-6"
-                >
-                  {paymentPending
-                    ? 'Your order is placed. We are confirming your payment, which can take a few minutes.'
-                    : 'Your order has been successfully placed'}
-                </m.p>
-
-                {orderNumber && (
-                  <m.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.5 }}
-                    className="bg-amber-50 border-2 border-amber-200 rounded-lg p-4 mb-6"
-                  >
-                    <p className="text-sm text-gray-600 mb-1">Order Number</p>
-                    <p className="text-2xl font-bold text-[#7e1219]">{orderNumber}</p>
-                  </m.div>
-                )}
-
-                <m.p
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.6 }}
-                  className="text-gray-600 mb-8"
-                >
-                  We&apos;ve sent an order confirmation email with details of your order.
-                  <br />
-                  You can track your order status in your account.
-                </m.p>
-
-                {/* Action Buttons */}
-                <m.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.7 }}
-                  className="flex flex-col sm:flex-row gap-4 justify-center"
-                >
-                  {orderId && (
-                    <Link href={`/orders/${orderId}`}>
-                      <Button
-                        size="lg"
-                        className="w-full sm:w-auto bg-[#7e1219] hover:bg-[#6a0f15]"
-                      >
-                        <FileText className="h-5 w-5 mr-2" />
-                        View Order Details
-                      </Button>
-                    </Link>
-                  )}
-                  
-                  <Link href="/shop">
-                    <Button
-                      size="lg"
-                      variant="outline"
-                      className="w-full sm:w-auto border-2 border-[#7e1219] text-[#7e1219] hover:bg-[#7e1219] hover:text-white"
-                    >
-                      <Package className="h-5 w-5 mr-2" />
-                      Continue Shopping
-                    </Button>
-                  </Link>
-
-                  <Link href="/">
-                    <Button
-                      size="lg"
-                      variant="ghost"
-                      className="w-full sm:w-auto"
-                    >
-                      <Home className="h-5 w-5 mr-2" />
-                      Go to Home
-                    </Button>
-                  </Link>
-                </m.div>
-
-                {/* Features */}
-                <m.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.8 }}
-                  className="mt-10 pt-8 border-t border-gray-200"
-                >
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
-                    {shippingLine && (
-                      <div>
-                        <div className="text-2xl mb-2">🚚</div>
-                        <p className="font-semibold text-gray-900">Shipping</p>
-                        <p className="text-gray-600">{shippingLine}</p>
-                      </div>
-                    )}
-                    <div>
-                      <div className="text-2xl mb-2">🔒</div>
-                      <p className="font-semibold text-gray-900">Secure Payment</p>
-                      <p className="text-gray-600">100% protected</p>
-                    </div>
-                  </div>
-                </m.div>
-
-              </CardContent>
-            </Card>
-          </m.div>
+    <div className="px-2.5 pb-20 pt-2.5 lg:px-16 lg:pt-7">
+      <section className="on-jade sf-jade sf-framed mx-auto max-w-[1312px] px-6 py-16 text-center sm:py-20">
+        {/* A gold arch with a check: the order is set */}
+        <div aria-hidden="true" className="sf-hero-arch mx-auto mb-9 flex h-36 w-28 items-end justify-center rounded-t-full border border-gilt-500 pb-7">
+          <CheckCircle2 className="h-11 w-11 text-gilt-300" strokeWidth={1.1} />
         </div>
-      </div>
-    </>
+        <h1 className="font-display text-[clamp(2.2rem,1.6rem+2.6vw,3.5rem)] font-normal leading-tight text-ivory">
+          Thank you, <em className="text-gilt-300">your order is placed</em>
+        </h1>
+        <p className="mx-auto mt-5 max-w-lg text-jade-200">
+          {paymentPending
+            ? 'Your order is placed. We are confirming your payment, which can take a few minutes.'
+            : 'Your order has been successfully placed'}
+        </p>
+
+        {orderNumber && (
+          <div className="mx-auto mt-8 inline-block border border-gilt-500/60 px-8 py-4">
+            <p className="sf-eyebrow">Order Number</p>
+            <p className="mt-1 font-display text-2xl text-gilt-300 tabular-nums">{orderNumber}</p>
+          </div>
+        )}
+
+        <p className="mx-auto mt-8 max-w-md text-sm leading-relaxed text-jade-200">
+          We&apos;ve sent an order confirmation email with details of your order. You can track your order status in your account.
+        </p>
+
+        <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
+          <Link href={`/orders/${orderId}`} className="sf-btn sf-btn-gilt">
+            <FileText className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
+            View Order Details
+          </Link>
+          <Link href="/shop" className="sf-btn sf-btn-line-gilt">
+            <Package className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
+            Continue Shopping
+          </Link>
+        </div>
+        <Link href="/" className="sf-link mt-6">
+          <Home className="mr-2 inline h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
+          Go to Home
+        </Link>
+      </section>
+
+      <ul className="mx-auto mt-10 grid max-w-3xl gap-6 text-center sm:grid-cols-2">
+        {shippingLine && (
+          <li>
+            <Truck className="mx-auto h-7 w-7 text-gilt-700" strokeWidth={1.2} aria-hidden="true" />
+            <p className="mt-2 font-display text-lg text-jade-800">Shipping</p>
+            <p className="text-sm text-ink-muted">{shippingLine}</p>
+          </li>
+        )}
+        <li className={shippingLine ? '' : 'sm:col-span-2'}>
+          <Lock className="mx-auto h-7 w-7 text-gilt-700" strokeWidth={1.2} aria-hidden="true" />
+          <p className="mt-2 font-display text-lg text-jade-800">Secure Payment</p>
+          <p className="text-sm text-ink-muted">Your payment details are protected</p>
+        </li>
+      </ul>
+    </div>
   );
 }
 
 export default function ThankYouPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+    <Suspense fallback={<div className="min-h-[60vh]" aria-busy="true" />}>
       <ThankYouContent />
     </Suspense>
   );

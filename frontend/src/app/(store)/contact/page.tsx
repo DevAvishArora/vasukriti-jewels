@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Phone, Mail, MapPin, Clock, Send } from 'lucide-react';
+import { Phone, Mail, MapPin, Send } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -52,15 +52,15 @@ export default function ContactPage() {
     <>
       <div className="min-h-screen">
         {/* Hero Section */}
-        <section className="bg-gray-50 py-20">
+        <section className="bg-ivory py-20">
           <div className="container mx-auto px-4 lg:px-8 max-w-[1600px]">
             <FadeIn delay={0.1}>
-              <h1 className="text-4xl md:text-5xl lg:text-6xl font-light tracking-wide text-gray-900 mb-6 text-center">
+              <h1 className="font-display font-normal text-jade-800 text-4xl md:text-5xl lg:text-6xl mb-6 text-center">
                 Get In Touch
               </h1>
             </FadeIn>
             <FadeIn delay={0.3}>
-              <p className="text-lg text-gray-600 max-w-3xl mx-auto font-light text-center">
+              <p className="text-lg text-ink-muted max-w-3xl mx-auto text-center">
                 Have a question or need assistance? We&apos;re here to help. Reach out to us anytime.
               </p>
             </FadeIn>
@@ -75,7 +75,7 @@ export default function ContactPage() {
               {/* Left Side - Contact Information */}
               <div className="space-y-8">
                 <FadeIn delay={0.1}>
-                  <h2 className="text-3xl font-light tracking-wide text-gray-900 mb-8 uppercase">
+                  <h2 className="font-display font-normal text-jade-800 text-3xl mb-8">
                     Contact Information
                   </h2>
                 </FadeIn>
@@ -84,12 +84,12 @@ export default function ContactPage() {
                   {contact.phone && (
                     <StaggerItem>
                       <div className="flex gap-4 items-start">
-                        <div className="w-14 h-14 bg-[#7e1219] flex items-center justify-center flex-shrink-0">
-                          <Phone className="h-6 w-6 text-white" strokeWidth={1.5} />
+                        <div className="w-12 h-12 rounded-full border border-gilt-500 flex items-center justify-center flex-shrink-0">
+                          <Phone className="h-5 w-5 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
                         </div>
                         <div>
-                          <h3 className="font-light uppercase tracking-wider text-sm text-gray-900 mb-2">Phone</h3>
-                          <a href={contact.phoneHref} className="text-gray-600 font-light text-lg hover:text-[#7e1219]">
+                          <h3 className="font-display font-normal text-jade-800 text-sm mb-2">Phone</h3>
+                          <a href={contact.phoneHref} className="text-ink-muted text-lg hover:text-jade-800">
                             {contact.phone}
                           </a>
                         </div>
@@ -100,14 +100,14 @@ export default function ContactPage() {
                   {contact.email && (
                     <StaggerItem>
                       <div className="flex gap-4 items-start">
-                        <div className="w-14 h-14 bg-[#7e1219] flex items-center justify-center flex-shrink-0">
-                          <Mail className="h-6 w-6 text-white" strokeWidth={1.5} />
+                        <div className="w-12 h-12 rounded-full border border-gilt-500 flex items-center justify-center flex-shrink-0">
+                          <Mail className="h-5 w-5 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
-                          <h3 className="font-light uppercase tracking-wider text-sm text-gray-900 mb-2">Email</h3>
+                          <h3 className="font-display font-normal text-jade-800 text-sm mb-2">Email</h3>
                           <a
                             href={`mailto:${contact.email}`}
-                            className="text-gray-600 font-light text-lg break-all hover:text-[#7e1219]"
+                            className="text-ink-muted text-lg break-all hover:text-jade-800"
                           >
                             {contact.email}
                           </a>
@@ -119,12 +119,12 @@ export default function ContactPage() {
                   {contact.addressLines.length > 0 && (
                     <StaggerItem>
                       <div className="flex gap-4 items-start">
-                        <div className="w-14 h-14 bg-[#7e1219] flex items-center justify-center flex-shrink-0">
-                          <MapPin className="h-6 w-6 text-white" strokeWidth={1.5} />
+                        <div className="w-12 h-12 rounded-full border border-gilt-500 flex items-center justify-center flex-shrink-0">
+                          <MapPin className="h-5 w-5 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
                         </div>
                         <div>
-                          <h3 className="font-light uppercase tracking-wider text-sm text-gray-900 mb-2">Address</h3>
-                          <p className="text-gray-600 font-light text-lg">
+                          <h3 className="font-display font-normal text-jade-800 text-sm mb-2">Address</h3>
+                          <p className="text-ink-muted text-lg">
                             {contact.addressLines.map((line) => (
                               <span key={line} className="block">
                                 {line}
@@ -136,103 +136,85 @@ export default function ContactPage() {
                     </StaggerItem>
                   )}
 
-                  <StaggerItem>
-                    <div className="flex gap-4 items-start">
-                      <div className="w-14 h-14 bg-[#7e1219] flex items-center justify-center flex-shrink-0">
-                        <Clock className="h-6 w-6 text-white" strokeWidth={1.5} />
-                      </div>
-                      <div>
-                        <h3 className="font-light uppercase tracking-wider text-sm text-gray-900 mb-2">Business Hours</h3>
-                        <p className="text-gray-600 font-light text-lg">Monday - Saturday: 10 AM - 8 PM</p>
-                        <p className="text-gray-600 font-light text-lg">Sunday: 11 AM - 6 PM</p>
-                      </div>
-                    </div>
-                  </StaggerItem>
                 </StaggerContainer>
-
-                {/* Map Placeholder */}
-                <FadeIn delay={0.5}>
-                  <div className="relative h-80 bg-gray-100 overflow-hidden mt-8">
-                    <div className="absolute inset-0 flex items-center justify-center text-gray-400">
-                      <MapPin className="h-16 w-16" strokeWidth={1.5} />
-                    </div>
-                  </div>
-                </FadeIn>
+                {!contact.hasAny && (
+                  <p className="text-ink-muted">Send us a message with the form and we will reply by email.</p>
+                )}
               </div>
 
               {/* Right Side - Contact Form */}
               <div>
                 <FadeIn delay={0.2}>
-                  <div className="bg-white border border-gray-200 p-8 lg:p-12">
-                    <h2 className="text-3xl font-light tracking-wide text-gray-900 mb-8 uppercase">
+                  <div className="bg-paper border border-rule p-8 lg:p-12">
+                    <h2 className="font-display font-normal text-jade-800 text-3xl mb-8">
                       Send Us a Message
                     </h2>
                     
                     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
                       <div>
-                        <label htmlFor="name" className="block text-sm font-light uppercase tracking-wider text-gray-700 mb-2">
+                        <label htmlFor="name" className="sf-label">
                           Full Name *
                         </label>
                         <input
                           id="name"
                           {...register('name')}
-                          placeholder="John Doe"
-                          className="w-full px-4 py-3 border border-gray-200 focus:border-gray-900 focus:outline-none transition-colors font-light"
+                          placeholder="Your name"
+                          className="sf-field"
                         />
                         {errors.name && (
-                          <p className="text-sm text-red-500 mt-1 font-light">{errors.name.message}</p>
+                          <p className="text-sm text-ruby mt-1">{errors.name.message}</p>
                         )}
                       </div>
 
                       <div>
-                        <label htmlFor="email" className="block text-sm font-light uppercase tracking-wider text-gray-700 mb-2">
+                        <label htmlFor="email" className="sf-label">
                           Email Address *
                         </label>
                         <input
                           id="email"
                           type="email"
                           {...register('email')}
-                          placeholder="john@example.com"
-                          className="w-full px-4 py-3 border border-gray-200 focus:border-gray-900 focus:outline-none transition-colors font-light"
+                          placeholder="you@example.com"
+                          className="sf-field"
                         />
                         {errors.email && (
-                          <p className="text-sm text-red-500 mt-1 font-light">{errors.email.message}</p>
+                          <p className="text-sm text-ruby mt-1">{errors.email.message}</p>
                         )}
                       </div>
 
                       <div>
-                        <label htmlFor="phone" className="block text-sm font-light uppercase tracking-wider text-gray-700 mb-2">
+                        <label htmlFor="phone" className="sf-label">
                           Phone Number
                         </label>
                         <input
                           id="phone"
                           type="tel"
                           {...register('phone')}
-                          placeholder="+91 98765 43210"
-                          className="w-full px-4 py-3 border border-gray-200 focus:border-gray-900 focus:outline-none transition-colors font-light"
+                          placeholder="10-digit mobile number"
+                          className="sf-field"
                         />
                         {errors.phone && (
-                          <p className="text-sm text-red-500 mt-1 font-light">{errors.phone.message}</p>
+                          <p className="text-sm text-ruby mt-1">{errors.phone.message}</p>
                         )}
                       </div>
 
                       <div>
-                        <label htmlFor="subject" className="block text-sm font-light uppercase tracking-wider text-gray-700 mb-2">
+                        <label htmlFor="subject" className="sf-label">
                           Subject *
                         </label>
                         <input
                           id="subject"
                           {...register('subject')}
                           placeholder="How can we help?"
-                          className="w-full px-4 py-3 border border-gray-200 focus:border-gray-900 focus:outline-none transition-colors font-light"
+                          className="sf-field"
                         />
                         {errors.subject && (
-                          <p className="text-sm text-red-500 mt-1 font-light">{errors.subject.message}</p>
+                          <p className="text-sm text-ruby mt-1">{errors.subject.message}</p>
                         )}
                       </div>
 
                       <div>
-                        <label htmlFor="message" className="block text-sm font-light uppercase tracking-wider text-gray-700 mb-2">
+                        <label htmlFor="message" className="sf-label">
                           Message *
                         </label>
                         <textarea
@@ -240,17 +222,17 @@ export default function ContactPage() {
                           {...register('message')}
                           placeholder="Tell us more about your inquiry..."
                           rows={6}
-                          className="w-full px-4 py-3 border border-gray-200 focus:border-gray-900 focus:outline-none transition-colors font-light resize-none"
+                          className="sf-field resize-none"
                         />
                         {errors.message && (
-                          <p className="text-sm text-red-500 mt-1 font-light">{errors.message.message}</p>
+                          <p className="text-sm text-ruby mt-1">{errors.message.message}</p>
                         )}
                       </div>
 
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="w-full bg-[#7e1219] text-white px-10 py-4 font-light uppercase tracking-wider text-sm hover:bg-opacity-90 transition-colors disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                        className="w-full bg-jade-800 text-white px-10 py-4 uppercase tracking-wider text-sm hover:bg-opacity-90 transition-colors disabled:opacity-50 inline-flex items-center justify-center gap-2"
                       >
                         {isSubmitting ? (
                           'Sending...'
@@ -272,18 +254,18 @@ export default function ContactPage() {
 
         {/* Quick Contact Section: only when a phone number is set in admin Settings */}
         {contact.phone && (
-        <section className="py-20 bg-gray-50">
+        <section className="py-20 bg-ivory">
           <div className="container mx-auto px-4 lg:px-8 max-w-[1600px] text-center">
             <FadeIn>
-              <h2 className="text-3xl font-light tracking-wide text-gray-900 mb-4 uppercase">
+              <h2 className="font-display font-normal text-jade-800 text-3xl mb-4">
                 Need Immediate Assistance?
               </h2>
-              <p className="text-gray-600 mb-8 font-light text-lg max-w-2xl mx-auto">
+              <p className="text-ink-muted mb-8 text-lg max-w-2xl mx-auto">
                 For urgent inquiries or order-related questions, please call us directly
               </p>
               <a
                 href={contact.phoneHref}
-                className="inline-flex items-center gap-2 border-2 border-gray-900 text-gray-900 px-10 py-4 font-light uppercase tracking-wider text-sm hover:bg-gray-900 hover:text-white transition-colors"
+                className="inline-flex items-center gap-2 border border-jade-800 text-ink px-10 py-4 uppercase tracking-wider text-sm hover:bg-jade-800 hover:text-white transition-colors"
               >
                 <Phone className="h-5 w-5" strokeWidth={1.5} />
                 Call Now: {contact.phone}

@@ -100,20 +100,20 @@ export default function ProfilePage() {
 
   return (
     <AccountLayout>
-      <div className="bg-white border-2 border-gray-900">
+      <div className="bg-paper border border-rule">
         {/* Header */}
-        <div className="p-6 border-b border-gray-200">
+        <div className="p-6 border-b border-rule">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-light tracking-wide text-gray-900">My Profile</h2>
-              <p className="text-xs font-light uppercase tracking-wider text-gray-500 mt-1">
+              <h2 className="font-display font-normal text-jade-800 text-2xl">My Profile</h2>
+              <p className="text-xs uppercase tracking-wider text-ink-muted mt-1">
                 Manage your personal information
               </p>
             </div>
             {!isEditing && (
               <button
                 onClick={() => setIsEditing(true)}
-                className="flex items-center gap-2 px-4 py-2 border border-gray-200 hover:border-gray-900 transition-colors text-sm font-light uppercase tracking-wider"
+                className="flex items-center gap-2 px-4 py-2 border border-rule hover:border-jade-800 transition-colors text-sm uppercase tracking-wider"
               >
                 <Edit2 className="h-4 w-4" strokeWidth={1} />
                 Edit Profile
@@ -126,31 +126,31 @@ export default function ProfilePage() {
         <div className="p-6">
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
             {/* Avatar Section */}
-            <div className="flex items-center gap-6 pb-6 border-b border-gray-200">
+            <div className="flex items-center gap-6 pb-6 border-b border-rule">
               <div
-                className="h-24 w-24 flex items-center justify-center text-white font-light text-3xl uppercase"
-                style={{ backgroundColor: '#7e1219' }}
+                className="h-24 w-24 flex items-center justify-center text-white text-3xl uppercase"
+                style={{ backgroundColor: 'var(--color-jade-800)' }}
               >
                 {user?.fullName?.charAt(0).toUpperCase()}
               </div>
               <div>
-                <h3 className="text-lg font-light tracking-wide text-gray-900">
+                <h3 className="font-display font-normal text-jade-800 text-lg">
                   {user?.fullName}
                 </h3>
-                <p className="text-sm font-light text-gray-600">{user?.email}</p>
+                <p className="text-sm text-ink-muted">{user?.email}</p>
                 <div className="flex items-center gap-2 mt-2">
                   {user?.isVerified ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-light uppercase tracking-wider text-green-700 border border-green-200 bg-green-50 px-2 py-1">
+                    <span className="inline-flex items-center gap-1 text-xs uppercase tracking-wider text-jade-700 border border-jade-300 bg-jade-200/30 px-2 py-1">
                       <Shield className="h-3 w-3" strokeWidth={1} />
                       Verified
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-xs font-light uppercase tracking-wider text-orange-700 border border-orange-200 bg-orange-50 px-2 py-1">
+                    <span className="inline-flex items-center gap-1 text-xs uppercase tracking-wider text-gilt-800 border border-gilt-500 bg-orange-50 px-2 py-1">
                       <Shield className="h-3 w-3" strokeWidth={1} />
                       Unverified
                     </span>
                   )}
-                  <span className="inline-flex items-center text-xs font-light uppercase tracking-wider text-gray-700 border border-gray-200 bg-gray-50 px-2 py-1">
+                  <span className="inline-flex items-center text-xs uppercase tracking-wider text-ink border border-rule bg-ivory px-2 py-1">
                     {user?.role}
                   </span>
                 </div>
@@ -161,7 +161,7 @@ export default function ProfilePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Full Name */}
               <div className="md:col-span-2">
-                <label htmlFor="fullName" className="block text-xs font-light uppercase tracking-wider text-gray-900 mb-2">
+                <label htmlFor="fullName" className="block text-xs uppercase tracking-wider text-ink mb-2">
                   <User className="inline h-3 w-3 mr-2" strokeWidth={1} />
                   Full Name
                 </label>
@@ -169,14 +169,14 @@ export default function ProfilePage() {
                   id="fullName"
                   {...register('fullName')}
                   disabled={!isEditing}
-                  className={`w-full px-4 py-3 border text-sm font-light text-gray-900 focus:outline-none transition-colors ${
+                  className={`w-full px-4 py-3 border text-sm  text-ink focus:outline-none transition-colors ${
                     isEditing
-                      ? 'border-gray-200 focus:border-gray-900 bg-white'
-                      : 'border-gray-100 bg-gray-50 cursor-not-allowed'
+                      ? 'border-rule focus:border-jade-800 bg-paper'
+                      : 'border-rule bg-ivory cursor-not-allowed'
                   }`}
                 />
                 {errors.fullName && (
-                  <p className="text-xs font-light text-red-600 mt-1">
+                  <p className="text-xs text-ruby mt-1">
                     {errors.fullName.message}
                   </p>
                 )}
@@ -184,7 +184,7 @@ export default function ProfilePage() {
 
               {/* Email */}
               <div>
-                <label htmlFor="email" className="block text-xs font-light uppercase tracking-wider text-gray-900 mb-2">
+                <label htmlFor="email" className="block text-xs uppercase tracking-wider text-ink mb-2">
                   <Mail className="inline h-3 w-3 mr-2" strokeWidth={1} />
                   Email Address
                 </label>
@@ -193,14 +193,14 @@ export default function ProfilePage() {
                   type="email"
                   {...register('email')}
                   disabled={!isEditing}
-                  className={`w-full px-4 py-3 border text-sm font-light text-gray-900 focus:outline-none transition-colors ${
+                  className={`w-full px-4 py-3 border text-sm  text-ink focus:outline-none transition-colors ${
                     isEditing
-                      ? 'border-gray-200 focus:border-gray-900 bg-white'
-                      : 'border-gray-100 bg-gray-50 cursor-not-allowed'
+                      ? 'border-rule focus:border-jade-800 bg-paper'
+                      : 'border-rule bg-ivory cursor-not-allowed'
                   }`}
                 />
                 {errors.email && (
-                  <p className="text-xs font-light text-red-600 mt-1">
+                  <p className="text-xs text-ruby mt-1">
                     {errors.email.message}
                   </p>
                 )}
@@ -208,7 +208,7 @@ export default function ProfilePage() {
 
               {/* Phone */}
               <div>
-                <label htmlFor="phone" className="block text-xs font-light uppercase tracking-wider text-gray-900 mb-2">
+                <label htmlFor="phone" className="block text-xs uppercase tracking-wider text-ink mb-2">
                   <Phone className="inline h-3 w-3 mr-2" strokeWidth={1} />
                   Phone Number
                 </label>
@@ -218,14 +218,14 @@ export default function ProfilePage() {
                   placeholder="9876543210"
                   maxLength={10}
                   disabled={!isEditing}
-                  className={`w-full px-4 py-3 border text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none transition-colors ${
+                  className={`w-full px-4 py-3 border text-sm  text-ink placeholder:text-gray-400 focus:outline-none transition-colors ${
                     isEditing
-                      ? 'border-gray-200 focus:border-gray-900 bg-white'
-                      : 'border-gray-100 bg-gray-50 cursor-not-allowed'
+                      ? 'border-rule focus:border-jade-800 bg-paper'
+                      : 'border-rule bg-ivory cursor-not-allowed'
                   }`}
                 />
                 {errors.phone && (
-                  <p className="text-xs font-light text-red-600 mt-1">
+                  <p className="text-xs text-ruby mt-1">
                     {errors.phone.message}
                   </p>
                 )}
@@ -233,7 +233,7 @@ export default function ProfilePage() {
 
               {emailChanging && (
                 <div className="md:col-span-2">
-                  <label htmlFor="currentPassword" className="block text-xs font-light uppercase tracking-wider text-gray-900 mb-2">
+                  <label htmlFor="currentPassword" className="block text-xs uppercase tracking-wider text-ink mb-2">
                     <Shield className="inline h-3 w-3 mr-2" strokeWidth={1} />
                     Current Password (needed to change your email)
                   </label>
@@ -242,12 +242,12 @@ export default function ProfilePage() {
                     type="password"
                     autoComplete="current-password"
                     {...register('currentPassword')}
-                    className="w-full px-4 py-3 border border-gray-200 focus:border-gray-900 bg-white text-sm font-light text-gray-900 focus:outline-none"
+                    className="w-full px-4 py-3 border border-rule focus:border-jade-800 bg-paper text-sm text-ink focus:outline-none"
                   />
                   {errors.currentPassword && (
-                    <p className="text-xs font-light text-red-600 mt-1">{errors.currentPassword.message}</p>
+                    <p className="text-xs text-ruby mt-1">{errors.currentPassword.message}</p>
                   )}
-                  <p className="text-xs font-light text-gray-500 mt-1">
+                  <p className="text-xs text-ink-muted mt-1">
                     You will need to verify the new address before you can place orders.
                   </p>
                 </div>
@@ -255,7 +255,7 @@ export default function ProfilePage() {
 
               {/* Member Since */}
               <div className="md:col-span-2">
-                <label htmlFor="memberSince" className="block text-xs font-light uppercase tracking-wider text-gray-900 mb-2">
+                <label htmlFor="memberSince" className="block text-xs uppercase tracking-wider text-ink mb-2">
                   <Calendar className="inline h-3 w-3 mr-2" strokeWidth={1} />
                   Member Since
                 </label>
@@ -267,7 +267,7 @@ export default function ProfilePage() {
                       : 'Not available'
                   }
                   readOnly
-                  className="w-full px-4 py-3 border border-gray-100 bg-gray-50 text-sm font-light text-gray-900 cursor-not-allowed"
+                  className="w-full px-4 py-3 border border-rule bg-ivory text-sm text-ink cursor-not-allowed"
                 />
               </div>
             </div>
@@ -277,13 +277,13 @@ export default function ProfilePage() {
               <m.div
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="flex gap-3 pt-4 border-t border-gray-200"
+                className="flex gap-3 pt-4 border-t border-rule"
               >
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="flex-1 sm:flex-none px-6 py-3 text-sm font-light uppercase tracking-wider text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                  style={{ backgroundColor: '#7e1219' }}
+                  className="flex-1 sm:flex-none px-6 py-3 text-sm uppercase tracking-wider text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  style={{ backgroundColor: 'var(--color-jade-800)' }}
                 >
                   {isLoading ? (
                     <>
@@ -301,7 +301,7 @@ export default function ProfilePage() {
                   type="button"
                   onClick={handleCancel}
                   disabled={isLoading}
-                  className="flex-1 sm:flex-none px-6 py-3 border border-gray-200 hover:border-gray-900 text-sm font-light uppercase tracking-wider text-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="flex-1 sm:flex-none px-6 py-3 border border-rule hover:border-jade-800 text-sm uppercase tracking-wider text-ink transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   <X className="h-4 w-4" strokeWidth={1} />
                   Cancel
@@ -316,17 +316,17 @@ export default function ProfilePage() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.2 }}
-              className="mt-8 p-6 border border-blue-200 bg-blue-50"
+              className="mt-8 p-6 border border-jade-300 bg-jade-200/30"
             >
-              <h4 className="font-light text-blue-900 mb-2 uppercase tracking-wider text-sm">
+              <h4 className="text-jade-800 mb-2 uppercase tracking-wider text-sm">
                 Account Security
               </h4>
-              <p className="text-sm font-light text-blue-800 mb-4">
-                Keep your account secure by using a strong password and enabling two-factor authentication.
+              <p className="text-sm text-jade-800 mb-4">
+                Keep your account secure with a strong password that you use only here.
               </p>
               <button
                 onClick={() => router.push('/account/password')}
-                className="px-4 py-2 border border-blue-300 text-blue-700 hover:border-blue-400 transition-colors text-xs font-light uppercase tracking-wider"
+                className="px-4 py-2 border border-blue-300 text-jade-700 hover:border-jade-700 transition-colors text-xs uppercase tracking-wider"
               >
                 Change Password
               </button>

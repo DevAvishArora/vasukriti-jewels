@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { AuthCard } from '@/components/client/auth-card';
 import { useAuthStore } from '@/store/auth-store';
 import { Loader2, ArrowRight } from 'lucide-react';
-import { m } from 'framer-motion';
 import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { redirectTarget, useLocationSearch } from '@/lib/redirect';
 
@@ -98,54 +98,19 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-white px-4 py-12">
-      <div className="w-full max-w-md">
-        {/* Logo/Brand */}
-        <m.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="text-center mb-12"
-        >
-          <Link href="/">
-            <h1 className="text-2xl font-light text-gray-900 uppercase tracking-widest mb-2">
-              Vasukriti
-            </h1>
-          </Link>
-          <p className="text-xs font-light uppercase tracking-wider" style={{ color: '#7e1219' }}>
-            Jewels
-          </p>
-        </m.div>
-
-        {/* Form Card */}
-        <m.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.1 }}
-          className="bg-white border-2 border-gray-900 p-8"
-        >
-          {/* Header */}
-          <div className="mb-8">
-            <h2 className="text-2xl font-light tracking-wide text-gray-900 mb-2">
-              Create Account
-            </h2>
-            <p className="text-xs font-light text-gray-500 uppercase tracking-wider">
-              Join Vasukriti today
-            </p>
-          </div>
-
+    <AuthCard title="Create Account" subtitle="Join Vasukriti today">
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Error Alert */}
             {error && (
-              <div className="border border-red-200 bg-red-50 p-4">
-                <p className="text-sm font-light text-red-900">{error}</p>
+              <div className="border border-ruby/30 bg-ruby/5 p-4">
+                <p className="text-sm text-ruby" role="alert">{error}</p>
               </div>
             )}
 
             {/* Full Name Field */}
             <div className="space-y-2">
-              <label htmlFor="fullName" className="block text-xs font-light uppercase tracking-wider text-gray-900">
+              <label htmlFor="fullName" className="sf-label">
                 Full Name *
               </label>
               <input
@@ -157,17 +122,17 @@ export default function RegisterPage() {
                 value={formData.fullName}
                 onChange={handleChange}
                 disabled={isLoading}
-                className="w-full px-4 py-3 border border-gray-200 text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="sf-field"
                 required
               />
               {errorsByField.fullName && (
-                <p className="text-xs text-red-700" role="alert">{errorsByField.fullName}</p>
+                <p className="text-xs text-ruby" role="alert">{errorsByField.fullName}</p>
               )}
             </div>
 
             {/* Email Field */}
             <div className="space-y-2">
-              <label htmlFor="email" className="block text-xs font-light uppercase tracking-wider text-gray-900">
+              <label htmlFor="email" className="sf-label">
                 Email Address *
               </label>
               <input
@@ -179,17 +144,17 @@ export default function RegisterPage() {
                 value={formData.email}
                 onChange={handleChange}
                 disabled={isLoading}
-                className="w-full px-4 py-3 border border-gray-200 text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="sf-field"
                 required
               />
               {errorsByField.email && (
-                <p className="text-xs text-red-700" role="alert">{errorsByField.email}</p>
+                <p className="text-xs text-ruby" role="alert">{errorsByField.email}</p>
               )}
             </div>
 
             {/* Phone Field */}
             <div className="space-y-2">
-              <label htmlFor="phone" className="block text-xs font-light uppercase tracking-wider text-gray-900">
+              <label htmlFor="phone" className="sf-label">
                 Phone Number
               </label>
               <input
@@ -201,17 +166,17 @@ export default function RegisterPage() {
                 value={formData.phone}
                 onChange={handleChange}
                 disabled={isLoading}
-                className="w-full px-4 py-3 border border-gray-200 text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="sf-field"
               />
               {errorsByField.phone && (
-                <p className="text-xs text-red-700" role="alert">{errorsByField.phone}</p>
+                <p className="text-xs text-ruby" role="alert">{errorsByField.phone}</p>
               )}
-              <p className="text-xs font-light text-gray-500">Optional</p>
+              <p className="text-xs text-ink-muted">Optional</p>
             </div>
 
             {/* Password Field */}
             <div className="space-y-2">
-              <label htmlFor="password" className="block text-xs font-light uppercase tracking-wider text-gray-900">
+              <label htmlFor="password" className="sf-label">
                 Password *
               </label>
               <input
@@ -223,18 +188,18 @@ export default function RegisterPage() {
                 value={formData.password}
                 onChange={handleChange}
                 disabled={isLoading}
-                className="w-full px-4 py-3 border border-gray-200 text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="sf-field"
                 required
               />
               {errorsByField.password && (
-                <p className="text-xs text-red-700" role="alert">{errorsByField.password}</p>
+                <p className="text-xs text-ruby" role="alert">{errorsByField.password}</p>
               )}
-              <p className="text-xs font-light text-gray-500">Must be at least 6 characters</p>
+              <p className="text-xs text-ink-muted">Must be at least 6 characters</p>
             </div>
 
             {/* Confirm Password Field */}
             <div className="space-y-2">
-              <label htmlFor="confirmPassword" className="block text-xs font-light uppercase tracking-wider text-gray-900">
+              <label htmlFor="confirmPassword" className="sf-label">
                 Confirm Password *
               </label>
               <input
@@ -245,7 +210,7 @@ export default function RegisterPage() {
                 value={formData.confirmPassword}
                 onChange={handleChange}
                 disabled={isLoading}
-                className="w-full px-4 py-3 border border-gray-200 text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="sf-field"
                 required
               />
             </div>
@@ -254,8 +219,7 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full px-6 py-4 text-sm font-light uppercase tracking-wider text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              style={{ backgroundColor: '#7e1219' }}
+              className="sf-btn sf-btn-jade w-full"
             >
               {isLoading ? (
                 <>
@@ -273,41 +237,24 @@ export default function RegisterPage() {
 
           {/* Divider */}
           <div className="my-8 flex items-center gap-4">
-            <div className="flex-1 h-px bg-gray-200" />
-            <span className="text-xs font-light text-gray-500 uppercase tracking-wider">Or</span>
-            <div className="flex-1 h-px bg-gray-200" />
+            <div className="flex-1 h-px bg-ivory-deep" />
+            <span className="text-xs text-ink-muted uppercase tracking-wider">Or</span>
+            <div className="flex-1 h-px bg-ivory-deep" />
           </div>
 
           {/* Sign In Link */}
           <div className="text-center">
-            <p className="text-sm font-light text-gray-600">
+            <p className="text-sm text-ink-muted">
               Already have an account?{' '}
               <Link
                 href={`/login${locationSearch}`}
-                className="font-light underline underline-offset-2 hover:opacity-60 transition-opacity"
-                style={{ color: '#7e1219' }}
+                className="underline underline-offset-2 hover:opacity-60 transition-opacity"
+                
               >
                 Sign in
               </Link>
             </p>
           </div>
-        </m.div>
-
-        {/* Back to Home */}
-        <m.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.4, delay: 0.2 }}
-          className="text-center mt-8"
-        >
-          <Link
-            href="/"
-            className="text-xs font-light uppercase tracking-wider text-gray-500 hover:text-gray-900 transition-colors"
-          >
-            ← Back to Home
-          </Link>
-        </m.div>
-      </div>
-    </div>
+    </AuthCard>
   );
 }

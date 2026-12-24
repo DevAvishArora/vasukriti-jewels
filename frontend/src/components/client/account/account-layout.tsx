@@ -32,7 +32,7 @@ function GuardedAccountLayout({ children }: { readonly children: React.ReactNode
     return (
       <>
         <div className="flex items-center justify-center py-24" aria-busy="true">
-          <Loader2 className="h-8 w-8 animate-spin" style={{ color: '#7e1219' }} />
+          <Loader2 className="h-8 w-8 animate-spin text-gilt-700" aria-label="Loading your account" />
         </div>
       </>
     );
@@ -85,180 +85,101 @@ function AccountShell({ children }: { readonly children: React.ReactNode }) {
     router.push('/');
   };
 
-  return (
+  const initial = user?.fullName?.charAt(0).toUpperCase();
+  const linkClass = (active: boolean) =>
+    `flex items-center gap-3 border-l-2 px-4 py-3 text-[0.95rem] transition-colors ${
+      active ? 'border-gilt-500 bg-ivory text-jade-800' : 'border-transparent text-ink hover:bg-ivory hover:text-jade-800'
+    }`;
+
+  const navigation = (onNavigate?: () => void) => (
     <>
-      <div className="max-w-7xl mx-auto px-4 py-12">
-        {/* Page Header */}
-        <div className="mb-12">
-          <h1 className="text-3xl font-light tracking-wide text-gray-900 mb-2">My Account</h1>
-          <p className="text-sm font-light uppercase tracking-wider text-gray-500">
-            Manage your account, orders, and preferences
-          </p>
+      {user && (
+        <div className="mb-5 flex items-center gap-3 border-b border-rule pb-5">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-gilt-500 font-display text-xl text-jade-800">
+            {initial}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-display text-lg text-jade-800">{user.fullName}</span>
+            <span className="block truncate text-xs text-ink-muted">{user.email}</span>
+          </span>
         </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          {/* Sidebar Navigation - Desktop */}
-          <div className="hidden lg:block lg:col-span-1">
-            <div className="bg-white border-2 border-gray-900 p-6 sticky top-24">
-              {/* User Info */}
-              <div className="pb-6 border-b border-gray-200 mb-6">
-                <div className="flex items-center gap-3">
-                  <div
-                    className="h-14 w-14 flex items-center justify-center text-white font-light text-xl uppercase"
-                    style={{ backgroundColor: '#7e1219' }}
-                  >
-                    {user?.fullName?.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-light text-gray-900 truncate tracking-wide">
-                      {user?.fullName}
-                    </p>
-                    <p className="text-xs font-light text-gray-500 truncate">
-                      {user?.email}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Navigation Links */}
-              <nav className="space-y-2">
-                {navItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
-
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`flex items-center gap-3 px-4 py-3 border transition-colors font-light text-sm ${
-                        isActive
-                          ? 'border-gray-900 text-gray-900'
-                          : 'border-gray-100 text-gray-600 hover:border-gray-900 hover:text-gray-900'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" strokeWidth={1} />
-                      <span className="uppercase tracking-wider">{item.label}</span>
-                    </Link>
-                  );
-                })}
-
-                <button
-                  onClick={handleLogout}
-                  className="w-full flex items-center gap-3 px-4 py-3 border border-gray-100 hover:border-red-200 text-red-600 hover:bg-red-50 transition-colors font-light text-sm"
-                >
-                  <LogOut className="h-4 w-4" strokeWidth={1} />
-                  <span className="uppercase tracking-wider">Logout</span>
-                </button>
-              </nav>
-            </div>
-          </div>
-
-          {/* Mobile Menu Button */}
-          {/* Above the phone bottom navigation (h-16), not on top of its Account tab */}
-          <div className="lg:hidden fixed bottom-20 right-4 z-50">
-            <button
-              type="button"
-              aria-label={mobileMenuOpen ? 'Close account menu' : 'Account menu'}
-              aria-expanded={mobileMenuOpen}
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="h-14 w-14 shadow-lg text-white transition-opacity hover:opacity-90"
-              style={{ backgroundColor: '#7e1219' }}
-            >
-              {mobileMenuOpen ? (
-                <X className="h-6 w-6 mx-auto" />
-              ) : (
-                <Menu className="h-6 w-6 mx-auto" />
-              )}
-            </button>
-          </div>
-
-          {/* Mobile Menu */}
-          {mobileMenuOpen && (
-            <m.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="lg:hidden fixed inset-0 bg-black bg-opacity-50 z-40"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              <m.div
-                initial={{ x: '100%' }}
-                animate={{ x: 0 }}
-                exit={{ x: '100%' }}
-                transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                className="absolute right-0 top-0 bottom-0 w-80 bg-white p-6"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* User Info */}
-                <div className="pb-6 border-b border-gray-200 mb-6">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="h-14 w-14 flex items-center justify-center text-white font-light text-xl uppercase"
-                      style={{ backgroundColor: '#7e1219' }}
-                    >
-                      {user?.fullName?.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-light text-gray-900 truncate tracking-wide">
-                        {user?.fullName}
-                      </p>
-                      <p className="text-xs font-light text-gray-500 truncate">
-                        {user?.email}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Navigation Links */}
-                <nav className="space-y-2">
-                  {navItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
-
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        onClick={() => setMobileMenuOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-3 border transition-colors font-light text-sm ${
-                          isActive
-                            ? 'border-gray-900 text-gray-900'
-                            : 'border-gray-100 text-gray-600 hover:border-gray-900 hover:text-gray-900'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4" strokeWidth={1} />
-                        <span className="uppercase tracking-wider">{item.label}</span>
-                      </Link>
-                    );
-                  })}
-
-                  <button
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      handleLogout();
-                    }}
-                    className="w-full flex items-center gap-3 px-4 py-3 border border-gray-100 hover:border-red-200 text-red-600 hover:bg-red-50 transition-colors font-light text-sm"
-                  >
-                    <LogOut className="h-4 w-4" strokeWidth={1} />
-                    <span className="uppercase tracking-wider">Logout</span>
-                  </button>
-                </nav>
-              </m.div>
-            </m.div>
-          )}
-
-          {/* Main Content */}
-          <div className="lg:col-span-3">
-            <m.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3 }}
-            >
-              {children}
-            </m.div>
-          </div>
-        </div>
-      </div>
+      )}
+      <nav aria-label="My account" className="space-y-0.5">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = pathname === item.href || !!pathname?.startsWith(item.href + '/');
+          return (
+            <Link key={item.href} href={item.href} onClick={onNavigate} className={linkClass(isActive)} aria-current={isActive ? 'page' : undefined}>
+              <Icon className="h-[18px] w-[18px] text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+        {user && (
+          <button
+            onClick={() => {
+              onNavigate?.();
+              handleLogout();
+            }}
+            className="flex w-full items-center gap-3 border-l-2 border-transparent px-4 py-3 text-[0.95rem] text-ruby transition-colors hover:bg-ruby/5"
+          >
+            <LogOut className="h-[18px] w-[18px]" strokeWidth={1.4} aria-hidden="true" />
+            <span>Logout</span>
+          </button>
+        )}
+      </nav>
     </>
+  );
+
+  return (
+    <div className="mx-auto max-w-[1440px] px-4 pb-24 pt-10 sm:px-6 lg:px-16 lg:pt-14">
+      <header className="mb-10 text-center lg:mb-14">
+        <h1 className="font-display font-normal text-jade-800 sf-page-title">My Account</h1>
+        <div className="sf-ornament mt-5" aria-hidden="true">
+          <i />
+        </div>
+        <p className="mt-4 text-ink-muted">Manage your account, orders, and preferences</p>
+      </header>
+
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-14">
+        <aside className="hidden lg:block">
+          <div className="sf-panel p-5 lg:sticky lg:top-8">{navigation()}</div>
+        </aside>
+
+        {/* Phone: the menu button sits above the bottom navigation (h-16), not on its Account tab */}
+        <div className="fixed bottom-20 right-4 z-50 lg:hidden">
+          <button
+            type="button"
+            aria-label={mobileMenuOpen ? 'Close account menu' : 'Account menu'}
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="flex h-14 w-14 items-center justify-center rounded-full border border-gilt-500 bg-jade-800 text-gilt-300 shadow-[0_12px_28px_-14px_rgb(6_28_21/0.8)]"
+          >
+            {mobileMenuOpen ? <X className="h-6 w-6" strokeWidth={1.4} aria-hidden="true" /> : <Menu className="h-6 w-6" strokeWidth={1.4} aria-hidden="true" />}
+          </button>
+        </div>
+
+        {mobileMenuOpen && (
+          <m.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="fixed inset-0 z-40 bg-jade-950/55 lg:hidden"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            <m.div
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+              className="absolute bottom-0 right-0 top-0 w-[85%] max-w-xs overflow-y-auto bg-paper p-6 pb-28"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {navigation(() => setMobileMenuOpen(false))}
+            </m.div>
+          </m.div>
+        )}
+
+        <div className="min-w-0">{children}</div>
+      </div>
+    </div>
   );
 }

@@ -35,11 +35,11 @@ export default function ForgotPasswordPage() {
   if (sent) {
     return (
       <AuthCard title="Check your email">
-        <p className="text-sm font-light text-gray-700" role="status">
+        <p className="text-sm text-ink" role="status">
           If an account exists for {email.trim()}, we have sent it a link to reset the password. The link works for one hour.
         </p>
-        <p className="mt-6 text-sm font-light">
-          <Link href="/login" className="underline" style={{ color: '#7e1219' }}>
+        <p className="mt-6 text-sm">
+          <Link href="/login" className="underline" style={{ color: 'var(--color-gilt-700)' }}>
             Back to sign in
           </Link>
         </p>
@@ -51,12 +51,12 @@ export default function ForgotPasswordPage() {
     <AuthCard title="Forgot your password?" subtitle="Enter your email and we will send you a link to reset it.">
       <form onSubmit={handleSubmit} className="space-y-6" noValidate>
         {error && (
-          <p className="p-4 border border-red-200 bg-red-50 text-sm font-light text-red-900" role="alert">
+          <p className="p-4 border border-ruby/30 bg-ruby/5 text-sm text-ruby" role="alert">
             {error}
           </p>
         )}
         <div className="space-y-2">
-          <label htmlFor="email" className="block text-xs font-light uppercase tracking-wider text-gray-900">
+          <label htmlFor="email" className="block text-xs uppercase tracking-wider text-ink">
             Email Address
           </label>
           <input
@@ -71,12 +71,12 @@ export default function ForgotPasswordPage() {
             required
           />
         </div>
-        <button type="submit" disabled={sending} className={authButtonClass} style={{ backgroundColor: '#7e1219' }}>
+        <button type="submit" disabled={sending} className={authButtonClass} style={{ backgroundColor: 'var(--color-jade-800)' }}>
           {sending && <Loader2 className="h-4 w-4 animate-spin" />}
           {sending ? 'Sending...' : 'Send reset link'}
         </button>
-        <p className="text-center text-sm font-light">
-          <Link href="/login" className="underline" style={{ color: '#7e1219' }}>
+        <p className="text-center text-sm">
+          <Link href="/login" className="underline" style={{ color: 'var(--color-gilt-700)' }}>
             Back to sign in
           </Link>
         </p>

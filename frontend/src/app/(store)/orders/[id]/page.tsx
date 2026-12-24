@@ -80,12 +80,12 @@ export default function OrderConfirmationPage() {
 
   const getStatusColor = (status: string) => {
     const colors = {
-      pending: 'text-yellow-700 bg-yellow-50 border-yellow-200',
-      confirmed: 'text-blue-700 bg-blue-50 border-blue-200',
-      processing: 'text-purple-700 bg-purple-50 border-purple-200',
-      shipped: 'text-indigo-700 bg-indigo-50 border-indigo-200',
-      delivered: 'text-green-700 bg-green-50 border-green-200',
-      cancelled: 'text-red-700 bg-red-50 border-red-200',
+      pending: 'text-gilt-800 bg-gilt-100/60 border-gilt-500',
+      confirmed: 'text-jade-700 bg-jade-200/30 border-jade-300',
+      processing: 'text-jade-700 bg-jade-200/30 border-jade-300',
+      shipped: 'text-jade-700 bg-jade-200/30 border-jade-300',
+      delivered: 'text-jade-700 bg-jade-200/30 border-jade-300',
+      cancelled: 'text-ruby bg-ruby/5 border-ruby/30',
     };
     return colors[status as keyof typeof colors] || colors.pending;
   };
@@ -108,8 +108,8 @@ export default function OrderConfirmationPage() {
       <>
         <div className="max-w-3xl mx-auto px-4 py-16">
           <div className="flex flex-col items-center justify-center">
-            <Loader2 className="h-12 w-12 text-[#7e1219] animate-spin mb-4" strokeWidth={1.5} />
-            <p className="text-gray-600 font-light">Loading order details...</p>
+            <Loader2 className="h-12 w-12 text-jade-800 animate-spin mb-4" strokeWidth={1.5} />
+            <p className="text-ink-muted">Loading order details...</p>
           </div>
         </div>
       </>
@@ -120,7 +120,7 @@ export default function OrderConfirmationPage() {
     return (
       <>
         <div className="max-w-3xl mx-auto px-4 py-24 text-center space-y-4">
-          <h1 className="text-2xl font-light text-gray-900">{loadError || 'Order not found'}</h1>
+          <h1 className="font-display font-normal text-jade-800 text-2xl">{loadError || 'Order not found'}</h1>
           <Link href="/account/orders" className="inline-block text-sm underline">
             Go to My Orders
           </Link>
@@ -144,16 +144,16 @@ export default function OrderConfirmationPage() {
         {/* Back Button */}
         <button
           onClick={() => router.push('/account/orders')}
-          className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-8 font-light transition-colors"
+          className="flex items-center gap-2 text-ink-muted hover:text-jade-800 mb-8 transition-colors"
         >
           <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
           Back to Orders
         </button>
 
         {isCancelled && (
-          <div className="bg-red-50 border-2 border-red-600 p-6 mb-8" role="status">
-            <h1 className="text-2xl font-light tracking-wide text-gray-900 mb-1">Order cancelled</h1>
-            <p className="text-gray-600 font-light">
+          <div className="bg-ruby/5 border border-ruby p-6 mb-8" role="status">
+            <h1 className="font-display font-normal text-jade-800 text-2xl mb-1">Order cancelled</h1>
+            <p className="text-ink-muted">
               {order.cancellationReason || 'This order was cancelled.'}
               {order.paymentMethod === 'razorpay' &&
                 ' If you paid for it, the payment will be refunded.'}
@@ -161,9 +161,9 @@ export default function OrderConfirmationPage() {
           </div>
         )}
         {awaitingPayment && (
-          <div className="bg-amber-50 border-2 border-amber-500 p-6 mb-8" role="status">
-            <h1 className="text-2xl font-light tracking-wide text-gray-900 mb-1">Awaiting payment</h1>
-            <p className="text-gray-600 font-light">
+          <div className="bg-gilt-100/60 border border-gilt-500 p-6 mb-8" role="status">
+            <h1 className="font-display font-normal text-jade-800 text-2xl mb-1">Awaiting payment</h1>
+            <p className="text-ink-muted">
               We have not received the payment for this order yet. If you just paid, it can take a few minutes to confirm.
             </p>
           </div>
@@ -173,17 +173,17 @@ export default function OrderConfirmationPage() {
         <m.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-green-50 border-2 border-green-600 p-6 mb-8"
+          className="bg-jade-200/30 border border-jade-700 p-6 mb-8"
         >
           <div className="flex items-center gap-4">
             <div className="flex-shrink-0">
-              <CheckCircle className="h-12 w-12 text-green-600" strokeWidth={1.5} />
+              <CheckCircle className="h-12 w-12 text-jade-700" strokeWidth={1.5} />
             </div>
             <div className="flex-1">
-              <h1 className="text-2xl font-light tracking-wide text-gray-900 mb-1">
+              <h1 className="font-display font-normal text-jade-800 text-2xl mb-1">
                 Order Placed Successfully!
               </h1>
-              <p className="text-gray-600 font-light">
+              <p className="text-ink-muted">
                 Thank you for your purchase. Your order has been confirmed.
               </p>
             </div>
@@ -199,23 +199,23 @@ export default function OrderConfirmationPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
-              className="bg-white border-2 border-gray-900 p-6"
+              className="bg-paper border border-rule p-6"
             >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-6 border-b border-gray-200">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-6 border-b border-rule">
                 <div>
-                  <h2 className="text-xs font-light uppercase tracking-wider text-gray-600 mb-2">
+                  <h2 className="font-display font-normal text-jade-800 text-xs mb-2">
                     Order Number
                   </h2>
-                  <p className="text-xl font-light text-gray-900">
+                  <p className="text-xl text-ink">
                     #{order.orderNumber}
                   </p>
                 </div>
 
                 <div>
-                  <h2 className="text-xs font-light uppercase tracking-wider text-gray-600 mb-2">
+                  <h2 className="font-display font-normal text-jade-800 text-xs mb-2">
                     Order Date
                   </h2>
-                  <p className="text-lg font-light text-gray-900">
+                  <p className="text-lg text-ink">
                     {new Date(order.createdAt).toLocaleDateString('en-IN', {
                       year: 'numeric',
                       month: 'long',
@@ -226,22 +226,22 @@ export default function OrderConfirmationPage() {
 
                 {isDelivered ? (
                   <div>
-                    <h2 className="text-xs font-light uppercase tracking-wider text-gray-600 mb-2 flex items-center gap-1">
+                    <h2 className="font-display font-normal text-jade-800 text-xs mb-2 flex items-center gap-1">
                       <Calendar className="h-4 w-4" strokeWidth={1.5} />
                       Delivered
                     </h2>
-                    <p className="text-lg font-light text-[#7e1219]" data-testid="order-delivery">
+                    <p className="text-lg text-jade-800" data-testid="order-delivery">
                       {order.deliveredAt ? longDate(order.deliveredAt) : 'Delivered'}
                     </p>
                   </div>
                 ) : (
                   !isCancelled && (
                     <div>
-                      <h2 className="text-xs font-light uppercase tracking-wider text-gray-600 mb-2 flex items-center gap-1">
+                      <h2 className="font-display font-normal text-jade-800 text-xs mb-2 flex items-center gap-1">
                         <Calendar className="h-4 w-4" strokeWidth={1.5} />
                         Estimated Delivery
                       </h2>
-                      <p className="text-lg font-light text-[#7e1219]" data-testid="order-delivery">
+                      <p className="text-lg text-jade-800" data-testid="order-delivery">
                         {deliveryEstimate}
                       </p>
                     </div>
@@ -249,10 +249,10 @@ export default function OrderConfirmationPage() {
                 )}
 
                 <div>
-                  <h2 className="text-xs font-light uppercase tracking-wider text-gray-600 mb-2">
+                  <h2 className="font-display font-normal text-jade-800 text-xs mb-2">
                     Total Amount
                   </h2>
-                  <p className="text-2xl font-light text-gray-900">
+                  <p className="text-2xl text-ink">
                     ₹{order.totalAmount.toLocaleString('en-IN')}
                   </p>
                 </div>
@@ -260,16 +260,16 @@ export default function OrderConfirmationPage() {
 
               {/* Order Status */}
               <div className="mt-6">
-                <h2 className="text-xs font-light uppercase tracking-wider text-gray-600 mb-3">
+                <h2 className="font-display font-normal text-jade-800 text-xs mb-3">
                   Order Status
                 </h2>
                 <div className={`flex items-center gap-3 p-4 border ${getStatusColor(order.orderStatus)}`}>
                   {getStatusIcon(order.orderStatus)}
                   <div>
-                    <p className="font-light text-gray-900 capitalize uppercase tracking-wider text-sm">
+                    <p className="text-ink capitalize uppercase tracking-wider text-sm">
                       {order.orderStatus.replace('-', ' ')}
                     </p>
-                    <p className="text-sm text-gray-600 font-light">
+                    <p className="text-sm text-ink-muted">
                       Your order is being processed
                     </p>
                   </div>
@@ -282,19 +282,19 @@ export default function OrderConfirmationPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className="bg-white border border-gray-200 p-6"
+              className="bg-paper border border-rule p-6"
             >
-              <h2 className="text-lg font-light uppercase tracking-wider text-gray-900 mb-4 flex items-center gap-2">
-                <Package className="h-5 w-5 text-[#7e1219]" strokeWidth={1.5} />
+              <h2 className="font-display font-normal text-jade-800 text-lg mb-4 flex items-center gap-2">
+                <Package className="h-5 w-5 text-jade-800" strokeWidth={1.5} />
                 Order Items ({order.items.length})
               </h2>
               <div className="space-y-4">
                 {order.items.map((item) => (
                   <div
                     key={typeof item.product === 'string' ? item.product : item.product._id}
-                    className="flex gap-4 pb-4 border-b border-gray-100 last:border-0"
+                    className="flex gap-4 pb-4 border-b border-rule last:border-0"
                   >
-                    <div className="relative h-20 w-20 flex-shrink-0 bg-gray-50">
+                    <div className="relative h-20 w-20 flex-shrink-0 bg-ivory">
                       <Image
                         src={item.image || '/placeholder-product.jpg'}
                         alt={item.name}
@@ -303,14 +303,14 @@ export default function OrderConfirmationPage() {
                       />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <h3 className="font-light text-gray-900">{item.name}</h3>
-                      <p className="text-sm text-gray-600 font-light">Qty: {item.quantity}</p>
+                      <h3 className="font-display font-normal text-jade-800">{item.name}</h3>
+                      <p className="text-sm text-ink-muted">Qty: {item.quantity}</p>
                     </div>
                     <div className="text-right flex-shrink-0">
-                      <p className="font-light text-gray-900">
+                      <p className="text-ink">
                         ₹{item.subtotal.toLocaleString('en-IN')}
                       </p>
-                      <p className="text-sm text-gray-600 font-light">
+                      <p className="text-sm text-ink-muted">
                         ₹{item.price.toLocaleString('en-IN')} each
                       </p>
                     </div>
@@ -324,14 +324,14 @@ export default function OrderConfirmationPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
-              className="bg-white border border-gray-200 p-6"
+              className="bg-paper border border-rule p-6"
             >
-              <h2 className="text-lg font-light uppercase tracking-wider text-gray-900 mb-4 flex items-center gap-2">
-                <MapPin className="h-5 w-5 text-[#7e1219]" strokeWidth={1.5} />
+              <h2 className="font-display font-normal text-jade-800 text-lg mb-4 flex items-center gap-2">
+                <MapPin className="h-5 w-5 text-jade-800" strokeWidth={1.5} />
                 Delivery Address
               </h2>
-              <div className="text-gray-700 space-y-1 font-light">
-                <p className="font-normal text-gray-900">{order.shippingAddress.fullName}</p>
+              <div className="text-ink space-y-1">
+                <p className="font-normal text-ink">{order.shippingAddress.fullName}</p>
                 <p>{order.shippingAddress.phone}</p>
                 <p>{order.shippingAddress.addressLine1}</p>
                 {order.shippingAddress.addressLine2 && (
@@ -349,25 +349,25 @@ export default function OrderConfirmationPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.4 }}
-              className="bg-white border border-gray-200 p-6"
+              className="bg-paper border border-rule p-6"
             >
-              <h2 className="text-lg font-light uppercase tracking-wider text-gray-900 mb-4 flex items-center gap-2">
-                <CreditCard className="h-5 w-5 text-[#7e1219]" strokeWidth={1.5} />
+              <h2 className="font-display font-normal text-jade-800 text-lg mb-4 flex items-center gap-2">
+                <CreditCard className="h-5 w-5 text-jade-800" strokeWidth={1.5} />
                 Payment Method
               </h2>
               <div className="flex items-center justify-between">
-                <div className="font-light">
-                  <p className="text-gray-900">
+                <div className="">
+                  <p className="text-ink">
                     {order.paymentMethod === 'cod'
                       ? 'Cash on Delivery'
                       : 'Online Payment'}
                   </p>
-                  <p className="text-sm text-gray-600 capitalize">
+                  <p className="text-sm text-ink-muted capitalize">
                     Status: {order.paymentStatus}
                   </p>
                 </div>
                 {order.paymentMethod === 'cod' && (
-                  <div className="px-3 py-1 bg-blue-50 text-blue-700 text-sm font-light border border-blue-200 uppercase tracking-wider">
+                  <div className="px-3 py-1 bg-jade-200/30 text-jade-700 text-sm border border-jade-300 uppercase tracking-wider">
                     Pay on delivery
                   </div>
                 )}
@@ -381,51 +381,51 @@ export default function OrderConfirmationPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.5 }}
-              className="bg-white border-2 border-gray-900 p-6 sticky top-24"
+              className="bg-paper border border-rule p-6 sticky top-24"
             >
-              <h2 className="text-lg font-light uppercase tracking-wider text-gray-900 mb-4">
+              <h2 className="font-display font-normal text-jade-800 text-lg mb-4">
                 Order Summary
               </h2>
 
               {/* Price Summary */}
-              <div className="space-y-3 mb-6 font-light">
-                <div className="flex justify-between text-gray-700">
+              <div className="space-y-3 mb-6">
+                <div className="flex justify-between text-ink">
                   <span>Subtotal</span>
                   <span>₹{order.subtotal.toLocaleString('en-IN')}</span>
                 </div>
 
                 {order.discount > 0 && (
-                  <div className="flex justify-between text-green-600">
+                  <div className="flex justify-between text-jade-700">
                     <span>Discount {order.couponCode && `(${order.couponCode})`}</span>
                     <span>-₹{order.discount.toLocaleString('en-IN')}</span>
                   </div>
                 )}
 
-                <div className="flex justify-between text-gray-700">
+                <div className="flex justify-between text-ink">
                   <span>Shipping</span>
                   <span>
                     {order.shippingCharge === 0 ? (
-                      <span className="text-green-600">Free</span>
+                      <span className="text-jade-700">Free</span>
                     ) : (
                       `₹${order.shippingCharge.toLocaleString('en-IN')}`
                     )}
                   </span>
                 </div>
 
-                <div className="flex justify-between text-gray-900 border-t border-gray-200 pt-3">
+                <div className="flex justify-between text-ink border-t border-rule pt-3">
                   <span className="font-normal">Total</span>
                   <span className="font-normal text-lg" data-testid="order-total">{formatRupees(order.totalAmount)}</span>
                 </div>
-                <p className="text-xs text-gray-500" data-testid="order-gst">
+                <p className="text-xs text-ink-muted" data-testid="order-gst">
                   {gstIncludedLine(order.tax)}
                 </p>
               </div>
 
               {/* Action Buttons */}
-              <div className="space-y-3 pt-4 border-t border-gray-200">
+              <div className="space-y-3 pt-4 border-t border-rule">
                 <button
                   onClick={() => router.push(`/account/orders`)}
-                  className="w-full border border-gray-900 text-gray-900 py-2.5 font-light uppercase tracking-wider text-sm hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
+                  className="w-full border border-jade-800 text-ink py-2.5 uppercase tracking-wider text-sm hover:bg-ivory transition-colors flex items-center justify-center gap-2"
                 >
                   <FileText className="h-4 w-4" strokeWidth={1.5} />
                   View All Orders
@@ -433,7 +433,7 @@ export default function OrderConfirmationPage() {
 
                 <Link
                   href="/shop"
-                  className="w-full bg-[#7e1219] text-white py-2.5 font-light uppercase tracking-wider text-sm hover:bg-[#6a0f15] transition-colors flex items-center justify-center gap-2"
+                  className="w-full bg-jade-800 text-white py-2.5 uppercase tracking-wider text-sm hover:bg-jade-700 transition-colors flex items-center justify-center gap-2"
                 >
                   Continue Shopping
                   <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
@@ -448,13 +448,13 @@ export default function OrderConfirmationPage() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.6 }}
-          className="mt-8 text-center text-sm text-gray-600 font-light"
+          className="mt-8 text-center text-sm text-ink-muted"
         >
           <p>
             Need help with your order?{' '}
             <Link
               href="/contact"
-              className="text-[#7e1219] hover:text-[#6a0f15] font-normal"
+              className="text-jade-800 hover:text-[#6a0f15] font-normal"
             >
               Contact Support
             </Link>

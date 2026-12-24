@@ -8,7 +8,7 @@ import { useStoreSettings } from '@/hooks/use-store-settings';
  * "contact us" boxes of the policy, privacy and terms pages. A field that is empty is left out;
  * with none set it points to the contact form, which always works. Nothing shows while loading.
  */
-export function ContactDetailsBlock({ className = 'mt-4 p-6 bg-gray-50 border border-gray-200' }: { className?: string }) {
+export function ContactDetailsBlock({ className = 'mt-4 p-6 bg-ivory border border-rule' }: { className?: string }) {
   const { contact, loading } = useStoreSettings();
   if (loading) return null;
 
@@ -22,7 +22,7 @@ export function ContactDetailsBlock({ className = 'mt-4 p-6 bg-gray-50 border bo
       {contact.email && (
         <p className="mb-1">
           Email:{' '}
-          <a href={`mailto:${contact.email}`} className="underline hover:text-[#7e1219]">
+          <a href={`mailto:${contact.email}`} className="underline hover:text-jade-800">
             {contact.email}
           </a>
         </p>
@@ -30,7 +30,7 @@ export function ContactDetailsBlock({ className = 'mt-4 p-6 bg-gray-50 border bo
       {contact.phone && (
         <p className="mb-1">
           Phone:{' '}
-          <a href={contact.phoneHref} className="underline hover:text-[#7e1219]">
+          <a href={contact.phoneHref} className="underline hover:text-jade-800">
             {contact.phone}
           </a>
         </p>
@@ -39,7 +39,7 @@ export function ContactDetailsBlock({ className = 'mt-4 p-6 bg-gray-50 border bo
       {!contact.hasAny && (
         <p>
           Send us a message from our{' '}
-          <Link href="/contact" className="underline hover:text-[#7e1219]">
+          <Link href="/contact" className="underline hover:text-jade-800">
             contact page
           </Link>
           .

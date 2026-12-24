@@ -15,10 +15,12 @@ import {
   Loader2,
   AlertCircle,
   Mail,
+  Lock,
+  Banknote,
+  Award,
 } from 'lucide-react';
 import Image from 'next/image';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { loaderFor } from '@/lib/image-loader';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useCartStore } from '@/store/cart-store';
@@ -337,140 +339,107 @@ export default function CheckoutPage() {
     return null;
   }
 
+  const panel = 'sf-panel p-6 sm:p-8';
+  const stepTitle = 'font-display text-[1.75rem] leading-tight text-jade-800';
+  const fieldError = 'mt-1.5 text-sm text-ruby';
+  const summaryRow = 'flex justify-between items-baseline';
+  const stepIndex = steps.findIndex((s) => s.id === currentStep);
+
   return (
-    <>
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        {/* Email Verification Warning */}
-        {!isUserVerified && (
-          <m.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-6 bg-amber-50 border border-amber-200 rounded-lg p-4"
-          >
-            <div className="flex items-start gap-3">
-              <AlertCircle className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <h3 className="font-medium text-amber-900 mb-1">
-                  Email Verification Required
-                </h3>
-                <p className="text-sm text-amber-800 mb-3">
-                  You need to verify your email address before you can place an order. 
-                  Please check your inbox for the verification link.
-                </p>
-                <Button
-                  onClick={handleResendVerificationEmail}
-                  disabled={isResendingEmail}
-                  size="sm"
-                  variant="outline"
-                  className="text-amber-700 border-amber-300 hover:bg-amber-100"
-                >
-                  {isResendingEmail ? (
-                    <>
-                      <Loader2 className="h-3 w-3 mr-2 animate-spin" />
-                      Sending...
-                    </>
-                  ) : (
-                    <>
-                      <Mail className="h-3 w-3 mr-2" />
-                      Resend Verification Email
-                    </>
-                  )}
-                </Button>
-              </div>
+    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-8 sm:px-6 lg:px-16 lg:pt-12">
+      {!isUserVerified && (
+        <div role="status" className="mb-8 border border-gilt-500 bg-gilt-100/60 p-5">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-gilt-800" strokeWidth={1.4} aria-hidden="true" />
+            <div className="flex-1">
+              <h2 className="font-display text-lg text-jade-800">Email Verification Required</h2>
+              <p className="mb-3 mt-1 text-sm text-ink">
+                You need to verify your email address before you can place an order. Please check your inbox for the verification link.
+              </p>
+              <button onClick={handleResendVerificationEmail} disabled={isResendingEmail} className="sf-btn sf-btn-line sf-btn-sm">
+                {isResendingEmail ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    Sending...
+                  </>
+                ) : (
+                  <>
+                    <Mail className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
+                    Resend Verification Email
+                  </>
+                )}
+              </button>
             </div>
-          </m.div>
-        )}
-
-        {/* Back Button */}
-        <Button
-          variant="ghost"
-          onClick={() => router.back()}
-          className="mb-6"
-        >
-          <ArrowLeft className="h-4 w-4 mr-2" />
-          Back
-        </Button>
-
-        {/* Progress Steps */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between max-w-2xl mx-auto">
-            {steps.map((step, index) => {
-              const StepIcon = step.icon;
-              const isActive = step.id === currentStep;
-              const isCompleted =
-                steps.findIndex((s) => s.id === currentStep) > index;
-
-              let stepClasses = 'bg-white border-gray-200 text-gray-500';
-              if (isCompleted) {
-                stepClasses = 'border-gray-400 text-gray-500';
-              } else if (isActive) {
-                stepClasses = 'border-gray-900 text-gray-900';
-              }
-
-              return (
-                <div key={step.id} className="flex items-center flex-1">
-                  <div className="flex flex-col items-center flex-1">
-                    <div
-                      className={`flex items-center justify-center w-12 h-12 border-2 transition-colors ${stepClasses}`}
-                    >
-                      {isCompleted ? (
-                        <CheckCircle2 className="h-5 w-5" />
-                      ) : (
-                        <StepIcon className="h-5 w-5" />
-                      )}
-                    </div>
-                    <span
-                      className={`mt-2 text-xs font-light uppercase tracking-wider ${
-                        isActive || isCompleted
-                          ? 'text-gray-900'
-                          : 'text-gray-500'
-                      }`}
-                    >
-                      {step.label}
-                    </span>
-                  </div>
-                  {index < steps.length - 1 && (
-                    <div
-                      className={`h-px flex-1 mx-4 transition-colors ${
-                        isCompleted ? 'bg-gray-400' : 'bg-gray-200'
-                      }`}
-                    />
-                  )}
-                </div>
-              );
-            })}
           </div>
         </div>
+      )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Main Content */}
-          <div className="lg:col-span-2">
-            <AnimatePresence mode="wait">
-              {/* Shipping Step */}
-              {currentStep === 'shipping' && (
-                <m.div
-                  key="shipping"
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  className="bg-white border border-gray-100 p-8"
+      <div className="mb-8 flex items-center justify-between">
+        <button onClick={() => router.back()} className="sf-link inline-flex items-center gap-2">
+          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
+          Back
+        </button>
+        <p className="flex items-center gap-2 text-sm text-ink-muted">
+          <Lock className="h-4 w-4 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
+          Secure checkout
+        </p>
+      </div>
+
+      <h1 className="sf-page-title text-center">Checkout</h1>
+
+      {/* Progress: three steps joined by a gold hairline */}
+      <ol className="mx-auto mb-12 mt-8 flex max-w-xl items-start" aria-label="Checkout steps">
+        {steps.map((step, index) => {
+          const StepIcon = step.icon;
+          const isActive = step.id === currentStep;
+          const isCompleted = stepIndex > index;
+          return (
+            <li key={step.id} className="flex flex-1 items-start" aria-current={isActive ? 'step' : undefined}>
+              <div className="flex flex-1 flex-col items-center">
+                <span
+                  className={`flex h-12 w-12 items-center justify-center rounded-full border transition-colors ${
+                    isActive ? 'border-jade-800 bg-jade-800 text-gilt-300' : isCompleted ? 'border-gilt-500 bg-paper text-gilt-700' : 'border-rule bg-paper text-ink-muted'
+                  }`}
                 >
-                  <h2 className="text-2xl font-light text-gray-900 mb-8 tracking-wide">
-                    Shipping Address
-                  </h2>
+                  {isCompleted ? <CheckCircle2 className="h-5 w-5" strokeWidth={1.4} aria-hidden="true" /> : <StepIcon className="h-5 w-5" strokeWidth={1.4} aria-hidden="true" />}
+                </span>
+                <span className={`mt-2 font-label text-[0.68rem] uppercase tracking-[0.18em] ${isActive || isCompleted ? 'text-jade-800' : 'text-ink-muted'}`}>
+                  {step.label}
+                </span>
+              </div>
+              {index < steps.length - 1 && (
+                <span aria-hidden="true" className={`mt-6 h-px flex-1 transition-colors ${isCompleted ? 'bg-gilt-500' : 'bg-rule'}`} />
+              )}
+            </li>
+          );
+        })}
+      </ol>
 
-                  {/* Saved Addresses */}
-                  {user?.addresses && user.addresses.length > 0 && (
-                    <div className="mb-8">
-                      <h3 className="text-sm font-medium text-gray-700 mb-4">
-                        Saved Addresses
-                      </h3>
-                      <div className="space-y-3" role="radiogroup" aria-label="Saved addresses">
-                        {user.addresses.map((address) => (
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-14">
+        <div>
+          <AnimatePresence mode="wait">
+            {currentStep === 'shipping' && (
+              <m.section
+                key="shipping"
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -16 }}
+                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                className={panel}
+              >
+                <h2 className={stepTitle}>Shipping Address</h2>
+
+                {user?.addresses && user.addresses.length > 0 && (
+                  <div className="mt-7">
+                    <h3 className="sf-label">Saved Addresses</h3>
+                    <div className="space-y-3" role="radiogroup" aria-label="Saved addresses">
+                      {user.addresses.map((address) => {
+                        const selected = selectedAddressId === address._id;
+                        return (
                           <div
                             key={address._id}
                             role="radio"
-                            aria-checked={selectedAddressId === address._id}
+                            aria-checked={selected}
                             tabIndex={0}
                             onClick={() => handleAddressSelect(address._id || '')}
                             onKeyDown={(event) => {
@@ -480,499 +449,340 @@ export default function CheckoutPage() {
                                 handleAddressSelect(address._id || '');
                               }
                             }}
-                            className={`border-2 p-4 cursor-pointer transition-all ${
-                              selectedAddressId === address._id
-                                ? 'border-[#7e1219] bg-red-50/30'
-                                : 'border-gray-200 hover:border-gray-300'
+                            className={`flex cursor-pointer items-start justify-between gap-4 border p-4 transition-colors ${
+                              selected ? 'border-jade-800 bg-ivory' : 'border-rule hover:border-gilt-500'
                             }`}
                           >
-                            <div className="flex items-start justify-between">
-                              <div className="flex-1">
-                                <div className="flex items-center gap-2 mb-2">
-                                  <p className="font-medium text-gray-900">
-                                    {address.fullName}
-                                  </p>
-                                  {address.isDefault && (
-                                    <span className="text-xs bg-[#7e1219] text-white px-2 py-0.5 rounded">
-                                      Default
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-sm text-gray-600">
-                                  {address.addressLine1}
-                                  {address.addressLine2 && `, ${address.addressLine2}`}
-                                </p>
-                                <p className="text-sm text-gray-600">
-                                  {address.city}, {address.state} - {address.pincode}
-                                </p>
-                                <p className="text-sm text-gray-600 mt-1">
-                                  Phone: {address.phone}
-                                </p>
+                            <div className="min-w-0">
+                              <div className="mb-1 flex items-center gap-2">
+                                <p className="font-display text-lg text-jade-800">{address.fullName}</p>
+                                {address.isDefault && (
+                                  <span className="bg-jade-800 px-2 py-0.5 font-label text-[0.6rem] uppercase tracking-[0.16em] text-gilt-300">Default</span>
+                                )}
                               </div>
-                              <div className="ml-4">
-                                <div
-                                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                                    selectedAddressId === address._id
-                                      ? 'border-[#7e1219]'
-                                      : 'border-gray-300'
-                                  }`}
-                                >
-                                  {selectedAddressId === address._id && (
-                                    <div className="w-3 h-3 rounded-full bg-[#7e1219]" />
-                                  )}
-                                </div>
-                              </div>
+                              <p className="text-sm text-ink">
+                                {address.addressLine1}
+                                {address.addressLine2 && `, ${address.addressLine2}`}
+                              </p>
+                              <p className="text-sm text-ink">
+                                {address.city}, {address.state} - {address.pincode}
+                              </p>
+                              <p className="mt-1 text-sm text-ink-muted">Phone: {address.phone}</p>
                             </div>
+                            <span
+                              aria-hidden="true"
+                              className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${selected ? 'border-jade-800' : 'border-ink-muted/50'}`}
+                            >
+                              {selected && <span className="h-2.5 w-2.5 rounded-full bg-jade-800" />}
+                            </span>
                           </div>
-                        ))}
-                      </div>
-
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => setShowNewAddressForm(!showNewAddressForm)}
-                        className="mt-4 w-full"
-                      >
-                        {showNewAddressForm ? 'Cancel' : '+ Add New Address'}
-                      </Button>
+                        );
+                      })}
                     </div>
-                  )}
-
-                  {/* Address Form */}
-                  {(showNewAddressForm || !user?.addresses || user.addresses.length === 0) && (
-                    <form
-                      onSubmit={handleSubmit(onShippingSubmit)}
-                      className="space-y-4"
-                    >
-                    <div>
-                      <Label htmlFor="fullName" className="text-xs font-light uppercase tracking-wider text-gray-600">Full Name *</Label>
-                      <Input
-                        id="fullName"
-                        {...register('fullName')}
-                        placeholder="John Doe"
-                      />
-                      {errors.fullName && (
-                        <p className="text-sm text-red-600 mt-1">
-                          {errors.fullName.message}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <Label htmlFor="phone">Phone Number *</Label>
-                      <Input
-                        id="phone"
-                        {...register('phone')}
-                        placeholder="9876543210"
-                        maxLength={10}
-                      />
-                      {errors.phone && (
-                        <p className="text-sm text-red-600 mt-1">
-                          {errors.phone.message}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <Label htmlFor="addressLine1">Address Line 1 *</Label>
-                      <Input
-                        id="addressLine1"
-                        {...register('addressLine1')}
-                        placeholder="House No., Building Name, Street"
-                      />
-                      {errors.addressLine1 && (
-                        <p className="text-sm text-red-600 mt-1">
-                          {errors.addressLine1.message}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <Label htmlFor="addressLine2">Address Line 2</Label>
-                      <Input
-                        id="addressLine2"
-                        {...register('addressLine2')}
-                        placeholder="Area, Landmark (Optional)"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <Label htmlFor="city">City *</Label>
-                        <Input
-                          id="city"
-                          {...register('city')}
-                          placeholder="Mumbai"
-                        />
-                        {errors.city && (
-                          <p className="text-sm text-red-600 mt-1">
-                            {errors.city.message}
-                          </p>
-                        )}
-                      </div>
-
-                      <div>
-                        <Label htmlFor="state">State *</Label>
-                        <Input
-                          id="state"
-                          {...register('state')}
-                          placeholder="Maharashtra"
-                        />
-                        {errors.state && (
-                          <p className="text-sm text-red-600 mt-1">
-                            {errors.state.message}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div>
-                      <Label htmlFor="pincode">Pincode *</Label>
-                      <Input
-                        id="pincode"
-                        {...register('pincode')}
-                        placeholder="400001"
-                        maxLength={6}
-                      />
-                      {errors.pincode && (
-                        <p className="text-sm text-red-600 mt-1">
-                          {errors.pincode.message}
-                        </p>
-                      )}
-                    </div>
-
-                    <Button 
-                      type="submit" 
-                      className="w-full h-12 text-white text-xs tracking-wider uppercase font-light" 
-                      size="lg"
-                      style={{ backgroundColor: '#7e1219' }}
-                    >
-                      Continue to Payment
-                    </Button>
-                  </form>
-                  )}
-
-                  {/* Continue button for saved address */}
-                  {!showNewAddressForm && user?.addresses && user.addresses.length > 0 && selectedAddressId && (
-                    <Button
-                      onClick={() => {
-                        const address = user.addresses?.find((addr) => addr._id === selectedAddressId);
-                        if (address) {
-                          onShippingSubmit({
-                            fullName: address.fullName,
-                            phone: address.phone,
-                            addressLine1: address.addressLine1,
-                            addressLine2: address.addressLine2 || '',
-                            city: address.city,
-                            state: address.state,
-                            pincode: address.pincode,
-                          });
-                        }
-                      }}
-                      className="w-full h-12 text-white text-xs tracking-wider uppercase font-light"
-                      size="lg"
-                      style={{ backgroundColor: '#7e1219' }}
-                    >
-                      Continue to Payment
-                    </Button>
-                  )}
-                </m.div>
-              )}
-
-              {/* Payment Step */}
-              {currentStep === 'payment' && (
-                <m.div
-                  key="payment"
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  className="bg-white border border-gray-100 p-8"
-                >
-                  <h2 className="text-2xl font-light text-gray-900 mb-8 tracking-wide">
-                    Payment Method
-                  </h2>
-
-                  <RadioGroup
-                    value={paymentMethod ?? ''}
-                    onValueChange={(value) => {
-                      setPaymentMethod(value as PaymentMethod);
-                      setOrderError(null);
-                    }}
-                    className="space-y-4"
-                    aria-label="Payment method"
-                  >
-                    {codOffered && (
-                      <Label
-                        htmlFor="cod"
-                        className={`flex items-start space-x-3 p-4 border-2 rounded-lg transition-colors cursor-pointer ${
-                          paymentMethod === 'cod' ? 'border-[#7e1219]' : 'border-gray-200 hover:border-gray-400'
-                        }`}
-                      >
-                        <RadioGroupItem value="cod" id="cod" />
-                        <div className="flex-1">
-                          <span className="text-base font-medium">Cash on Delivery</span>
-                          <p className="text-sm text-gray-600 mt-1 font-normal">
-                            Pay with cash when you receive your order
-                          </p>
-                          {codUnavailableReason && (
-                            <p className="text-sm text-red-600 mt-1 font-normal">{codUnavailableReason}</p>
-                          )}
-                        </div>
-                      </Label>
-                    )}
-
-                    <Label
-                      htmlFor="razorpay"
-                      className={`flex items-start space-x-3 p-4 border-2 rounded-lg transition-colors cursor-pointer ${
-                        paymentMethod === 'razorpay' ? 'border-[#7e1219]' : 'border-gray-200 hover:border-gray-400'
-                      }`}
-                    >
-                      <RadioGroupItem value="razorpay" id="razorpay" />
-                      <div className="flex-1">
-                        <span className="text-base font-medium">Online Payment</span>
-                        <p className="text-sm text-gray-600 mt-1 font-normal">
-                          Pay securely using UPI, Cards, or Net Banking
-                        </p>
-                      </div>
-                    </Label>
-                  </RadioGroup>
-                  {!paymentMethod && (
-                    <p className="text-sm text-gray-600 mt-4">Choose how you want to pay.</p>
-                  )}
-
-                  <div className="flex gap-4 mt-8">
-                    <Button
-                      variant="outline"
-                      onClick={() => setCurrentStep('shipping')}
-                      className="flex-1 h-12 border-gray-200 text-xs tracking-wider uppercase font-light"
-                    >
-                      Back
-                    </Button>
-                    <Button
-                      onClick={() => setCurrentStep('review')}
-                      disabled={!paymentMethod || (paymentMethod === 'cod' && !!codUnavailableReason)}
-                      className="flex-1 h-12 text-white text-xs tracking-wider uppercase font-light"
-                      style={{ backgroundColor: '#7e1219' }}
-                    >
-                      Review Order
-                    </Button>
-                  </div>
-                </m.div>
-              )}
-
-              {/* Review Step */}
-              {currentStep === 'review' && (
-                <m.div
-                  key="review"
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  className="space-y-6"
-                >
-                  {/* Shipping Address Review */}
-                  <div className="bg-white border border-gray-100 p-6">
-                    <div className="flex items-center justify-between mb-6">
-                      <h3 className="text-base font-light text-gray-900 uppercase tracking-wider">
-                        Shipping Address
-                      </h3>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setCurrentStep('shipping')}
-                      >
-                        Edit
-                      </Button>
-                    </div>
-                    {shippingData && (
-                      <div className="text-gray-600 space-y-1 text-sm font-light">
-                        <p className="font-light text-gray-900">{shippingData.fullName}</p>
-                        <p>{shippingData.phone}</p>
-                        <p>{shippingData.addressLine1}</p>
-                        {shippingData.addressLine2 && (
-                          <p>{shippingData.addressLine2}</p>
-                        )}
-                        <p>
-                          {shippingData.city}, {shippingData.state} -{' '}
-                          {shippingData.pincode}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Payment Method Review */}
-                  <div className="bg-white border border-gray-100 p-6">
-                    <div className="flex items-center justify-between mb-6">
-                      <h3 className="text-base font-light text-gray-900 uppercase tracking-wider">
-                        Payment Method
-                      </h3>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setCurrentStep('payment')}
-                        className="text-xs uppercase tracking-wider"
-                      >
-                        Edit
-                      </Button>
-                    </div>
-                    <p className="text-gray-600 font-light text-sm">
-                      {paymentMethod === 'cod' && 'Cash on Delivery'}
-                      {paymentMethod === 'razorpay' && 'Online Payment'}
-                      {!paymentMethod && 'Not chosen yet'}
-                    </p>
-                  </div>
-
-                  {/* Order Items */}
-                  <div className="bg-white border border-gray-100 p-6">
-                    <h3 className="text-base font-light text-gray-900 uppercase tracking-wider mb-6">
-                      Order Items ({items.length})
-                    </h3>
-                    <div className="space-y-4">
-                      {items.map((item) => (
-                        <div
-                          key={item.product._id}
-                          className="flex gap-4 pb-4 border-b border-gray-100 last:border-0"
-                        >
-                          <div className="relative h-20 w-20 flex-shrink-0 overflow-hidden bg-gray-50">
-                            <Image
-                              src={
-                                item.product.images?.[0]?.url ||
-                                '/placeholder-product.jpg'
-                              }
-                              alt={item.product.name}
-                              fill
-                              className="object-cover"
-                            />
-                          </div>
-                          <div className="flex-1">
-                            <h4 className="font-light text-gray-900 text-sm">
-                              {item.product.name}
-                            </h4>
-                            <p className="text-xs text-gray-500 mt-1 font-light">
-                              Qty: {item.quantity}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-light text-gray-900 text-sm">
-                              ₹{(item.price * item.quantity).toLocaleString('en-IN')}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {(orderError || quoteError) && (
-                    <div role="alert" className="border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                      {orderError || quoteError}
-                    </div>
-                  )}
-
-                  {/* Place Order Button */}
-                  <div className="flex gap-4">
-                    <Button
-                      variant="outline"
-                      onClick={() => setCurrentStep('payment')}
-                      className="flex-1 h-12 border-gray-200 text-xs tracking-wider uppercase font-light"
-                      disabled={isProcessing}
-                    >
-                      Back
-                    </Button>
-                    <Button
-                      onClick={handlePlaceOrder}
-                      className="flex-1 h-12 text-white text-xs tracking-wider uppercase font-light"
-                      style={{ backgroundColor: '#7e1219' }}
-                      size="lg"
-                      disabled={isProcessing || !isUserVerified || !paymentMethod || !!quoteError}
-                      title={!isUserVerified ? 'Please verify your email to place an order' : ''}
-                    >
-                      {isProcessing ? (
-                        <>
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                          Placing Order...
-                        </>
-                      ) : !isUserVerified ? (
-                        <>
-                          <AlertCircle className="h-4 w-4 mr-2" />
-                          Email Verification Required
-                        </>
-                      ) : unpaidOrder && paymentMethod === 'razorpay' ? (
-                        'Pay Now'
-                      ) : (
-                        'Place Order'
-                      )}
-                    </Button>
-                  </div>
-                </m.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Order Summary Sidebar */}
-          <div className="lg:col-span-1">
-            <div className="bg-gray-50 border border-gray-100 p-8 sticky top-24 space-y-6">
-              <h3 className="text-xl font-light text-gray-900 tracking-wide">
-                Order Summary
-              </h3>
-
-              <div className="space-y-4 border-t border-gray-200 pt-6" data-testid="checkout-summary">
-                <div className="flex justify-between text-gray-600 font-light">
-                  <span className="text-xs uppercase tracking-wider">Subtotal ({items.length} {items.length === 1 ? 'item' : 'items'})</span>
-                  <span className="text-sm" data-testid="summary-subtotal">{formatRupees(totals.subtotal)}</span>
-                </div>
-
-                {totals.discount > 0 && (
-                  <div className="flex justify-between text-gray-600 font-light">
-                    <span className="text-xs uppercase tracking-wider">
-                      Discount{totals.couponCode ? ` (${totals.couponCode})` : ''}
-                    </span>
-                    <span className="text-sm" data-testid="summary-discount">-{formatRupees(totals.discount)}</span>
-                  </div>
-                )}
-
-                <div className="flex justify-between text-gray-600 font-light">
-                  <span className="text-xs uppercase tracking-wider">Shipping</span>
-                  <span className="text-sm" data-testid="summary-shipping">
-                    {totals.shippingCharge === 0 ? (
-                      <span className="text-gray-600 font-light">Free</span>
-                    ) : (
-                      formatRupees(totals.shippingCharge)
-                    )}
-                  </span>
-                </div>
-
-                <div className="flex justify-between text-base font-light text-gray-900 border-t border-gray-200 pt-4">
-                  <span className="uppercase tracking-wider">Total</span>
-                  <span data-testid="summary-total">{formatRupees(totals.totalAmount)}</span>
-                </div>
-                <p className="text-xs text-gray-500" data-testid="summary-gst">{gstIncludedLine(totals.tax)}</p>
-                {!quote && !quoteError && (
-                  <p className="text-xs text-gray-500">Checking the final amount…</p>
-                )}
-                {couponCode && couponProblem && (
-                  <div className="text-xs text-red-600 space-y-1" role="alert">
-                    <p>Coupon {couponCode} was not applied: {couponProblem}</p>
-                    <button type="button" onClick={removeCoupon} className="underline">
-                      Remove coupon
+                    <button type="button" onClick={() => setShowNewAddressForm(!showNewAddressForm)} className="sf-btn sf-btn-line sf-btn-sm mt-4 w-full">
+                      {showNewAddressForm ? 'Cancel' : '+ Add New Address'}
                     </button>
                   </div>
                 )}
-              </div>
 
-              {/* Trust Badges */}
-              <div className="border-t border-gray-200 pt-6 space-y-3 text-xs text-gray-500 font-light">
-                <p className="flex items-center gap-2">
-                  <span className="text-gray-500">✓</span>
-                  Secure checkout
-                </p>
-                <p className="flex items-center gap-2">
-                  <span className="text-gray-500">✓</span>
-                  100% authentic products
-                </p>
-              </div>
-            </div>
-          </div>
+                {(showNewAddressForm || !user?.addresses || user.addresses.length === 0) && (
+                  <form onSubmit={handleSubmit(onShippingSubmit)} className="mt-7 space-y-5" noValidate>
+                    <div>
+                      <label htmlFor="fullName" className="sf-label">Full Name *</label>
+                      <input id="fullName" {...register('fullName')} placeholder="Your full name" autoComplete="name" aria-invalid={!!errors.fullName} className="sf-field" />
+                      {errors.fullName && <p className={fieldError}>{errors.fullName.message}</p>}
+                    </div>
+                    <div>
+                      <label htmlFor="phone" className="sf-label">Phone Number *</label>
+                      <input id="phone" {...register('phone')} placeholder="10-digit mobile number" inputMode="numeric" autoComplete="tel-national" maxLength={10} aria-invalid={!!errors.phone} className="sf-field" />
+                      {errors.phone && <p className={fieldError}>{errors.phone.message}</p>}
+                    </div>
+                    <div>
+                      <label htmlFor="addressLine1" className="sf-label">Address Line 1 *</label>
+                      <input id="addressLine1" {...register('addressLine1')} placeholder="House No., Building Name, Street" autoComplete="address-line1" aria-invalid={!!errors.addressLine1} className="sf-field" />
+                      {errors.addressLine1 && <p className={fieldError}>{errors.addressLine1.message}</p>}
+                    </div>
+                    <div>
+                      <label htmlFor="addressLine2" className="sf-label">Address Line 2</label>
+                      <input id="addressLine2" {...register('addressLine2')} placeholder="Area, Landmark (Optional)" autoComplete="address-line2" className="sf-field" />
+                    </div>
+                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="city" className="sf-label">City *</label>
+                        <input id="city" {...register('city')} placeholder="City" autoComplete="address-level2" aria-invalid={!!errors.city} className="sf-field" />
+                        {errors.city && <p className={fieldError}>{errors.city.message}</p>}
+                      </div>
+                      <div>
+                        <label htmlFor="state" className="sf-label">State *</label>
+                        <input id="state" {...register('state')} placeholder="State" autoComplete="address-level1" aria-invalid={!!errors.state} className="sf-field" />
+                        {errors.state && <p className={fieldError}>{errors.state.message}</p>}
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="pincode" className="sf-label">Pincode *</label>
+                      <input id="pincode" {...register('pincode')} placeholder="6-digit pincode" inputMode="numeric" autoComplete="postal-code" maxLength={6} aria-invalid={!!errors.pincode} className="sf-field" />
+                      {errors.pincode && <p className={fieldError}>{errors.pincode.message}</p>}
+                    </div>
+                    <button type="submit" className="sf-btn sf-btn-jade w-full">
+                      Continue to Payment
+                    </button>
+                  </form>
+                )}
+
+                {!showNewAddressForm && user?.addresses && user.addresses.length > 0 && selectedAddressId && (
+                  <button
+                    onClick={() => {
+                      const address = user.addresses?.find((addr) => addr._id === selectedAddressId);
+                      if (address) {
+                        onShippingSubmit({
+                          fullName: address.fullName,
+                          phone: address.phone,
+                          addressLine1: address.addressLine1,
+                          addressLine2: address.addressLine2 || '',
+                          city: address.city,
+                          state: address.state,
+                          pincode: address.pincode,
+                        });
+                      }
+                    }}
+                    className="sf-btn sf-btn-jade mt-6 w-full"
+                  >
+                    Continue to Payment
+                  </button>
+                )}
+              </m.section>
+            )}
+
+            {currentStep === 'payment' && (
+              <m.section
+                key="payment"
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -16 }}
+                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                className={panel}
+              >
+                <h2 className={stepTitle}>Payment Method</h2>
+
+                <RadioGroup
+                  value={paymentMethod ?? ''}
+                  onValueChange={(value) => {
+                    setPaymentMethod(value as PaymentMethod);
+                    setOrderError(null);
+                  }}
+                  className="mt-7 space-y-3"
+                  aria-label="Payment method"
+                >
+                  {codOffered && (
+                    <Label
+                      htmlFor="cod"
+                      className={`flex cursor-pointer items-start gap-4 border p-5 font-normal transition-colors ${
+                        paymentMethod === 'cod' ? 'border-jade-800 bg-ivory' : 'border-rule hover:border-gilt-500'
+                      }`}
+                    >
+                      <RadioGroupItem value="cod" id="cod" className="mt-1 border-jade-800 text-jade-800" />
+                      <Banknote className="mt-0.5 h-6 w-6 shrink-0 text-gilt-700" strokeWidth={1.3} aria-hidden="true" />
+                      <div className="flex-1">
+                        <span className="font-display text-lg text-jade-800">Cash on Delivery</span>
+                        <p className="mt-1 text-sm text-ink-muted">Pay with cash when you receive your order</p>
+                        {codUnavailableReason && <p className="mt-1 text-sm text-ruby">{codUnavailableReason}</p>}
+                      </div>
+                    </Label>
+                  )}
+                  <Label
+                    htmlFor="razorpay"
+                    className={`flex cursor-pointer items-start gap-4 border p-5 font-normal transition-colors ${
+                      paymentMethod === 'razorpay' ? 'border-jade-800 bg-ivory' : 'border-rule hover:border-gilt-500'
+                    }`}
+                  >
+                    <RadioGroupItem value="razorpay" id="razorpay" className="mt-1 border-jade-800 text-jade-800" />
+                    <CreditCard className="mt-0.5 h-6 w-6 shrink-0 text-gilt-700" strokeWidth={1.3} aria-hidden="true" />
+                    <div className="flex-1">
+                      <span className="font-display text-lg text-jade-800">Online Payment</span>
+                      <p className="mt-1 text-sm text-ink-muted">Pay securely using UPI, Cards, or Net Banking</p>
+                    </div>
+                  </Label>
+                </RadioGroup>
+                {!paymentMethod && <p className="mt-4 text-sm text-ink-muted">Choose how you want to pay.</p>}
+
+                <div className="mt-8 grid grid-cols-2 gap-3">
+                  <button onClick={() => setCurrentStep('shipping')} className="sf-btn sf-btn-line">
+                    Back
+                  </button>
+                  <button
+                    onClick={() => setCurrentStep('review')}
+                    disabled={!paymentMethod || (paymentMethod === 'cod' && !!codUnavailableReason)}
+                    className="sf-btn sf-btn-jade"
+                  >
+                    Review Order
+                  </button>
+                </div>
+              </m.section>
+            )}
+
+            {currentStep === 'review' && (
+              <m.section
+                key="review"
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -16 }}
+                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                className="space-y-4"
+                aria-label="Review your order"
+              >
+                <div className={panel}>
+                  <div className="mb-4 flex items-center justify-between">
+                    <h2 className="font-display text-xl text-jade-800">Shipping Address</h2>
+                    <button onClick={() => setCurrentStep('shipping')} className="sf-link">
+                      Edit
+                    </button>
+                  </div>
+                  {shippingData && (
+                    <div className="space-y-0.5 text-sm text-ink">
+                      <p className="font-display text-base text-jade-800">{shippingData.fullName}</p>
+                      <p>{shippingData.phone}</p>
+                      <p>{shippingData.addressLine1}</p>
+                      {shippingData.addressLine2 && <p>{shippingData.addressLine2}</p>}
+                      <p>
+                        {shippingData.city}, {shippingData.state} - {shippingData.pincode}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className={panel}>
+                  <div className="mb-4 flex items-center justify-between">
+                    <h2 className="font-display text-xl text-jade-800">Payment Method</h2>
+                    <button onClick={() => setCurrentStep('payment')} className="sf-link">
+                      Edit
+                    </button>
+                  </div>
+                  <p className="text-sm text-ink">
+                    {paymentMethod === 'cod' && 'Cash on Delivery'}
+                    {paymentMethod === 'razorpay' && 'Online Payment'}
+                    {!paymentMethod && 'Not chosen yet'}
+                  </p>
+                </div>
+
+                <div className={panel}>
+                  <h2 className="mb-4 font-display text-xl text-jade-800">Order Items ({items.length})</h2>
+                  <ul className="divide-y divide-rule">
+                    {items.map((item) => (
+                      <li key={item.product._id} className="flex gap-4 py-4 first:pt-0 last:pb-0">
+                        <span className="relative h-20 w-16 flex-shrink-0 overflow-hidden rounded-t-full border border-gilt-500/60 bg-ivory-deep">
+                          <Image
+                            src={item.product.images?.[0]?.url || '/placeholder-product.jpg'}
+                            loader={loaderFor(item.product.images?.[0]?.url)}
+                            alt=""
+                            fill
+                            sizes="64px"
+                            className="object-cover"
+                          />
+                        </span>
+                        <div className="flex-1">
+                          <h3 className="font-display text-base text-jade-800">{item.product.name}</h3>
+                          <p className="mt-1 text-xs text-ink-muted">Qty: {item.quantity}</p>
+                        </div>
+                        <p className="sf-price text-sm">₹{(item.price * item.quantity).toLocaleString('en-IN')}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {(orderError || quoteError) && (
+                  <div role="alert" className="border border-ruby/40 bg-ruby/5 p-4 text-sm text-ruby">
+                    {orderError || quoteError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <button onClick={() => setCurrentStep('payment')} className="sf-btn sf-btn-line" disabled={isProcessing}>
+                    Back
+                  </button>
+                  <button
+                    onClick={handlePlaceOrder}
+                    className="sf-btn sf-btn-jade"
+                    disabled={isProcessing || !isUserVerified || !paymentMethod || !!quoteError}
+                    title={!isUserVerified ? 'Please verify your email to place an order' : ''}
+                  >
+                    {isProcessing ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        Placing Order...
+                      </>
+                    ) : !isUserVerified ? (
+                      <>
+                        <AlertCircle className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
+                        Email Verification Required
+                      </>
+                    ) : unpaidOrder && paymentMethod === 'razorpay' ? (
+                      'Pay Now'
+                    ) : (
+                      'Place Order'
+                    )}
+                  </button>
+                </div>
+              </m.section>
+            )}
+          </AnimatePresence>
         </div>
+
+        <aside aria-labelledby="checkout-summary-heading">
+          <div className="sf-panel space-y-6 p-6 sm:p-8 lg:sticky lg:top-8">
+            <h2 id="checkout-summary-heading" className="font-display text-2xl text-jade-800">
+              Order Summary
+            </h2>
+
+            <div className="space-y-3 border-t border-rule pt-6 text-[0.95rem]" data-testid="checkout-summary">
+              <div className={summaryRow}>
+                <span className="text-ink-muted">
+                  Subtotal ({items.length} {items.length === 1 ? 'item' : 'items'})
+                </span>
+                <span className="tabular-nums" data-testid="summary-subtotal">{formatRupees(totals.subtotal)}</span>
+              </div>
+              {totals.discount > 0 && (
+                <div className={summaryRow}>
+                  <span className="text-ink-muted">Discount{totals.couponCode ? ` (${totals.couponCode})` : ''}</span>
+                  <span className="tabular-nums text-jade-800" data-testid="summary-discount">-{formatRupees(totals.discount)}</span>
+                </div>
+              )}
+              <div className={summaryRow}>
+                <span className="text-ink-muted">Shipping</span>
+                <span className="tabular-nums" data-testid="summary-shipping">
+                  {totals.shippingCharge === 0 ? 'Free' : formatRupees(totals.shippingCharge)}
+                </span>
+              </div>
+              <div className={`${summaryRow} border-t border-rule pt-4`}>
+                <span className="font-display text-xl text-jade-800">Total</span>
+                <span className="sf-price text-xl" data-testid="summary-total">{formatRupees(totals.totalAmount)}</span>
+              </div>
+              <p className="text-xs text-ink-muted" data-testid="summary-gst">{gstIncludedLine(totals.tax)}</p>
+              {!quote && !quoteError && <p className="text-xs text-ink-muted">Checking the final amount…</p>}
+              {couponCode && couponProblem && (
+                <div className="space-y-1 text-xs text-ruby" role="alert">
+                  <p>
+                    Coupon {couponCode} was not applied: {couponProblem}
+                  </p>
+                  <button type="button" onClick={removeCoupon} className="underline">
+                    Remove coupon
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <ul className="space-y-2.5 border-t border-rule pt-6 text-sm text-ink-muted">
+              <li className="flex items-center gap-2.5">
+                <Lock className="h-4 w-4 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
+                Secure checkout
+              </li>
+              <li className="flex items-center gap-2.5">
+                <Award className="h-4 w-4 text-gilt-700" strokeWidth={1.4} aria-hidden="true" />
+                100% authentic products
+              </li>
+            </ul>
+          </div>
+        </aside>
       </div>
-    </>
+    </div>
   );
 }

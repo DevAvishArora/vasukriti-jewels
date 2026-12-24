@@ -70,14 +70,14 @@ export default function ChangePasswordPage() {
 
   return (
     <AccountLayout>
-      <div className="bg-white border-2 border-gray-900">
+      <div className="bg-paper border border-rule">
         {/* Header */}
-        <div className="p-6 border-b border-gray-200">
+        <div className="p-6 border-b border-rule">
           <div className="flex items-center gap-3">
-            <Shield className="h-6 w-6" style={{ color: '#7e1219' }} strokeWidth={1} />
+            <Shield className="h-6 w-6" style={{ color: 'var(--color-gilt-700)' }} strokeWidth={1} />
             <div>
-              <h2 className="text-2xl font-light tracking-wide text-gray-900">Change Password</h2>
-              <p className="text-xs font-light uppercase tracking-wider text-gray-500 mt-1">
+              <h2 className="font-display font-normal text-jade-800 text-2xl">Change Password</h2>
+              <p className="text-xs uppercase tracking-wider text-ink-muted mt-1">
                 Update your account password
               </p>
             </div>
@@ -89,23 +89,23 @@ export default function ChangePasswordPage() {
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 max-w-md">
             {/* Current Password */}
             <div className="space-y-2">
-              <Label htmlFor="currentPassword" className="text-xs font-light uppercase tracking-wider text-gray-700">
+              <Label htmlFor="currentPassword" className="text-xs uppercase tracking-wider text-ink">
                 Current Password
               </Label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
                 <Input
                   id="currentPassword"
                   type={showCurrentPassword ? 'text' : 'password'}
                   {...register('currentPassword')}
-                  className="pl-10 pr-10 h-11 border-gray-200 focus:border-gray-900"
+                  className="pl-10 pr-10 h-11 border-rule focus:border-jade-800"
                   placeholder="Enter current password"
                 />
                 <button
                   type="button"
                   aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
                   onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-jade-800"
                 >
                   {showCurrentPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -115,29 +115,29 @@ export default function ChangePasswordPage() {
                 </button>
               </div>
               {errors.currentPassword && (
-                <p className="text-xs text-red-500">{errors.currentPassword.message}</p>
+                <p className="text-xs text-ruby">{errors.currentPassword.message}</p>
               )}
             </div>
 
             {/* New Password */}
             <div className="space-y-2">
-              <Label htmlFor="newPassword" className="text-xs font-light uppercase tracking-wider text-gray-700">
+              <Label htmlFor="newPassword" className="text-xs uppercase tracking-wider text-ink">
                 New Password
               </Label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
                 <Input
                   id="newPassword"
                   type={showNewPassword ? 'text' : 'password'}
                   {...register('newPassword')}
-                  className="pl-10 pr-10 h-11 border-gray-200 focus:border-gray-900"
+                  className="pl-10 pr-10 h-11 border-rule focus:border-jade-800"
                   placeholder="Enter new password"
                 />
                 <button
                   type="button"
                   aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
                   onClick={() => setShowNewPassword(!showNewPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-jade-800"
                 >
                   {showNewPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -147,29 +147,29 @@ export default function ChangePasswordPage() {
                 </button>
               </div>
               {errors.newPassword && (
-                <p className="text-xs text-red-500">{errors.newPassword.message}</p>
+                <p className="text-xs text-ruby">{errors.newPassword.message}</p>
               )}
             </div>
 
             {/* Confirm Password */}
             <div className="space-y-2">
-              <Label htmlFor="confirmPassword" className="text-xs font-light uppercase tracking-wider text-gray-700">
+              <Label htmlFor="confirmPassword" className="text-xs uppercase tracking-wider text-ink">
                 Confirm New Password
               </Label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
                 <Input
                   id="confirmPassword"
                   type={showConfirmPassword ? 'text' : 'password'}
                   {...register('confirmPassword')}
-                  className="pl-10 pr-10 h-11 border-gray-200 focus:border-gray-900"
+                  className="pl-10 pr-10 h-11 border-rule focus:border-jade-800"
                   placeholder="Confirm new password"
                 />
                 <button
                   type="button"
                   aria-label={showConfirmPassword ? 'Hide confirmed password' : 'Show confirmed password'}
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-jade-800"
                 >
                   {showConfirmPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -179,24 +179,24 @@ export default function ChangePasswordPage() {
                 </button>
               </div>
               {errors.confirmPassword && (
-                <p className="text-xs text-red-500">{errors.confirmPassword.message}</p>
+                <p className="text-xs text-ruby">{errors.confirmPassword.message}</p>
               )}
             </div>
 
             {/* Password Requirements */}
-            <div className="bg-gray-50 border border-gray-100 p-4 space-y-2">
-              <p className="text-xs font-medium text-gray-700 uppercase tracking-wider">Password Requirements:</p>
-              <ul className="space-y-1 text-xs text-gray-600">
+            <div className="bg-ivory border border-rule p-4 space-y-2">
+              <p className="text-xs font-medium text-ink uppercase tracking-wider">Password Requirements:</p>
+              <ul className="space-y-1 text-xs text-ink-muted">
                 <li className="flex items-center gap-2">
-                  <Check className="h-3 w-3 text-gray-500" />
+                  <Check className="h-3 w-3 text-ink-muted" />
                   At least 6 characters long
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="h-3 w-3 text-gray-500" />
+                  <Check className="h-3 w-3 text-ink-muted" />
                   Mix of letters and numbers recommended
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="h-3 w-3 text-gray-500" />
+                  <Check className="h-3 w-3 text-ink-muted" />
                   Use a unique password
                 </li>
               </ul>
@@ -206,8 +206,8 @@ export default function ChangePasswordPage() {
             <Button
               type="submit"
               disabled={isLoading}
-              className="w-full h-11 text-white text-xs tracking-wider uppercase font-light"
-              style={{ backgroundColor: '#7e1219' }}
+              className="w-full h-11 text-white text-xs tracking-wider uppercase"
+              style={{ backgroundColor: 'var(--color-jade-800)' }}
             >
               {isLoading ? (
                 <>
@@ -228,27 +228,27 @@ export default function ChangePasswordPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="mt-8 p-6 bg-blue-50 border border-blue-100"
+            className="mt-8 p-6 bg-jade-200/30 border border-blue-100"
           >
-            <h3 className="text-sm font-medium text-blue-900 mb-3 flex items-center gap-2">
+            <h3 className="font-display font-normal text-jade-800 text-sm mb-3 flex items-center gap-2">
               <Shield className="h-4 w-4" />
               Security Tips
             </h3>
-            <ul className="space-y-2 text-xs text-blue-800">
+            <ul className="space-y-2 text-xs text-jade-800">
               <li className="flex items-start gap-2">
-                <span className="text-blue-600 mt-0.5">•</span>
+                <span className="text-jade-700 mt-0.5">•</span>
                 <span>Never share your password with anyone</span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="text-blue-600 mt-0.5">•</span>
+                <span className="text-jade-700 mt-0.5">•</span>
                 <span>Use a unique password for this account</span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="text-blue-600 mt-0.5">•</span>
+                <span className="text-jade-700 mt-0.5">•</span>
                 <span>Change your password regularly for better security</span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="text-blue-600 mt-0.5">•</span>
+                <span className="text-jade-700 mt-0.5">•</span>
                 <span>Avoid using personal information in your password</span>
               </li>
             </ul>

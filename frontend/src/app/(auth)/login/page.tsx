@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { AuthCard } from '@/components/client/auth-card';
 import { useAuthStore } from '@/store/auth-store';
 import { Loader2, ArrowRight } from 'lucide-react';
-import { m } from 'framer-motion';
 import { errorMessage } from '@/lib/api-error';
 import { redirectTarget, useLocationSearch } from '@/lib/redirect';
 
@@ -52,54 +52,19 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-white px-4 py-12">
-      <div className="w-full max-w-md">
-        {/* Logo/Brand */}
-        <m.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="text-center mb-12"
-        >
-          <Link href="/">
-            <h1 className="text-2xl font-light text-gray-900 uppercase tracking-widest mb-2">
-              Vasukriti
-            </h1>
-          </Link>
-          <p className="text-xs font-light uppercase tracking-wider" style={{ color: '#7e1219' }}>
-            Jewels
-          </p>
-        </m.div>
-
-        {/* Form Card */}
-        <m.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.1 }}
-          className="bg-white border-2 border-gray-900 p-8"
-        >
-          {/* Header */}
-          <div className="mb-8">
-            <h2 className="text-2xl font-light tracking-wide text-gray-900 mb-2">
-              Welcome Back
-            </h2>
-            <p className="text-xs font-light text-gray-500 uppercase tracking-wider">
-              Sign in to your account
-            </p>
-          </div>
-
+    <AuthCard title="Welcome Back" subtitle="Sign in to your account">
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Error Alert */}
             {error && (
-              <div className="border border-red-200 bg-red-50 p-4">
-                <p className="text-sm font-light text-red-900">{error}</p>
+              <div className="border border-ruby/30 bg-ruby/5 p-4">
+                <p className="text-sm text-ruby" role="alert">{error}</p>
               </div>
             )}
 
             {/* Email Field */}
             <div className="space-y-2">
-              <label htmlFor="email" className="block text-xs font-light uppercase tracking-wider text-gray-900">
+              <label htmlFor="email" className="sf-label">
                 Email Address
               </label>
               <input
@@ -110,7 +75,7 @@ export default function LoginPage() {
                 value={formData.email}
                 onChange={handleChange}
                 disabled={isLoading}
-                className="w-full px-4 py-3 border border-gray-200 text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="sf-field"
                 required
               />
             </div>
@@ -118,13 +83,13 @@ export default function LoginPage() {
             {/* Password Field */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label htmlFor="password" className="block text-xs font-light uppercase tracking-wider text-gray-900">
+                <label htmlFor="password" className="sf-label">
                   Password
                 </label>
                 <Link
                   href="/forgot-password"
-                  className="text-xs font-light uppercase tracking-wider hover:opacity-60 transition-opacity"
-                  style={{ color: '#7e1219' }}
+                  className="text-xs uppercase tracking-wider hover:opacity-60 transition-opacity"
+                  
                 >
                   Forgot?
                 </Link>
@@ -137,7 +102,7 @@ export default function LoginPage() {
                 value={formData.password}
                 onChange={handleChange}
                 disabled={isLoading}
-                className="w-full px-4 py-3 border border-gray-200 text-sm font-light text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="sf-field"
                 required
               />
             </div>
@@ -146,8 +111,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full px-6 py-4 text-sm font-light uppercase tracking-wider text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              style={{ backgroundColor: '#7e1219' }}
+              className="sf-btn sf-btn-jade w-full"
             >
               {isLoading ? (
                 <>
@@ -165,41 +129,24 @@ export default function LoginPage() {
 
           {/* Divider */}
           <div className="my-8 flex items-center gap-4">
-            <div className="flex-1 h-px bg-gray-200" />
-            <span className="text-xs font-light text-gray-500 uppercase tracking-wider">Or</span>
-            <div className="flex-1 h-px bg-gray-200" />
+            <div className="flex-1 h-px bg-ivory-deep" />
+            <span className="text-xs text-ink-muted uppercase tracking-wider">Or</span>
+            <div className="flex-1 h-px bg-ivory-deep" />
           </div>
 
           {/* Sign Up Link */}
           <div className="text-center">
-            <p className="text-sm font-light text-gray-600">
+            <p className="text-sm text-ink-muted">
               Don&apos;t have an account?{' '}
               <Link
                 href={`/register${locationSearch}`}
-                className="font-light underline underline-offset-2 hover:opacity-60 transition-opacity"
-                style={{ color: '#7e1219' }}
+                className="underline underline-offset-2 hover:opacity-60 transition-opacity"
+                
               >
                 Create one now
               </Link>
             </p>
           </div>
-        </m.div>
-
-        {/* Back to Home */}
-        <m.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.4, delay: 0.2 }}
-          className="text-center mt-8"
-        >
-          <Link
-            href="/"
-            className="text-xs font-light uppercase tracking-wider text-gray-500 hover:text-gray-900 transition-colors"
-          >
-            ← Back to Home
-          </Link>
-        </m.div>
-      </div>
-    </div>
+    </AuthCard>
   );
 }
