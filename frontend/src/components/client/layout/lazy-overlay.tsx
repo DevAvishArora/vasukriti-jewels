@@ -117,8 +117,9 @@ export function useContinueEntry(fromShell: boolean): (el: HTMLElement | null) =
       if (!el || !fromShell || shellShownAt === null) return;
       const elapsed = performance.now() - shellShownAt;
       shellShownAt = null;
-      const backdrop = el.previousElementSibling;
-      for (const node of backdrop instanceof HTMLElement ? [el, backdrop] : [el]) {
+      const before = el.previousElementSibling;
+      const backdrop = before instanceof HTMLElement && before.dataset.slot?.endsWith('-overlay') ? before : null;
+      for (const node of backdrop ? [el, backdrop] : [el]) {
         for (const animation of node.getAnimations()) animation.currentTime = elapsed;
       }
     },
