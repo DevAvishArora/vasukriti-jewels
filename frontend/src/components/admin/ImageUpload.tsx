@@ -1,15 +1,14 @@
 'use client';
 
-import { useState, useRef } from 'react';
-import { Upload, X, Loader2, Image as ImageIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
-import axiosInstance from '@/lib/axios-instance';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { AlertCircle, ImagePlus, Loader2, RotateCcw, Star, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { IMAGE_ACCEPT, IMAGE_TYPES_LABEL, isAllowedImage } from '@/lib/image-upload';
-import { errorMessage } from '@/lib/api-error';
+import { uploadImageFile, type UploadFolder } from '@/lib/admin-upload';
+import { loaderFor } from '@/lib/image-loader';
 
 interface ImageData {
   url: string;
@@ -24,9 +23,31 @@ interface ImageUploadProps {
   readonly onChange: (images: ImageData[]) => void;
   readonly maxImages?: number;
   readonly required?: boolean;
-  readonly folder?: string;
+  readonly folder?: UploadFolder;
+  /** Shown under the label (what the images are for, the best size). */
+  readonly help?: string;
+  /** Told whether uploads are still running, so a form can wait for them before saving. */
+  readonly onBusyChange?: (busy: boolean) => void;
 }
 
+type QueueStatus = 'waiting' | 'preparing' | 'uploading' | 'failed';
+
+interface QueueItem {
+  readonly id: string;
+  readonly file: File;
+  readonly status: QueueStatus;
+  readonly progress: number;
+  readonly error?: string;
+}
+
+let queueCounter = 0;
+
+/**
+ * Product and category images. Files are shrunk in the browser (lib/image-prepare) and sent one
+ * at a time, each with its own progress bar, timeout and error; a failed file can be retried or
+ * dropped without losing the ones that worked. A slow or failing upload never signs the admin out
+ * (lib/axios-instance keeps the session on network and server faults).
+ */
 export function ImageUpload({
   label = 'Images',
   value = [],
@@ -34,247 +55,283 @@ export function ImageUpload({
   maxImages = 10,
   required = false,
   folder = 'vasukriti-jewels',
+  help,
+  onBusyChange,
 }: ImageUploadProps) {
-  const [uploading, setUploading] = useState(false);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // The latest images, so each finished upload adds to what the earlier ones added
+  const valueRef = useRef(value);
+  const queueRef = useRef<QueueItem[]>([]);
+  const running = useRef(false);
 
-  const handleFileSelect = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
 
-    const remainingSlots = maxImages - value.length;
-    if (remainingSlots <= 0) {
-      toast.error(`Maximum ${maxImages} images allowed`);
-      return;
-    }
+  const busy = queue.some((item) => item.status !== 'failed');
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
 
-    const filesToUpload = Array.from(files).slice(0, remainingSlots);
-    const invalidFiles = filesToUpload.filter((file) => !isAllowedImage(file));
+  const commitQueue = (next: QueueItem[]) => {
+    queueRef.current = next;
+    setQueue(next);
+  };
+  const patchItem = (id: string, patch: Partial<QueueItem>) => {
+    commitQueue(queueRef.current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  };
 
-    if (invalidFiles.length > 0) {
-      toast.error(`Only ${IMAGE_TYPES_LABEL} images can be uploaded`, {
-        description: invalidFiles.map((file) => file.name).join(', '),
-      });
-      return;
-    }
-
-    const oversizedFiles = filesToUpload.filter((file) => file.size > 5 * 1024 * 1024);
-    if (oversizedFiles.length > 0) {
-      toast.error('Image size must be less than 5MB');
-      return;
-    }
-
-    setUploading(true);
-
+  const runQueue = async () => {
+    if (running.current) return;
+    running.current = true;
+    let uploaded = 0;
     try {
-      const uploadPromises = filesToUpload.map(async (file) => {
-        const formData = new FormData();
-        formData.append('image', file);
-        formData.append('folder', folder);
-
-        const response = await axiosInstance.post('/upload/image', formData, {
-          headers: {
-            'Content-Type': undefined, // Let browser set it with boundary
-          },
-        });
-
-        return {
-          url: response.data.data.url,
-          publicId: response.data.data.publicId,
-          alt: '',
-          isPrimary: value.length === 0 && filesToUpload.indexOf(file) === 0,
-        };
-      });
-
-      const uploadedImages = await Promise.all(uploadPromises);
-      onChange([...value, ...uploadedImages]);
-
-      toast.success(
-        `${uploadedImages.length} image${uploadedImages.length > 1 ? 's' : ''} uploaded successfully`
-      );
-    } catch (error) {
-      toast.error(errorMessage(error, 'Failed to upload images. Please try again.'));
+      for (;;) {
+        const next = queueRef.current.find((item) => item.status === 'waiting');
+        if (!next) break;
+        patchItem(next.id, { status: 'preparing', progress: 0, error: undefined });
+        try {
+          const result = await uploadImageFile(next.file, {
+            folder,
+            onPrepared: () => patchItem(next.id, { status: 'uploading' }),
+            onProgress: (fraction) => patchItem(next.id, { progress: fraction }),
+          });
+          const current = valueRef.current;
+          const nextImages = [
+            ...current,
+            { url: result.url, publicId: result.publicId, alt: '', isPrimary: !current.some((img) => img.isPrimary) },
+          ];
+          valueRef.current = nextImages;
+          onChange(nextImages);
+          uploaded += 1;
+          commitQueue(queueRef.current.filter((item) => item.id !== next.id));
+        } catch (error) {
+          patchItem(next.id, { status: 'failed', error: error instanceof Error ? error.message : 'The image could not be uploaded' });
+        }
+      }
     } finally {
-      setUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
+      running.current = false;
+      const failed = queueRef.current.filter((item) => item.status === 'failed');
+      if (uploaded > 0) toast.success(`${uploaded} image${uploaded > 1 ? 's' : ''} uploaded`);
+      if (failed.length === 1) {
+        toast.error(`${failed[0].file.name} could not be uploaded`, { description: failed[0].error });
+      } else if (failed.length > 1) {
+        toast.error(`${failed.length} images could not be uploaded`, { description: 'Retry or remove them below.' });
       }
     }
   };
 
-  const handleDrag = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.type === 'dragenter' || e.type === 'dragover') {
-      setDragActive(true);
-    } else if (e.type === 'dragleave') {
-      setDragActive(false);
+  const handleFileSelect = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const chosen = Array.from(files);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    const invalid = chosen.filter((file) => !isAllowedImage(file));
+    if (invalid.length > 0) {
+      toast.error(`Only ${IMAGE_TYPES_LABEL} images can be uploaded`, {
+        description: invalid.map((file) => file.name).join(', '),
+      });
     }
+    const valid = chosen.filter((file) => isAllowedImage(file));
+    if (valid.length === 0) return;
+    const slots = maxImages - valueRef.current.length - queueRef.current.length;
+    if (slots <= 0) {
+      toast.error(`Up to ${maxImages} images can be added`);
+      return;
+    }
+    if (valid.length > slots) {
+      toast.error(`Only ${slots} more image${slots === 1 ? '' : 's'} can be added; the rest were left out`);
+    }
+    const added = valid.slice(0, slots).map<QueueItem>((file) => ({ id: `q${++queueCounter}`, file, status: 'waiting', progress: 0 }));
+    commitQueue([...queueRef.current, ...added]);
+    void runQueue();
   };
 
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const retry = (id: string) => {
+    patchItem(id, { status: 'waiting', error: undefined, progress: 0 });
+    void runQueue();
+  };
+  const dropFromQueue = (id: string) => commitQueue(queueRef.current.filter((item) => item.id !== id));
+
+  const handleDrag = (event: React.DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.type === 'dragenter' || event.type === 'dragover') setDragActive(true);
+    else if (event.type === 'dragleave') setDragActive(false);
+  };
+
+  const handleDrop = (event: React.DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
     setDragActive(false);
-
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      handleFileSelect(e.dataTransfer.files);
-    }
+    handleFileSelect(event.dataTransfer.files);
   };
 
+  // Removing only changes the form: nothing is lost until it is saved
   const removeImage = (index: number) => {
-    const newImages = value.filter((_, i) => i !== index);
-    
-    // If we removed the primary image, make the first image primary
-    if (value[index].isPrimary && newImages.length > 0) {
-      newImages[0].isPrimary = true;
-    }
-    
-    onChange(newImages);
-    toast.success('Image removed');
+    const wasPrimary = value[index]?.isPrimary;
+    const next = value.filter((_, i) => i !== index).map((img) => ({ ...img }));
+    if (wasPrimary && next.length > 0) next[0].isPrimary = true;
+    onChange(next);
   };
 
   const updateAlt = (index: number, alt: string) => {
-    const newImages = [...value];
-    newImages[index].alt = alt;
-    onChange(newImages);
+    onChange(value.map((img, i) => (i === index ? { ...img, alt } : img)));
   };
 
   const setPrimary = (index: number) => {
-    const newImages = value.map((img, i) => ({
-      ...img,
-      isPrimary: i === index,
-    }));
-    onChange(newImages);
+    onChange(value.map((img, i) => ({ ...img, isPrimary: i === index })));
   };
 
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <Label>
-          {label} {required && <span className="text-red-500">*</span>}
-        </Label>
-        {value.length > 0 && (
-          <span className="text-sm text-gray-500">
-            {value.length} of {maxImages} images
-          </span>
-        )}
-      </div>
+  const canAdd = value.length + queue.length < maxImages;
+  const inputId = `image-upload-${folder}`;
 
-      {/* Upload Area */}
-      {value.length < maxImages && (
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <label htmlFor={inputId} data-slot="label" className="text-sm leading-none">
+          {label}
+          {required && <span className="adm-required"> *</span>}
+        </label>
+        <span className="adm-help adm-num">
+          {value.length} of {maxImages}
+        </span>
+      </div>
+      {help && <p className="adm-help -mt-1">{help}</p>}
+
+      {canAdd && (
         <button
           type="button"
-          className={`w-full border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
-            dragActive
-              ? 'border-amber-500 bg-amber-50'
-              : 'border-gray-300 hover:border-gray-400'
-          } ${uploading ? 'opacity-50 pointer-events-none' : ''}`}
+          className="adm-drop"
+          data-active={dragActive ? 'true' : undefined}
           onDragEnter={handleDrag}
           onDragLeave={handleDrag}
           onDragOver={handleDrag}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
         >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={IMAGE_ACCEPT}
-            multiple
-            onChange={(e) => handleFileSelect(e.target.files)}
-            className="hidden"
-            disabled={uploading}
-          />
-
-          {uploading ? (
-            <div className="flex flex-col items-center gap-2">
-              <Loader2 className="h-10 w-10 animate-spin text-amber-600" />
-              <p className="text-sm text-gray-600">Uploading images...</p>
-            </div>
-          ) : (
-            <>
-              <Upload className="h-10 w-10 mx-auto mb-4 text-gray-400" />
-              <p className="text-sm text-gray-600 mb-2">
-                Drag and drop images here, or click to browse
-              </p>
-              <span className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-md text-sm font-medium mt-2">
-                <ImageIcon className="h-4 w-4" />
-                Choose Images
-              </span>
-              <p className="text-xs text-gray-500 mt-2">
-                PNG, JPG, WEBP up to 5MB each
-              </p>
-            </>
-          )}
+          <ImagePlus className="h-7 w-7 text-jade-800" strokeWidth={1.5} aria-hidden="true" />
+          <span className="text-sm font-bold text-jade-800">Choose images or drop them here</span>
+          <span className="text-xs">JPEG, PNG, WebP, GIF or AVIF. Large photos are resized before upload.</span>
         </button>
       )}
+      <input
+        ref={fileInputRef}
+        id={inputId}
+        type="file"
+        accept={IMAGE_ACCEPT}
+        multiple
+        onChange={(event) => handleFileSelect(event.target.files)}
+        className="sr-only"
+        tabIndex={-1}
+      />
 
-      {/* Image Preview Grid */}
-      {value.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {value.map((image, index) => (
-            <div
-              key={image.url || index}
-              className="border rounded-lg p-4 space-y-3 relative bg-white"
-            >
-              {/* Primary Badge */}
-              {image.isPrimary && (
-                <div className="absolute top-2 right-2 bg-amber-600 text-white text-xs px-2 py-1 rounded-full z-10">
-                  Primary
+      {queue.length > 0 && (
+        <ul className="grid gap-2" aria-label="Uploads">
+          {queue.map((item) => (
+            <li key={item.id} className="adm-panel grid gap-2 p-3" data-testid="upload-item" data-status={item.status}>
+              <div className="flex items-center gap-3">
+                {item.status === 'failed' ? (
+                  <AlertCircle className="h-5 w-5 flex-shrink-0 text-ruby" aria-hidden="true" />
+                ) : (
+                  <Loader2 className="h-5 w-5 flex-shrink-0 animate-spin text-jade-800 motion-reduce:animate-none" aria-hidden="true" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold">{item.file.name}</p>
+                  <p className={item.status === 'failed' ? 'adm-error-text' : 'adm-help'} role={item.status === 'failed' ? 'alert' : undefined}>
+                    {item.status === 'waiting' && 'Waiting'}
+                    {item.status === 'preparing' && 'Preparing'}
+                    {item.status === 'uploading' && `Uploading ${Math.round(item.progress * 100)}%`}
+                    {item.status === 'failed' && item.error}
+                  </p>
+                </div>
+                {item.status === 'failed' && (
+                  <div className="flex gap-1">
+                    <Button type="button" variant="outline" size="sm" onClick={() => retry(item.id)}>
+                      <RotateCcw aria-hidden="true" />
+                      Retry
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove ${item.file.name} from the uploads`}
+                      onClick={() => dropFromQueue(item.id)}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+              {item.status !== 'failed' && (
+                <div
+                  className="adm-progress"
+                  role="progressbar"
+                  aria-label={`Upload of ${item.file.name}`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(item.progress * 100)}
+                >
+                  <span style={{ width: `${Math.round(item.progress * 100)}%` }} />
                 </div>
               )}
+            </li>
+          ))}
+        </ul>
+      )}
 
-              {/* Remove Button */}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => removeImage(index)}
-                className="absolute top-2 left-2 z-10 bg-white/80 hover:bg-white"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-
-              {/* Image Preview */}
-              <div className="relative w-full h-48 bg-gray-100 rounded overflow-hidden">
+      {value.length > 0 && (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4" aria-label={`${label}: added`}>
+          {value.map((image, index) => (
+            <li key={`${image.url}-${index}`} className="adm-panel grid min-w-0 content-start gap-2 p-2" data-testid="uploaded-image">
+              <div className="relative aspect-square w-full overflow-hidden bg-ivory-deep">
                 <Image
                   src={image.url}
+                  loader={loaderFor(image.url)}
                   alt={image.alt || `Image ${index + 1}`}
                   fill
                   className="object-cover"
-                  sizes="(max-width: 768px) 100vw, 50vw"
+                  sizes="(max-width: 640px) 45vw, 240px"
                 />
-              </div>
-
-              {/* Image Info */}
-              <div className="space-y-2">
-                <Input
-                  placeholder="Alt text (for SEO)"
-                  value={image.alt || ''}
-                  onChange={(e) => updateAlt(index, e.target.value)}
-                />
-                
-                {!image.isPrimary && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPrimary(index)}
-                    className="w-full"
-                  >
-                    Set as Primary Image
-                  </Button>
+                {image.isPrimary && (
+                  <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 bg-jade-800 px-2 py-0.5 text-xs font-bold text-ivory">
+                    <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                    Main
+                  </span>
                 )}
               </div>
-            </div>
+              <Input
+                aria-label={`Description of image ${index + 1}`}
+                placeholder="Describe the image"
+                value={image.alt || ''}
+                onChange={(event) => updateAlt(index, event.target.value)}
+              />
+              <div className="flex flex-wrap gap-1">
+                {!image.isPrimary && (
+                  <Button type="button" variant="outline" size="sm" className="flex-1" onClick={() => setPrimary(index)}>
+                    Make main
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="ml-auto text-ruby hover:text-ruby"
+                  aria-label={`Remove image ${index + 1}`}
+                  onClick={() => removeImage(index)}
+                >
+                  <Trash2 aria-hidden="true" />
+                  <span className="sm:sr-only xl:not-sr-only">Remove</span>
+                </Button>
+              </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
-      {required && value.length === 0 && (
-        <p className="text-xs text-red-500">At least one image is required</p>
-      )}
+      {busy && <p className="adm-help" role="status">Uploading. You can keep filling in the form.</p>}
+      {required && value.length === 0 && !busy && <p className="adm-help">At least one image is needed.</p>}
     </div>
   );
 }
