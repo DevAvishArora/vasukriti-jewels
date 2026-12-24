@@ -33,6 +33,7 @@ import { formatRupees, gstIncludedLine, priceOrder, codRefusal } from '@/lib/pri
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { useRazorpay } from '@/hooks/useRazorpay';
 import { useRequireAuth } from '@/hooks/use-require-auth';
+import { useFreshCart } from '@/hooks/use-fresh-cart';
 
 // Form validation schemas
 const shippingSchema = z.object({
@@ -85,6 +86,8 @@ export default function CheckoutPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [shippingData, setShippingData] = useState<ShippingFormData | null>(null);
   const [orderCompleted, setOrderCompleted] = useState(false);
+  // The bag's lines at today's prices and stock (the totals come from the server quote)
+  useFreshCart(!isProcessing && !orderCompleted);
   const [selectedAddressId, setSelectedAddressId] = useState<string>('');
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
   const [isResendingEmail, setIsResendingEmail] = useState(false);

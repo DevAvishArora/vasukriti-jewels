@@ -11,6 +11,7 @@ import { cartSubtotal, useCartStore } from '@/store/cart-store';
 import { useAuthStore } from '@/store/auth-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useStoreSettings } from '@/hooks/use-store-settings';
+import { useFreshCart } from '@/hooks/use-fresh-cart';
 import axiosInstance from '@/lib/axios-instance';
 import { errorMessage } from '@/lib/api-error';
 import { formatRupees, freeShippingLine, gstIncludedLine, priceOrder } from '@/lib/pricing';
@@ -33,6 +34,8 @@ export default function CartPage() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const { addItem: addToWishlist, isInWishlist } = useWishlistStore();
   const { rules } = useStoreSettings();
+  // The prices and stock as they are now, not as they were when each piece was added
+  useFreshCart();
   const [couponInput, setCouponInput] = useState('');
   const [checkedCoupon, setCheckedCoupon] = useState<AppliedCoupon | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
@@ -40,6 +43,14 @@ export default function CartPage() {
 
   // Derived from the items on every render, so it follows every change
   const subtotal = cartSubtotal(items);
+  // A sold-out piece, or more than the stock, cannot be ordered: say so before the checkout does
+  const soldOut = items.find((item) => (item.product.stock ?? 0) <= 0);
+  const overStock = items.find((item) => item.quantity > (item.product.stock ?? 0));
+  const blocked = soldOut
+    ? `${soldOut.product.name} has sold out: remove it to check out.`
+    : overStock
+      ? `Only ${overStock.product.stock} of ${overStock.product.name} left: lower the quantity to check out.`
+      : null;
   // A coupon counts only while it is the stored code, the shopper is logged in and the cart is not empty
   const couponApplies = !!storedCouponCode && isAuthenticated && subtotal > 0;
   const appliedCoupon = couponApplies && checkedCoupon?.code === storedCouponCode ? checkedCoupon : null;
@@ -369,7 +380,12 @@ export default function CartPage() {
               <p className="text-xs text-ink-muted">{gstIncludedLine(tax)}</p>
             </div>
 
-            <button onClick={() => router.push('/checkout')} className="sf-btn sf-btn-jade w-full">
+            {blocked && (
+              <p role="alert" className="text-sm text-ruby">
+                {blocked}
+              </p>
+            )}
+            <button onClick={() => router.push('/checkout')} disabled={!!blocked} className="sf-btn sf-btn-jade w-full">
               Proceed to Checkout
               <ArrowRight className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
             </button>

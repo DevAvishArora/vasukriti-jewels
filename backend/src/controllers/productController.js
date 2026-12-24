@@ -172,6 +172,34 @@ const getProducts = async (req, res, next) => {
   }
 };
 
+/** How many products one GET /products/bag/current may ask about (a bag rarely holds more than a few). */
+const MAX_CURRENT_IDS = 50;
+
+// @desc    The current price and stock of the products in a shopper's bag
+// @route   GET /api/products/bag/current?ids=<id>,<id>
+// @access  Public
+// The bag is kept in the browser with the product as it was when added; the shop asks here for
+// what each one costs and how many are left now. Never cached: a price or stock change must show
+// at once. Products no longer on sale (inactive or deleted) are left out of the answer.
+const getCurrentProducts = async (req, res, next) => {
+  try {
+    const ids = [...new Set(String(req.query.ids || '').split(','))]
+      .map((id) => id.trim())
+      .filter((id) => mongoose.isValidObjectId(id))
+      .slice(0, MAX_CURRENT_IDS);
+    const products = ids.length
+      ? await Product.find({ _id: { $in: ids }, isActive: true })
+          .select('name slug price discount stock images category sku isActive')
+          .populate('category', 'name slug')
+          .lean()
+      : [];
+    res.set('Cache-Control', 'no-store');
+    res.status(200).json({ success: true, data: { products } });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Get single product by slug or id
 // @route   GET /api/products/:slugOrId
 // @access  Public
@@ -763,6 +791,7 @@ const cleanupDeletedProducts = async (req, res, next) => {
 module.exports = {
   getProducts,
   getProduct,
+  getCurrentProducts,
   createProduct,
   updateProduct,
   deleteProduct,

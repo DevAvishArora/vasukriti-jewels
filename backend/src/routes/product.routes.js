@@ -3,6 +3,7 @@ const { body, param, query } = require('express-validator');
 const {
   getProducts,
   getProduct,
+  getCurrentProducts,
   createProduct,
   updateProduct,
   deleteProduct,
@@ -100,6 +101,7 @@ const validateStock = [
 // requests with an Authorization header bypass the shared cache.
 router.get('/', optionalAuth, cache(120), getProducts); // Cache for 2 minutes
 router.get('/search/autocomplete', searchProducts); // Must be before /:slug
+router.get('/bag/current', getCurrentProducts); // A bag's current prices and stock, never cached (two segments: no slug can match)
 router.get('/featured', cache(300), getFeaturedProducts); // Cache for 5 minutes
 router.get('/new-arrivals', cache(300), getNewArrivals); // Cache for 5 minutes
 router.get('/best-sellers', cache(300), getBestSellers); // Cache for 5 minutes

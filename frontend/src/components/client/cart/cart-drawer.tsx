@@ -16,6 +16,7 @@ import { loaderFor } from '@/lib/image-loader';
 import { cartSubtotal, useCartStore } from '@/store/cart-store';
 import { categoryName } from '@/lib/product';
 import { useStoreSettings } from '@/hooks/use-store-settings';
+import { useFreshCart } from '@/hooks/use-fresh-cart';
 import { freeShippingLine } from '@/lib/pricing';
 
 const loadDomMax = () => import('@/lib/motion-max').then((mod) => mod.default);
@@ -34,6 +35,8 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
   // Derived from the items on every render, so it follows every add, remove and quantity change
   const subtotal = cartSubtotal(items);
   const { rules } = useStoreSettings();
+  // Current prices and stock while the drawer is open (after it shows: nothing waits for this)
+  useFreshCart(open);
   const shippingLine = freeShippingLine(rules);
 
   const handleQuantityChange = (productId: string, newQuantity: number) => {

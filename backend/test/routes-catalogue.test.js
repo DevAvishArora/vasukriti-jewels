@@ -37,6 +37,50 @@ const productForm = (category, overrides = {}) => ({
   ...overrides,
 });
 
+describe('a bag\'s current prices and stock (GET /products/bag/current)', () => {
+  it('answers the current price, discount and stock of active products, never cached', async () => {
+    const ring = await createProduct({ name: 'Floral Ring', price: 300, stock: 4 });
+    const bangle = await createProduct({ name: 'Pastel Bangle', price: 1200, stock: 2 });
+    await Product.updateOne({ _id: bangle._id }, { price: 1300, discount: 10, stock: 1 });
+
+    const res = await api(app).get(`/api/products/bag/current?ids=${ring._id},${bangle._id}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers['cache-control'], 'no-store');
+    const byName = Object.fromEntries(res.body.data.products.map((p) => [p.name, p]));
+    assert.deepEqual(Object.keys(byName).sort(), ['Floral Ring', 'Pastel Bangle']);
+    assert.equal(byName['Pastel Bangle'].price, 1300);
+    assert.equal(byName['Pastel Bangle'].discount, 10);
+    assert.equal(byName['Pastel Bangle'].stock, 1);
+    assert.equal(byName['Floral Ring'].stock, 4);
+    assert.ok(byName['Floral Ring'].slug && Array.isArray(byName['Floral Ring'].images));
+  });
+
+  it('leaves out retired and unknown products, and ignores ids that are not ids', async () => {
+    const active = await createProduct({ name: 'Charm Bracelet' });
+    const retired = await createProduct({ name: 'Old Ring', isActive: false });
+    const unknown = new mongoose.Types.ObjectId();
+    const res = await api(app).get(`/api/products/bag/current?ids=${active._id},${retired._id},${unknown},not-an-id,{"$gt":""}`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.data.products.map((p) => p.name), ['Charm Bracelet']);
+  });
+
+  it('answers an empty list for no ids', async () => {
+    for (const path of ['/api/products/bag/current', '/api/products/bag/current?ids=', '/api/products/bag/current?ids[$ne]=x']) {
+      const res = await api(app).get(path);
+      assert.equal(res.status, 200, path);
+      assert.deepEqual(res.body.data.products, [], path);
+    }
+  });
+
+  it('shows a price change at once, unlike the cached product page', async () => {
+    const piece = await createProduct({ name: 'Drop Earring', price: 650 });
+    await api(app).get(`/api/products/bag/current?ids=${piece._id}`);
+    await Product.updateOne({ _id: piece._id }, { price: 700 });
+    const res = await api(app).get(`/api/products/bag/current?ids=${piece._id}`);
+    assert.equal(res.body.data.products[0].price, 700);
+  });
+});
+
 describe('price filters and sorts use the price after discount', () => {
   it('finds a discounted piece by the price it sells for, not its list price', async () => {
     const category = await createCategory();
