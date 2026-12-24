@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Download, Loader2, Package, PackageSearch, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios-instance';
+import { csvRow } from '@/lib/csv';
 import { errorMessage } from '@/lib/api-error';
 import { loaderFor } from '@/lib/image-loader';
 import { Button } from '@/components/ui/button';
@@ -29,15 +30,6 @@ interface Stats {
   lowStock: number;
   outOfStock: number;
   totalValue: number;
-}
-
-/** The inventory API counts 10 or fewer as low stock. */
-const LOW_STOCK = 10;
-
-/** One CSV cell: quoted when it holds a comma, quote or line break (a product name can). */
-function csvCell(value: unknown): string {
-  const text = value === null || value === undefined ? '' : String(value);
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export default function InventoryPage() {
@@ -133,7 +125,7 @@ export default function InventoryPage() {
         return;
       }
       const headers = Object.keys(data[0]);
-      const lines = [headers.map(csvCell).join(','), ...data.map((row) => headers.map((key) => csvCell(row[key])).join(','))];
+      const lines = [csvRow(headers), ...data.map((row) => csvRow(headers.map((key) => row[key])))];
       const blob = new Blob([`${lines.join('\n')}\n`], { type: 'text/csv;charset=utf-8' });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
