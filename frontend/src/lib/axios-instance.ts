@@ -5,8 +5,9 @@ import { API_URL } from './api-config';
  * The app's one HTTP client. lib/axios.ts re-exports it, so every caller shares:
  *   - the Bearer token from localStorage,
  *   - one token refresh on a 401 (concurrent 401s wait for the same refresh),
- *   - on a failed refresh, only the auth keys are removed (never the cart or wishlist), and an
- *     'auth:expired' event tells the auth store to log out,
+ *   - on a refused refresh, only the auth keys are removed (never the cart or wishlist), and an
+ *     'auth:expired' event tells the auth store to log out; a refresh that fails for any other
+ *     reason (offline, 5xx, 429) keeps the session,
  *   - rejections are the AxiosError with `message` set to the server's message, so both
  *     `error.message` and `error.response?.data?.message` show what the server said.
  */
@@ -123,6 +124,17 @@ function rejectWithServerMessage(error: unknown): Promise<never> {
 
 const AUTH_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/refresh-token'];
 
+/**
+ * Whether a failed refresh means the session is over: the server refused the refresh token
+ * (400, 401, 403), or there was none to send. A network failure, a timeout, a 429 or a 5xx says
+ * nothing about the session and must never log the shopper out.
+ */
+export function refreshWasRefused(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return true;
+  const status = error.response?.status;
+  return status === 400 || status === 401 || status === 403;
+}
+
 axiosInstance.interceptors.request.use((config) => {
   if (globalThis.window !== undefined) {
     const token = globalThis.window.localStorage.getItem('token');
@@ -163,6 +175,12 @@ axiosInstance.interceptors.response.use(
       // Another session took over while refreshing: leave it alone
       if (refreshError instanceof SessionChangedError) {
         return rejectWithServerMessage(error);
+      }
+      // The refresh never got an answer about the session (offline, a timeout, a server fault, a
+      // rate limit, the API waking up): the session stays, and the caller gets that failure (not
+      // the 401, which callers read as a logout)
+      if (!refreshWasRefused(refreshError)) {
+        return rejectWithServerMessage(refreshError);
       }
       clearStoredSession();
       const path = globalThis.window.location.pathname;
