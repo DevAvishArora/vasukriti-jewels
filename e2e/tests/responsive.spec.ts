@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
  * Every storefront page at the narrowest phone (320 px), a tablet (768 px) and a wide screen
  * (1920 px): nothing scrolls sideways, the page's main element shows, and on a phone the fixed
  * bottom bar never covers the page's main button. The phone project runs 320 and 768 (touch);
- * the desktop project runs 1920. The full matrix of ten sizes is in scripts/responsive-audit.mjs.
+ * the desktop project runs 1024 (a tablet held sideways) and 1920. The full matrix of ten sizes is in scripts/responsive-audit.mjs.
  */
 
 const address = { fullName: 'Meera Shopper', phone: '9876501234', addressLine1: '14 Lotus Street', city: 'Jaipur', state: 'Rajasthan', pincode: '302001' };
@@ -69,7 +69,10 @@ const SIZES = {
     { width: 320, height: 568 },
     { width: 768, height: 1024 },
   ],
-  desktop: [{ width: 1920, height: 1080 }],
+  desktop: [
+    { width: 1024, height: 768 },
+    { width: 1920, height: 1080 },
+  ],
 } as const;
 
 let shared: Shared | undefined;
@@ -89,17 +92,20 @@ async function sharedData(): Promise<Shared> {
   return shared;
 }
 
-/** Nothing on the page reaches past the right edge; the culprits if something does. */
-async function sidewaysOverflow(page: Page) {
-  return page.evaluate(() => {
-    const vw = document.documentElement.clientWidth;
+/**
+ * Nothing on the page reaches past the right edge of the screen; the culprits if something does.
+ * Measured against the screen's width, not the page's: a phone zooms a page that is too wide out
+ * until it fits, which widens the page's own viewport to match and hides the overflow.
+ */
+async function sidewaysOverflow(page: Page, width: number) {
+  return page.evaluate((vw) => {
     if (document.documentElement.scrollWidth <= vw + 1) return null;
     const culprits = [...document.querySelectorAll('body *')]
       .filter((el) => el.getBoundingClientRect().right > vw + 1)
       .slice(0, 5)
       .map((el) => `${el.tagName.toLowerCase()}.${String((el as HTMLElement).className).split(' ').slice(0, 3).join('.')}`);
     return { scrollWidth: document.documentElement.scrollWidth, vw, culprits };
-  });
+  }, width);
 }
 
 for (const project of ['phone', 'desktop'] as const) {
@@ -124,7 +130,7 @@ for (const project of ['phone', 'desktop'] as const) {
           await page.goto(route.path(data));
           await expect(route.key(page)).toBeVisible();
           await page.waitForLoadState('networkidle');
-          expect(await sidewaysOverflow(page)).toBeNull();
+          expect(await sidewaysOverflow(page, size.width)).toBeNull();
 
           if (route.cta && size.width < 1024) {
             const cta = route.cta(page);

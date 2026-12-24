@@ -113,7 +113,7 @@ export default function ProfilePage() {
             {!isEditing && (
               <button
                 onClick={() => setIsEditing(true)}
-                className="flex items-center gap-2 px-4 py-2 border border-rule hover:border-jade-800 transition-colors text-sm uppercase tracking-wider"
+                className="flex min-h-11 items-center gap-2 px-4 py-2 border border-rule hover:border-jade-800 transition-colors text-sm uppercase tracking-wider"
               >
                 <Edit2 className="h-4 w-4" strokeWidth={1} />
                 Edit Profile

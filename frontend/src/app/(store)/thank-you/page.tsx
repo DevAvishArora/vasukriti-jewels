@@ -50,9 +50,10 @@ function ThankYouContent() {
         </p>
 
         {orderNumber && (
-          <div className="mx-auto mt-8 inline-block border border-gilt-500/60 px-8 py-4">
+          <div className="mx-auto mt-8 inline-block max-w-full border border-gilt-500/60 px-4 py-4 sm:px-8">
             <p className="sf-eyebrow">Order Number</p>
-            <p className="mt-1 font-display text-2xl text-gilt-300 tabular-nums">{orderNumber}</p>
+            {/* Order numbers run to 20 characters: they wrap rather than leave the card on a phone */}
+            <p className="mt-1 break-all font-display text-xl text-gilt-300 tabular-nums sm:text-2xl">{orderNumber}</p>
           </div>
         )}
 

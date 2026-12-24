@@ -140,8 +140,9 @@ const ROUTES = [
 ].filter(([name]) => !routeFilter || routeFilter.includes(name));
 
 /** Runs in the page: the audit's checks. */
-function audit({ touch }) {
-  const vw = document.documentElement.clientWidth;
+function audit({ touch, width }) {
+  // The screen's width: a phone zooms a too-wide page out, widening the page's own viewport
+  const vw = width;
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) return false;
@@ -273,7 +274,7 @@ for (const vp of VIEWPORTS) {
       await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
       await page.waitForTimeout(300);
       if (opts.act) await opts.act(page);
-      Object.assign(entry, await page.evaluate(audit, { touch: vp.touch }));
+      Object.assign(entry, await page.evaluate(audit, { touch: vp.touch, width: vp.width }));
       if (SHOTS) {
         fs.mkdirSync(path.join(SHOT_DIR, vp.name), { recursive: true });
         await page.screenshot({ path: path.join(SHOT_DIR, vp.name, `${name}.png`), fullPage: FULL && !opts.act });

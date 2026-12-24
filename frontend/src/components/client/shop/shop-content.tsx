@@ -184,7 +184,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
 
         <div>
           {/* Toolbar */}
-          <div className="mb-6 flex items-center justify-between gap-3 border-y border-rule py-3">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-y border-rule py-3">
             <div className="flex items-center gap-4">
               {/* Phone filters */}
               <Sheet>
@@ -213,12 +213,14 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                 </SheetContent>
               </Sheet>
 
-              <span className="font-label text-xs uppercase tracking-[0.18em] text-ink-muted" aria-live="polite">
+              <span className="whitespace-nowrap font-label text-xs uppercase tracking-[0.18em] text-ink-muted" aria-live="polite">
                 {loading ? 'Loading…' : loadFailed ? '' : `${totalProducts} ${totalProducts === 1 ? 'product' : 'products'}`}
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
+            {/* On a phone the sort takes a row of its own: beside the filters it pushed the page
+                wider than the screen, and the phone zoomed the whole shop out */}
+            <div className="flex w-full items-center gap-3 sm:w-auto">
               <div className="hidden items-center border border-rule md:flex" role="group" aria-label="Cards per row">
                 <button
                   type="button"
@@ -243,7 +245,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
               <Select value={sort} onValueChange={changeSort}>
                 <SelectTrigger
                   aria-label="Sort products"
-                  className="h-11! w-[190px] rounded-none border-rule bg-paper font-label text-xs uppercase tracking-[0.14em] text-jade-800 shadow-none focus-visible:ring-jade-800/20"
+                  className="h-11! w-full sm:w-[190px] rounded-none border-rule bg-paper font-label text-xs uppercase tracking-[0.14em] text-jade-800 shadow-none focus-visible:ring-jade-800/20"
                 >
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>

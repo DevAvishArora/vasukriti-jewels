@@ -191,8 +191,9 @@ export default function AddressesPage() {
     <AccountLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="bg-paper border border-rule p-6">
-          <div className="flex items-center justify-between">
+        <div className="bg-paper border border-rule p-4 sm:p-6">
+          {/* The button drops under the heading on a narrow phone instead of leaving the card */}
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="font-display font-normal text-jade-800 text-2xl flex items-center gap-2">
                 <MapPin className="h-7 w-7 text-jade-800" strokeWidth={1} />

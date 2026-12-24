@@ -73,8 +73,8 @@ export function CartDrawer({ open, onOpenChange, fromShell = false }: CartDrawer
           returnFocusRef.current?.focus();
         }}
       >
-        <SheetHeader className="border-b border-rule px-6 pb-5 pt-7">
-          <SheetTitle className="font-display text-[1.75rem] font-normal text-jade-800">
+        <SheetHeader className="border-b border-rule px-6 pb-5 pt-7 [@media(max-height:500px)]:pb-2 [@media(max-height:500px)]:pt-3">
+          <SheetTitle className="font-display text-[1.75rem] font-normal text-jade-800 [@media(max-height:500px)]:text-xl">
             Your bag
             <span className="ml-2 font-body text-sm text-ink-muted">
               ({count} {count === 1 ? 'piece' : 'pieces'})
@@ -190,9 +190,11 @@ export function CartDrawer({ open, onOpenChange, fromShell = false }: CartDrawer
           )}
         </div>
 
+        {/* A phone held sideways (under 500px tall) gets a compact header and footer, so the items
+            keep most of the height */}
         {items.length > 0 && (
-          <SheetFooter className="border-t border-rule bg-paper px-6 pb-6 pt-5">
-            <div className="w-full space-y-4">
+          <SheetFooter className="border-t border-rule bg-paper px-6 pb-6 pt-5 [@media(max-height:500px)]:pb-3 [@media(max-height:500px)]:pt-3">
+            <div className="w-full space-y-4 [@media(max-height:500px)]:space-y-2">
               <div className="flex items-baseline justify-between">
                 <span className="sf-label mb-0">Subtotal</span>
                 <span className="sf-price text-xl">₹{subtotal.toLocaleString('en-IN')}</span>
@@ -205,7 +207,7 @@ export function CartDrawer({ open, onOpenChange, fromShell = false }: CartDrawer
                 <Link href="/cart" className="sf-btn sf-btn-jade w-full" onClick={() => onOpenChange(false)}>
                   View bag
                 </Link>
-                <Link href="/shop" className="sf-btn sf-btn-line w-full" onClick={() => onOpenChange(false)}>
+                <Link href="/shop" className="sf-btn sf-btn-line w-full [@media(max-height:500px)]:hidden" onClick={() => onOpenChange(false)}>
                   Continue Shopping
                 </Link>
               </div>

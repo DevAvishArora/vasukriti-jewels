@@ -195,19 +195,20 @@ export default function OrdersPage() {
                 className="bg-paper border border-rule hover:border-jade-800 transition-colors"
               >
                 {/* Order Header */}
-                <div className="bg-ivory border-b border-rule px-6 py-4">
+                <div className="bg-ivory border-b border-rule px-4 py-4 sm:px-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-4">
-                      <div>
+                    {/* Number and date wrap onto two lines on a narrow phone (order numbers are long) */}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <div className="min-w-0">
                         <p className="text-xs uppercase tracking-wider text-ink-muted">Order Number</p>
-                        <p className="text-ink tracking-wide">
+                        <p className="break-all text-ink tracking-wide">
                           {order.orderNumber}
                         </p>
                       </div>
-                      <div className="h-8 w-px bg-gray-300" />
+                      <div className="hidden h-8 w-px bg-rule sm:block" />
                       <div>
                         <p className="text-xs uppercase tracking-wider text-ink-muted">Order Date</p>
-                        <p className="text-ink flex items-center gap-1">
+                        <p className="whitespace-nowrap text-ink flex items-center gap-1">
                           <Calendar className="h-3 w-3" strokeWidth={1} />
                           {new Date(order.createdAt).toLocaleDateString('en-IN', {
                             day: 'numeric',

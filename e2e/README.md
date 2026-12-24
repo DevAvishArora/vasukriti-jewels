@@ -81,7 +81,7 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
 | `design` | the Emerald Darbar storefront: content with reduced motion and with motion (scroll reveals never hide it), the 3D stage never loading before attention and falling back to the photographs, category medallions, colourway swatches, and the full journey through the pages: search, add to bag, bag, checkout with COD, thank-you |
 | `admin` | dashboard, products CRUD and re-activation, uploads (JPEG yes, SVG no), categories, order status moves, tracking, coupons, customers, users, inventory, review moderation, CMS, settings; staff limits; customer and guest refused |
 | `overlays` | the bag drawer, search dialog and phone menu answer the tap within 100 ms (painted within 200, open within 450); their shells when the code has not arrived; reduced motion |
-| `responsive` | every storefront page at 320, 768 (phone project) and 1920 px (desktop project): no sideways scrolling, main content visible, main button not covered |
+| `responsive` | every storefront page at 320, 768 (phone project), 1024 and 1920 px (desktop project): no sideways scrolling, main content visible, main button not covered |
 | `accessibility` | axe-core WCAG 2.1 A/AA on key pages, keyboard use of header, cart drawer, cart and a whole checkout |
 
 The scenarios these cover, with the expected result of each, are listed in [TEST-PLAN.md](TEST-PLAN.md).

@@ -132,7 +132,7 @@ in `frontend/test/`. A scenario with no automated test says why. The admin panel
 | A11y | Keyboard: header, drawer, checkout | Reachable in order, visible focus, focus trapped in the drawer, Escape closes, whole COD order by keyboard | e2e: accessibility |
 | A11y | Search dialog focus | Opens with the field focused, Escape returns focus | e2e: accessibility, overlays |
 | A11y | Reduced motion | Content shown, no 3D, overlays open without sliding | e2e: design, overlays |
-| Responsive | Every page at 320, 768, 1920 | No sideways scrolling, main element visible | e2e: responsive |
+| Responsive | Every page at 320, 768, 1024, 1920 | No sideways scrolling (measured against the screen, as a phone zooms a too-wide page out), main element visible | e2e: responsive |
 | Responsive | Main button on a phone | Not covered by the bottom bar | e2e: responsive |
 | Responsive | Ten sizes, tap targets, text size, stretched images | No overflow, 44 px targets, no text under 12 px | scripts/responsive-audit.mjs (run by hand) |
 | Speed | Search dialog and phone menu | In the page within 100 ms of the tap, painted within 200 ms | e2e: overlays |
