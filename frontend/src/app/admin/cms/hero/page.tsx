@@ -1,33 +1,21 @@
 'use client';
 
-import { IMAGE_ACCEPT } from '@/lib/image-upload';
-import { useState, useEffect } from 'react';
-import { m } from 'framer-motion';
-import {
-  Plus,
-  Edit,
-  Trash2,
-  Save,
-  X,
-  ArrowLeft,
-  Eye,
-  Upload,
-  Check,
-  Clock,
-  Image as ImageIcon,
-} from 'lucide-react';
-import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import axiosInstance from '@/lib/axios-instance';
+import { ImageIcon, ImagePlus, Loader2, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
+import axiosInstance from '@/lib/axios-instance';
+import { errorMessage } from '@/lib/api-error';
+import { IMAGE_ACCEPT } from '@/lib/image-upload';
+import { uploadImageFile } from '@/lib/admin-upload';
+import { loaderFor } from '@/lib/image-loader';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { Field, FormSection, PageHeader, SaveBar, StatusChip } from '@/components/admin/kit';
+import { DataTable, type Column } from '@/components/admin/data-table';
+import { useConfirm } from '@/components/admin/confirm';
 
 interface HeroImage {
   url: string;
@@ -41,22 +29,11 @@ interface HeroSection {
   subtitle: string;
   description: string;
   images: HeroImage[];
-  cta: {
-    text: string;
-    link: string;
-    style: string;
-  };
-  secondaryCta: {
-    text: string;
-    link: string;
-    style: string;
-  };
+  cta: { text: string; link: string; style: string };
+  secondaryCta: { text: string; link: string; style: string };
   design: {
     layout: string;
-    overlay: {
-      enabled: boolean;
-      color: string;
-    };
+    overlay: { enabled: boolean; color: string };
     textAlignment: string;
     animation: string;
     height: string;
@@ -66,86 +43,92 @@ interface HeroSection {
   order: number;
 }
 
-const layoutOptions = [
-  { value: 'fullscreen', label: 'Full Screen', description: 'Cover entire viewport' },
-  { value: 'split', label: 'Split View', description: 'Image and content side by side' },
-  { value: 'centered', label: 'Centered', description: 'Content centered over image' },
-  { value: 'minimal', label: 'Minimal', description: 'Simple layout with minimal styling' },
-  { value: 'carousel', label: 'Carousel', description: 'Multiple rotating slides' },
-];
+/**
+ * A new hero. The shop lays the hero out itself (an emerald room with arched photographs,
+ * DESIGN.md), so the stored design options are kept as they are but are not edited here.
+ */
+const defaultHero: HeroSection = {
+  title: '',
+  subtitle: '',
+  description: '',
+  images: [],
+  cta: { text: 'Shop Now', link: '/shop', style: 'primary' },
+  secondaryCta: { text: '', link: '', style: 'outline' },
+  design: {
+    layout: 'fullscreen',
+    overlay: { enabled: true, color: 'rgba(0, 0, 0, 0.4)' },
+    textAlignment: 'center',
+    animation: 'fade',
+    height: '100vh',
+  },
+  isActive: true,
+  isDraft: false,
+  order: 0,
+};
 
-const animationOptions = [
-  { value: 'fade', label: 'Fade In' },
-  { value: 'slide', label: 'Slide Up' },
-  { value: 'zoom', label: 'Zoom In' },
-  { value: 'none', label: 'No Animation' },
-];
+function HeroStatus({ hero }: Readonly<{ hero: HeroSection }>) {
+  if (hero.isDraft) return <StatusChip tone="warning">Draft</StatusChip>;
+  if (hero.isActive) return <StatusChip tone="success">Active</StatusChip>;
+  return <StatusChip tone="neutral">Hidden</StatusChip>;
+}
 
 export default function HeroPage() {
+  const confirm = useConfirm();
   const [heroes, setHeroes] = useState<HeroSection[]>([]);
   const [editingHero, setEditingHero] = useState<HeroSection | null>(null);
-  const [isCreating, setIsCreating] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [previewMode, setPreviewMode] = useState(false);
-  const [uploadingImage, setUploadingImage] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [titleError, setTitleError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
 
-  const defaultHero: HeroSection = {
-    title: 'New Hero Section',
-    subtitle: '',
-    description: '',
-    images: [],
-    cta: {
-      text: 'Shop Now',
-      link: '/shop',
-      style: 'primary',
-    },
-    secondaryCta: {
-      text: '',
-      link: '',
-      style: 'outline',
-    },
-    design: {
-      layout: 'fullscreen',
-      overlay: {
-        enabled: true,
-        color: 'rgba(0, 0, 0, 0.4)',
-      },
-      textAlignment: 'center',
-      animation: 'fade',
-      height: '100vh',
-    },
-    isActive: true,
-    isDraft: false,
-    order: 0,
-  };
-
-  useEffect(() => {
-    fetchHeroes();
-  }, []);
-
-  const fetchHeroes = async () => {
+  const fetchHeroes = useCallback(async () => {
     try {
-      setLoading(true);
       const response = await axiosInstance.get('/cms/hero');
       setHeroes(response.data.data || []);
     } catch (error) {
-      console.error('Error fetching hero sections:', error);
-      toast.error('Failed to load hero sections');
+      setLoadError(errorMessage(error, 'Failed to load hero sections'));
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    // After the first paint, as the settings page does, so the load never cascades a render
+    const timer = setTimeout(() => {
+      fetchHeroes();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchHeroes]);
+
+  /** Loads again after a failure, showing the skeleton meanwhile. */
+  const retry = () => {
+    setLoading(true);
+    setLoadError('');
+    fetchHeroes();
   };
+
+  const openEditor = (hero: HeroSection) => {
+    setEditingHero(hero);
+    setTitleError('');
+    setUploadError('');
+  };
+
+  const update = (patch: Partial<HeroSection>) => setEditingHero((current) => (current ? { ...current, ...patch } : current));
 
   const handleSave = async () => {
     if (!editingHero) return;
-
     if (!editingHero.title.trim()) {
+      setTitleError('Enter the title.');
+      document.getElementById('hero-title')?.focus();
       toast.error('Title is required');
       return;
     }
-
     try {
-      setLoading(true);
+      setSaving(true);
       if (editingHero._id) {
         await axiosInstance.put(`/cms/hero/${editingHero._id}`, editingHero);
         toast.success('Hero section updated successfully');
@@ -154,732 +137,285 @@ export default function HeroPage() {
         toast.success('Hero section created successfully');
       }
       setEditingHero(null);
-      setIsCreating(false);
       fetchHeroes();
     } catch (error) {
-      console.error('Error saving hero section:', error);
-      toast.error('Failed to save hero section');
+      toast.error('Failed to save hero section', { description: errorMessage(error, 'Please try again.') });
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
   const handlePublish = async (id: string) => {
     try {
-      setLoading(true);
       await axiosInstance.post(`/cms/hero/${id}/publish`);
       toast.success('Hero section published successfully');
       fetchHeroes();
-    } catch (error) {
-      console.error('Error publishing hero section:', error);
+    } catch {
       toast.error('Failed to publish hero section');
-    } finally {
-      setLoading(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this hero section?')) return;
-
+  const handleDelete = async (hero: HeroSection) => {
+    const ok = await confirm({
+      title: 'Delete this hero section?',
+      description: `"${hero.title}" is removed from the home page.`,
+      confirmLabel: 'Delete hero',
+      tone: 'danger',
+    });
+    if (!ok || !hero._id) return;
     try {
-      setLoading(true);
-      await axiosInstance.delete(`/cms/hero/${id}`);
+      await axiosInstance.delete(`/cms/hero/${hero._id}`);
       toast.success('Hero section deleted successfully');
       fetchHeroes();
-    } catch (error) {
-      console.error('Error deleting hero section:', error);
+    } catch {
       toast.error('Failed to delete hero section');
-    } finally {
-      setLoading(false);
     }
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    if (fileInput.current) fileInput.current.value = '';
     if (!file) return;
-
     try {
-      setUploadingImage(true);
-      const formData = new FormData();
-      formData.append('image', file);
-      formData.append('folder', 'hero');
-
-      const response = await axiosInstance.post('/upload/image', formData, {
-        headers: {
-          'Content-Type': undefined, // Let browser set it with boundary
-        },
-      });
-      
-      if (editingHero) {
-        setEditingHero({
-          ...editingHero,
-          images: [
-            ...editingHero.images,
-            {
-              url: response.data.data.url,
-              publicId: response.data.data.publicId,
-              alt: editingHero.title,
-            },
-          ],
-        });
-      }
+      setUploading(true);
+      setUploadError('');
+      setUploadProgress(0);
+      const uploaded = await uploadImageFile(file, { folder: 'hero', onProgress: setUploadProgress });
+      setEditingHero((current) =>
+        current ? { ...current, images: [...current.images, { url: uploaded.url, publicId: uploaded.publicId, alt: current.title }] } : current
+      );
       toast.success('Image uploaded successfully');
     } catch (error) {
-      console.error('Error uploading image:', error);
-      toast.error('Failed to upload image');
+      const message = error instanceof Error ? error.message : 'Failed to upload image';
+      setUploadError(message);
+      toast.error('Failed to upload image', { description: message });
     } finally {
-      setUploadingImage(false);
+      setUploading(false);
     }
   };
 
-  const removeImage = (index: number) => {
-    if (!editingHero) return;
-    setEditingHero({
-      ...editingHero,
-      images: editingHero.images.filter((_, i) => i !== index),
-    });
-  };
-
-  if (isCreating || editingHero) {
+  if (editingHero) {
     return (
-      <div className="min-h-screen bg-gray-50 p-8">
-        <div className="max-w-6xl mx-auto">
-          <div className="flex items-center justify-between mb-8">
-            <div className="flex items-center gap-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setEditingHero(null);
-                  setIsCreating(false);
-                }}
-              >
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Back
-              </Button>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">
-                  {editingHero?._id ? 'Edit' : 'Create'} Hero Section
-                </h1>
+      <div className="max-w-5xl">
+        <PageHeader
+          title={editingHero._id ? 'Edit hero' : 'New hero'}
+          description="The banner at the top of the home page."
+          actions={
+            <Button variant="outline" onClick={() => setEditingHero(null)}>
+              Back to heroes
+            </Button>
+          }
+        />
+
+        <section className="adm-panel mb-5" aria-label="Preview">
+          <p className="adm-panel-head adm-panel-title">Preview</p>
+          <div className="bg-jade-800 px-5 py-8 text-center text-ivory sm:px-10">
+            {editingHero.subtitle && <p className="adm-label-sm !text-gilt-500">{editingHero.subtitle}</p>}
+            <p className="mt-2 font-display text-2xl leading-tight sm:text-3xl [overflow-wrap:anywhere]">{editingHero.title || 'Your title'}</p>
+            {editingHero.description && <p className="mx-auto mt-3 max-w-xl text-sm text-jade-200">{editingHero.description}</p>}
+            {(editingHero.cta.text || editingHero.secondaryCta.text) && (
+              <div className="mt-5 flex flex-wrap justify-center gap-2 text-xs font-bold">
+                {editingHero.cta.text && <span className="bg-gilt-500 px-4 py-2 text-jade-900">{editingHero.cta.text}</span>}
+                {editingHero.secondaryCta.text && <span className="border border-gilt-500 px-4 py-2 text-gilt-300">{editingHero.secondaryCta.text}</span>}
               </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <Button
-                variant="outline"
-                onClick={() => setPreviewMode(!previewMode)}
-              >
-                <Eye className="h-4 w-4 mr-2" />
-                {previewMode ? 'Edit Mode' : 'Preview'}
-              </Button>
-              <Button
-                onClick={handleSave}
-                disabled={loading}
-                className="bg-[#7e1219] hover:bg-[#6a0f15]"
-              >
-                <Save className="h-4 w-4 mr-2" />
-                Save
-              </Button>
-            </div>
+            )}
           </div>
+          <p className="adm-help px-4 py-2 sm:px-5">The shop sets the photographs in its arches beside these words.</p>
+        </section>
 
-          {previewMode && editingHero && (
-            <Card className="mb-6">
-              <CardContent className="p-0">
-                <div
-                  className="relative overflow-hidden"
-                  style={{ height: editingHero.design.height }}
-                >
-                  {editingHero.images[0]?.url && (
-                    <Image
-                      src={editingHero.images[0].url}
-                      alt={editingHero.images[0].alt}
-                      fill
-                      className="object-cover"
-                    />
-                  )}
-                  {editingHero.design.overlay.enabled && (
-                    <div
-                      className="absolute inset-0"
-                      style={{ backgroundColor: editingHero.design.overlay.color }}
-                    />
-                  )}
-                  <div
-                    className={`absolute inset-0 flex items-center ${
-                      editingHero.design.textAlignment === 'left'
-                        ? 'justify-start pl-12'
-                        : editingHero.design.textAlignment === 'right'
-                        ? 'justify-end pr-12'
-                        : 'justify-center'
-                    }`}
-                  >
-                    <div className="text-white text-center max-w-3xl">
-                      <h1 className="text-5xl font-bold mb-4">{editingHero.title}</h1>
-                      {editingHero.subtitle && (
-                        <p className="text-2xl mb-2">{editingHero.subtitle}</p>
-                      )}
-                      {editingHero.description && (
-                        <p className="text-lg mb-8">{editingHero.description}</p>
-                      )}
-                      <div className="flex gap-4 justify-center">
-                        {editingHero.cta.text && (
-                          <Button className="bg-white text-gray-900 hover:bg-gray-100">
-                            {editingHero.cta.text}
-                          </Button>
-                        )}
-                        {editingHero.secondaryCta.text && (
-                          <Button variant="outline" className="text-white border-white">
-                            {editingHero.secondaryCta.text}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+        <div className="adm-panel">
+          <FormSection title="Words">
+            <Field label="Title" htmlFor="hero-title" required error={titleError || undefined}>
+              <Input
+                id="hero-title"
+                value={editingHero.title}
+                onChange={(e) => {
+                  update({ title: e.target.value });
+                  if (titleError) setTitleError('');
+                }}
+                placeholder="e.g. Colour, made by hand"
+                aria-invalid={titleError ? true : undefined}
+                aria-describedby={titleError ? 'hero-title-error' : undefined}
+              />
+            </Field>
+            <Field label="Subtitle" htmlFor="hero-subtitle" help="A short line above the title.">
+              <Input id="hero-subtitle" value={editingHero.subtitle} onChange={(e) => update({ subtitle: e.target.value })} placeholder="e.g. New colourways" />
+            </Field>
+            <Field label="Description" htmlFor="hero-description">
+              <Textarea id="hero-description" rows={3} value={editingHero.description} onChange={(e) => update({ description: e.target.value })} />
+            </Field>
+          </FormSection>
 
-          <Tabs defaultValue="content" className="space-y-6">
-            <TabsList>
-              <TabsTrigger value="content">Content</TabsTrigger>
-              <TabsTrigger value="images">Images</TabsTrigger>
-              <TabsTrigger value="design">Design</TabsTrigger>
-              <TabsTrigger value="settings">Settings</TabsTrigger>
-            </TabsList>
+          <FormSection title="Buttons" description="Leave the second button empty to use the shop's gift link.">
+            <div className="adm-fields-2">
+              <Field label="Primary CTA Text" htmlFor="hero-cta-text">
+                <Input id="hero-cta-text" value={editingHero.cta.text} onChange={(e) => update({ cta: { ...editingHero.cta, text: e.target.value } })} placeholder="Shop Now" />
+              </Field>
+              <Field label="Primary CTA Link" htmlFor="hero-cta-link">
+                <Input id="hero-cta-link" value={editingHero.cta.link} onChange={(e) => update({ cta: { ...editingHero.cta, link: e.target.value } })} placeholder="/shop" />
+              </Field>
+              <Field label="Secondary CTA Text" htmlFor="hero-cta2-text">
+                <Input id="hero-cta2-text" value={editingHero.secondaryCta.text} onChange={(e) => update({ secondaryCta: { ...editingHero.secondaryCta, text: e.target.value } })} placeholder="Optional" />
+              </Field>
+              <Field label="Secondary CTA Link" htmlFor="hero-cta2-link">
+                <Input id="hero-cta2-link" value={editingHero.secondaryCta.link} onChange={(e) => update({ secondaryCta: { ...editingHero.secondaryCta, link: e.target.value } })} placeholder="/about" />
+              </Field>
+            </div>
+          </FormSection>
 
-            <TabsContent value="content" className="space-y-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Content</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div>
-                    <Label>Title *</Label>
-                    <Input
-                      value={editingHero?.title || ''}
-                      onChange={(e) =>
-                        setEditingHero(editingHero ? { ...editingHero, title: e.target.value } : null)
-                      }
-                      placeholder="Discover Timeless Elegance"
-                    />
-                  </div>
+          <FormSection title="Images" description="Without images the hero uses the shop's trending product photos.">
+            {editingHero.images.length > 0 && (
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {editingHero.images.map((image, index) => (
+                  <li key={`${image.url}-${index}`} className="relative aspect-[4/5] overflow-hidden border border-[var(--adm-line)] bg-ivory-deep">
+                    <Image src={image.url} loader={loaderFor(image.url)} alt={image.alt || `Hero image ${index + 1}`} fill sizes="240px" className="object-cover" />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="icon-sm"
+                      className="absolute right-1.5 top-1.5"
+                      aria-label={`Remove hero image ${index + 1}`}
+                      onClick={() => update({ images: editingHero.images.filter((_, i) => i !== index) })}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <input ref={fileInput} type="file" accept={IMAGE_ACCEPT} onChange={handleImageUpload} className="sr-only" id="hero-image-upload" tabIndex={-1} />
+            <button type="button" className="adm-drop" disabled={uploading} onClick={() => fileInput.current?.click()}>
+              {uploading ? <Loader2 className="h-7 w-7 animate-spin text-jade-800 motion-reduce:animate-none" aria-hidden="true" /> : <ImagePlus className="h-7 w-7 text-jade-800" strokeWidth={1.5} aria-hidden="true" />}
+              <span className="text-sm font-bold text-jade-800">{uploading ? `Uploading ${Math.round(uploadProgress * 100)}%` : 'Add an image'}</span>
+              <span className="text-xs">JPEG, PNG, WebP, GIF or AVIF. Large photos are resized before upload.</span>
+            </button>
+            {uploadError && <p className="adm-error-text" role="alert">{uploadError}</p>}
+          </FormSection>
 
-                  <div>
-                    <Label>Subtitle</Label>
-                    <Input
-                      value={editingHero?.subtitle || ''}
-                      onChange={(e) =>
-                        setEditingHero(editingHero ? { ...editingHero, subtitle: e.target.value } : null)
-                      }
-                      placeholder="Exquisite Jewelry Collection"
-                    />
-                  </div>
-
-                  <div>
-                    <Label>Description</Label>
-                    <Textarea
-                      value={editingHero?.description || ''}
-                      onChange={(e) =>
-                        setEditingHero(editingHero ? { ...editingHero, description: e.target.value } : null)
-                      }
-                      placeholder="Crafted with precision and passion..."
-                      rows={4}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label>Primary CTA Text</Label>
-                      <Input
-                        value={editingHero?.cta.text || ''}
-                        onChange={(e) =>
-                          setEditingHero(
-                            editingHero
-                              ? {
-                                  ...editingHero,
-                                  cta: { ...editingHero.cta, text: e.target.value },
-                                }
-                              : null
-                          )
-                        }
-                        placeholder="Shop Now"
-                      />
-                    </div>
-                    <div>
-                      <Label>Primary CTA Link</Label>
-                      <Input
-                        value={editingHero?.cta.link || ''}
-                        onChange={(e) =>
-                          setEditingHero(
-                            editingHero
-                              ? {
-                                  ...editingHero,
-                                  cta: { ...editingHero.cta, link: e.target.value },
-                                }
-                              : null
-                          )
-                        }
-                        placeholder="/shop"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label>Secondary CTA Text (Optional)</Label>
-                      <Input
-                        value={editingHero?.secondaryCta.text || ''}
-                        onChange={(e) =>
-                          setEditingHero(
-                            editingHero
-                              ? {
-                                  ...editingHero,
-                                  secondaryCta: { ...editingHero.secondaryCta, text: e.target.value },
-                                }
-                              : null
-                          )
-                        }
-                        placeholder="Learn More"
-                      />
-                    </div>
-                    <div>
-                      <Label>Secondary CTA Link</Label>
-                      <Input
-                        value={editingHero?.secondaryCta.link || ''}
-                        onChange={(e) =>
-                          setEditingHero(
-                            editingHero
-                              ? {
-                                  ...editingHero,
-                                  secondaryCta: { ...editingHero.secondaryCta, link: e.target.value },
-                                }
-                              : null
-                          )
-                        }
-                        placeholder="/about"
-                      />
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="images">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Hero Images</CardTitle>
-                  <CardDescription>Upload images for your hero section</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    {editingHero?.images.map((image, index) => (
-                      <div key={index} className="relative aspect-video border-2 rounded-lg overflow-hidden">
-                        <Image
-                          src={image.url}
-                          alt={image.alt}
-                          fill
-                          className="object-cover"
-                        />
-                        <button
-                          onClick={() => removeImage(index)}
-                          className="absolute top-2 right-2 bg-red-500 text-white p-2 rounded-full hover:bg-red-600"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="border-2 border-dashed rounded-lg p-8 text-center">
-                    <input
-                      type="file"
-                      accept={IMAGE_ACCEPT}
-                      onChange={handleImageUpload}
-                      className="hidden"
-                      id="hero-image-upload"
-                      disabled={uploadingImage}
-                    />
-                    <label htmlFor="hero-image-upload" className="cursor-pointer">
-                      <ImageIcon className="h-12 w-12 mx-auto mb-4 text-gray-400" />
-                      <p className="text-sm text-gray-600 mb-2">
-                        {uploadingImage ? 'Uploading...' : 'Click to upload image'}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        PNG, JPG, GIF up to 10MB
-                      </p>
-                    </label>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="design" className="space-y-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Layout Templates</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-5 gap-4">
-                    {layoutOptions.map((layout) => (
-                      <button
-                        key={layout.value}
-                        onClick={() =>
-                          setEditingHero(
-                            editingHero
-                              ? {
-                                  ...editingHero,
-                                  design: { ...editingHero.design, layout: layout.value },
-                                }
-                              : null
-                          )
-                        }
-                        className={`border-2 rounded-lg p-4 text-center hover:border-[#7e1219] transition-colors ${
-                          editingHero?.design.layout === layout.value
-                            ? 'border-[#7e1219] bg-red-50'
-                            : 'border-gray-200'
-                        }`}
-                      >
-                        <div className="aspect-video bg-gray-100 rounded mb-2" />
-                        <p className="text-xs font-medium">{layout.label}</p>
-                      </button>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Design Settings</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-3 gap-4">
-                    <div>
-                      <Label>Text Alignment</Label>
-                      <Select
-                        value={editingHero?.design.textAlignment}
-                        onValueChange={(value) =>
-                          setEditingHero(
-                            editingHero
-                              ? {
-                                  ...editingHero,
-                                  design: { ...editingHero.design, textAlignment: value },
-                                }
-                              : null
-                          )
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="left">Left</SelectItem>
-                          <SelectItem value="center">Center</SelectItem>
-                          <SelectItem value="right">Right</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div>
-                      <Label>Animation</Label>
-                      <Select
-                        value={editingHero?.design.animation}
-                        onValueChange={(value) =>
-                          setEditingHero(
-                            editingHero
-                              ? {
-                                  ...editingHero,
-                                  design: { ...editingHero.design, animation: value },
-                                }
-                              : null
-                          )
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {animationOptions.map((anim) => (
-                            <SelectItem key={anim.value} value={anim.value}>
-                              {anim.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div>
-                      <Label>Height</Label>
-                      <Select
-                        value={editingHero?.design.height}
-                        onValueChange={(value) =>
-                          setEditingHero(
-                            editingHero
-                              ? {
-                                  ...editingHero,
-                                  design: { ...editingHero.design, height: value },
-                                }
-                              : null
-                          )
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="50vh">Half Screen</SelectItem>
-                          <SelectItem value="75vh">3/4 Screen</SelectItem>
-                          <SelectItem value="100vh">Full Screen</SelectItem>
-                          <SelectItem value="600px">600px</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <Label>Overlay</Label>
-                        <p className="text-sm text-gray-600">Add dark overlay over image</p>
-                      </div>
-                      <Switch
-                        checked={editingHero?.design.overlay.enabled}
-                        onCheckedChange={(checked) =>
-                          setEditingHero(
-                            editingHero
-                              ? {
-                                  ...editingHero,
-                                  design: {
-                                    ...editingHero.design,
-                                    overlay: { ...editingHero.design.overlay, enabled: checked },
-                                  },
-                                }
-                              : null
-                          )
-                        }
-                      />
-                    </div>
-
-                    {editingHero?.design.overlay.enabled && (
-                      <div>
-                        <Label>Overlay Color</Label>
-                        <Input
-                          value={editingHero?.design.overlay.color}
-                          onChange={(e) =>
-                            setEditingHero(
-                              editingHero
-                                ? {
-                                    ...editingHero,
-                                    design: {
-                                      ...editingHero.design,
-                                      overlay: { ...editingHero.design.overlay, color: e.target.value },
-                                    },
-                                  }
-                                : null
-                            )
-                          }
-                          placeholder="rgba(0, 0, 0, 0.4)"
-                        />
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="settings">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Publication Settings</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div>
-                    <Label>Display Order</Label>
-                    <Input
-                      type="number"
-                      value={editingHero?.order || 0}
-                      onChange={(e) =>
-                        setEditingHero(
-                          editingHero ? { ...editingHero, order: parseInt(e.target.value) || 0 } : null
-                        )
-                      }
-                    />
-                    <p className="text-xs text-gray-600 mt-1">Lower numbers appear first</p>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-4 border-t">
-                    <div>
-                      <Label>Active</Label>
-                      <p className="text-sm text-gray-600">Show on website</p>
-                    </div>
-                    <Switch
-                      checked={editingHero?.isActive}
-                      onCheckedChange={(checked) =>
-                        setEditingHero(editingHero ? { ...editingHero, isActive: checked } : null)
-                      }
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <Label>Save as Draft</Label>
-                      <p className="text-sm text-gray-600">Keep unpublished</p>
-                    </div>
-                    <Switch
-                      checked={editingHero?.isDraft}
-                      onCheckedChange={(checked) =>
-                        setEditingHero(editingHero ? { ...editingHero, isDraft: checked } : null)
-                      }
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-          </Tabs>
+          <FormSection title="Publishing">
+            <div className="sm:max-w-[240px]">
+              <Field label="Display Order" htmlFor="hero-order" help="Lower numbers appear first.">
+                <Input id="hero-order" type="number" inputMode="numeric" value={editingHero.order || 0} onChange={(e) => update({ order: parseInt(e.target.value) || 0 })} />
+              </Field>
+            </div>
+            <div className="flex items-center justify-between gap-4 border border-[var(--adm-line)] bg-[var(--adm-sunken)] px-4 py-3">
+              <div>
+                <label htmlFor="hero-active" className="text-sm font-bold">
+                  Active
+                </label>
+                <p className="adm-help">Show on the website.</p>
+              </div>
+              <Switch id="hero-active" checked={editingHero.isActive} onCheckedChange={(checked) => update({ isActive: checked })} />
+            </div>
+            <div className="flex items-center justify-between gap-4 border border-[var(--adm-line)] bg-[var(--adm-sunken)] px-4 py-3">
+              <div>
+                <label htmlFor="hero-draft" className="text-sm font-bold">
+                  Save as draft
+                </label>
+                <p className="adm-help">Keep it unpublished.</p>
+              </div>
+              <Switch id="hero-draft" checked={editingHero.isDraft} onCheckedChange={(checked) => update({ isDraft: checked })} />
+            </div>
+          </FormSection>
         </div>
+
+        <SaveBar note={uploading ? 'An image is still uploading.' : 'Fields marked * are required.'}>
+          <Button variant="outline" onClick={() => setEditingHero(null)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={handleSave} disabled={saving || uploading}>
+            {saving && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+            Save
+          </Button>
+        </SaveBar>
       </div>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-gray-50 p-8">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <Link href="/admin/cms">
-              <Button variant="ghost" size="sm" className="mb-2">
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Back to CMS
-              </Button>
-            </Link>
-            <h1 className="text-3xl font-bold text-gray-900">Hero Section Management</h1>
-            <p className="text-gray-600">Create and manage homepage hero banners</p>
+  const columns: Column<HeroSection>[] = [
+    {
+      key: 'hero',
+      header: 'Hero',
+      primary: true,
+      cell: (hero) => (
+        <div className="flex min-w-[240px] items-center gap-3">
+          {hero.images?.[0]?.url ? (
+            <Image src={hero.images[0].url} loader={loaderFor(hero.images[0].url)} alt="" width={44} height={44} className="adm-thumb" />
+          ) : (
+            <span className="adm-thumb adm-thumb-empty">
+              <ImageIcon className="h-5 w-5" aria-hidden="true" />
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="truncate font-bold">{hero.title}</p>
+            {hero.subtitle && <p className="truncate text-xs text-ink-muted">{hero.subtitle}</p>}
           </div>
-          <Button
-            onClick={() => {
-              setEditingHero(defaultHero);
-              setIsCreating(true);
-            }}
-            className="bg-[#7e1219] hover:bg-[#6a0f15]"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Create New Hero
+        </div>
+      ),
+    },
+    { key: 'cta', header: 'Button', cell: (hero) => (hero.cta?.text ? <span className="adm-nowrap">{hero.cta.text} <span className="text-ink-muted">→ {hero.cta.link}</span></span> : <span className="text-ink-muted">None</span>) },
+    { key: 'order', header: 'Order', align: 'right', cell: (hero) => hero.order ?? 0 },
+    { key: 'status', header: 'Status', cell: (hero) => <HeroStatus hero={hero} /> },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      actions: true,
+      align: 'right',
+      cell: (hero) => (
+        <div className="flex items-center justify-end gap-1">
+          {hero.isDraft && hero._id && (
+            <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); handlePublish(hero._id!); }}>
+              <Send aria-hidden="true" />
+              Publish
+            </Button>
+          )}
+          <Button variant="ghost" size="icon-sm" aria-label={`Edit hero: ${hero.title}`} onClick={(e) => { e.stopPropagation(); openEditor(hero); }}>
+            <Pencil aria-hidden="true" />
+          </Button>
+          <Button variant="ghost" size="icon-sm" className="text-ruby hover:text-ruby" aria-label={`Delete hero: ${hero.title}`} onClick={(e) => { e.stopPropagation(); handleDelete(hero); }}>
+            <Trash2 aria-hidden="true" />
           </Button>
         </div>
+      ),
+    },
+  ];
 
-        <div className="grid grid-cols-1 gap-6">
-          {loading ? (
-            <Card>
-              <CardContent className="p-12 text-center">
-                <p className="text-gray-600">Loading...</p>
-              </CardContent>
-            </Card>
-          ) : heroes.length === 0 ? (
-            <Card>
-              <CardContent className="p-12 text-center">
-                <p className="text-gray-600 mb-4">No hero sections created yet</p>
-                <Button
-                  onClick={() => {
-                    setEditingHero(defaultHero);
-                    setIsCreating(true);
-                  }}
-                  variant="outline"
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create Your First Hero Section
-                </Button>
-              </CardContent>
-            </Card>
-          ) : (
-            heroes.map((hero) => (
-              <m.div
-                key={hero._id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-              >
-                <Card>
-                  <CardContent className="p-0">
-                    <div className="grid grid-cols-3 gap-6">
-                      <div className="col-span-1 relative aspect-video">
-                        {hero.images[0]?.url ? (
-                          <Image
-                            src={hero.images[0].url}
-                            alt={hero.images[0].alt}
-                            fill
-                            className="object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-gray-100 flex items-center justify-center">
-                            <ImageIcon className="h-12 w-12 text-gray-400" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="col-span-2 p-6">
-                        <div className="flex items-start justify-between mb-4">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-3 mb-2">
-                              <h3 className="font-semibold text-lg">{hero.title}</h3>
-                              {hero.isActive && !hero.isDraft && (
-                                <span className="bg-green-100 text-green-700 text-xs px-2 py-1 rounded flex items-center gap-1">
-                                  <Check className="h-3 w-3" />
-                                  Active
-                                </span>
-                              )}
-                              {hero.isDraft && (
-                                <span className="bg-amber-100 text-amber-700 text-xs px-2 py-1 rounded flex items-center gap-1">
-                                  <Clock className="h-3 w-3" />
-                                  Draft
-                                </span>
-                              )}
-                            </div>
-                            {hero.subtitle && (
-                              <p className="text-sm text-gray-600 mb-2">{hero.subtitle}</p>
-                            )}
-                            <p className="text-sm text-gray-500 mb-3">
-                              Layout: {hero.design.layout} • Order: {hero.order}
-                            </p>
-                            {hero.cta.text && (
-                              <div className="flex gap-2">
-                                <span className="text-xs bg-blue-50 text-blue-700 px-2 py-1 rounded">
-                                  {hero.cta.text} → {hero.cta.link}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setEditingHero(hero)}
-                            >
-                              <Edit className="h-4 w-4" />
-                            </Button>
-                            {hero.isDraft && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => hero._id && handlePublish(hero._id)}
-                              >
-                                Publish
-                              </Button>
-                            )}
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => hero._id && handleDelete(hero._id)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </m.div>
-            ))
-          )}
-        </div>
-      </div>
+  return (
+    <div>
+      <PageHeader
+        title="Hero Section"
+        description="The banner at the top of the home page. The active, published hero with the lowest order shows first."
+        back={{ href: '/admin/cms', label: 'Content' }}
+        actions={
+          <Button onClick={() => openEditor(defaultHero)}>
+            <Plus aria-hidden="true" />
+            New hero
+          </Button>
+        }
+      />
+      <section className="adm-panel">
+        <DataTable
+          label="Hero sections"
+          columns={columns}
+          rows={heroes}
+          rowKey={(hero) => hero._id ?? hero.title}
+          loading={loading}
+          error={loadError}
+          onRetry={retry}
+          onRowClick={openEditor}
+          empty={{
+            icon: <ImageIcon />,
+            title: 'No hero sections yet',
+            description: 'Without one, the home page shows the shop’s built-in hero.',
+            action: (
+              <Button variant="outline" onClick={() => openEditor(defaultHero)}>
+                <Plus aria-hidden="true" />
+                Create your first hero
+              </Button>
+            ),
+          }}
+        />
+      </section>
     </div>
   );
 }

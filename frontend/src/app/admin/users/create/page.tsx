@@ -2,20 +2,15 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios-instance';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { errorMessage } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { Field, FormSection, PageHeader, SaveBar } from '@/components/admin/kit';
 
 export default function CreateUserPage() {
   const router = useRouter();
@@ -30,117 +25,71 @@ export default function CreateUserPage() {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const set = <K extends keyof typeof formData>(key: K, value: (typeof formData)[K]) => {
+    setFormData((prev) => ({ ...prev, [key]: value }));
+    if (errors[key]) setErrors((prev) => ({ ...prev, [key]: '' }));
+  };
+  const invalid = (key: string) => (errors[key] ? { 'aria-invalid': true as const, 'aria-describedby': `${key}-error` } : {});
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrors({});
 
-    // Basic validation
     const newErrors: Record<string, string> = {};
     if (!formData.fullName.trim()) newErrors.fullName = 'Full name is required';
     if (!formData.email.trim()) newErrors.email = 'Email is required';
-    if (!formData.password || formData.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
-    }
+    if (!formData.password || formData.password.length < 6) newErrors.password = 'Password must be at least 6 characters';
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
+      document.getElementById(Object.keys(newErrors)[0])?.focus();
       return;
     }
 
     try {
       setLoading(true);
       await axiosInstance.post('/users', formData);
+      toast.success('User created');
       router.push('/admin/users');
     } catch (error) {
-      const message = (error as any).response?.data?.message || 'Error creating user';
+      const message = errorMessage(error, 'Error creating user');
       setErrors({ submit: message });
+      toast.error(message);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="p-8 max-w-2xl">
-      {/* Header */}
-      <div className="mb-6">
-        <Button
-          variant="ghost"
-          onClick={() => router.back()}
-          className="mb-4"
-        >
-          <ArrowLeft className="h-4 w-4 mr-2" />
-          Back
-        </Button>
-        <h1 className="text-3xl font-bold text-gray-900">Create New User</h1>
-        <p className="text-sm text-gray-500 mt-1">Add a new admin or staff member</p>
-      </div>
+    <div className="max-w-4xl">
+      <PageHeader title="Add user" description="A new admin or staff account for the panel." back={{ href: '/admin/users', label: 'Users & Staff' }} />
 
-      {/* Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle>User Details</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Full Name */}
-            <div>
-              <Label htmlFor="fullName">Full Name *</Label>
-              <Input
-                id="fullName"
-                value={formData.fullName}
-                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                className={errors.fullName ? 'border-red-500' : ''}
-              />
-              {errors.fullName && (
-                <p className="text-sm text-red-500 mt-1">{errors.fullName}</p>
-              )}
+      <form onSubmit={handleSubmit} noValidate>
+        {errors.submit && (
+          <div className="adm-panel mb-4 border-[#e6c3bf] bg-[#f6e3e1] px-4 py-3 text-sm text-ruby" role="alert">
+            {errors.submit}
+          </div>
+        )}
+        <div className="adm-panel">
+          <FormSection title="Person" description="Who the account belongs to.">
+            <Field label="Full Name" htmlFor="fullName" required error={errors.fullName}>
+              <Input id="fullName" autoComplete="off" value={formData.fullName} onChange={(e) => set('fullName', e.target.value)} {...invalid('fullName')} />
+            </Field>
+            <div className="adm-fields-2">
+              <Field label="Email" htmlFor="email" required error={errors.email}>
+                <Input id="email" type="email" autoComplete="off" value={formData.email} onChange={(e) => set('email', e.target.value)} {...invalid('email')} />
+              </Field>
+              <Field label="Phone" htmlFor="phone">
+                <Input id="phone" type="tel" value={formData.phone} onChange={(e) => set('phone', e.target.value)} />
+              </Field>
             </div>
-
-            {/* Email */}
-            <div>
-              <Label htmlFor="email">Email *</Label>
-              <Input
-                id="email"
-                type="email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className={errors.email ? 'border-red-500' : ''}
-              />
-              {errors.email && (
-                <p className="text-sm text-red-500 mt-1">{errors.email}</p>
-              )}
-            </div>
-
-            {/* Phone */}
-            <div>
-              <Label htmlFor="phone">Phone</Label>
-              <Input
-                id="phone"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              />
-            </div>
-
-            {/* Password */}
-            <div>
-              <Label htmlFor="password">Password *</Label>
-              <Input
-                id="password"
-                type="password"
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                className={errors.password ? 'border-red-500' : ''}
-              />
-              {errors.password && (
-                <p className="text-sm text-red-500 mt-1">{errors.password}</p>
-              )}
-              <p className="text-sm text-gray-500 mt-1">Minimum 6 characters</p>
-            </div>
-
-            {/* Role */}
-            <div>
-              <Label htmlFor="role">Role *</Label>
-              <Select value={formData.role} onValueChange={(value) => setFormData({ ...formData, role: value })}>
-                <SelectTrigger>
+          </FormSection>
+          <FormSection title="Access" description="Admin: full access. Staff: everything except Users & Staff and Settings.">
+            <Field label="Password" htmlFor="password" required error={errors.password} help="At least 6 characters. Share it with the person privately; they can change it after signing in.">
+              <Input id="password" type="password" autoComplete="new-password" value={formData.password} onChange={(e) => set('password', e.target.value)} {...invalid('password')} />
+            </Field>
+            <Field label="Role" htmlFor="role" required>
+              <Select value={formData.role} onValueChange={(value) => set('role', value)}>
+                <SelectTrigger id="role" className="w-full sm:w-[240px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -148,52 +97,29 @@ export default function CreateUserPage() {
                   <SelectItem value="staff">Staff</SelectItem>
                 </SelectContent>
               </Select>
-              <p className="text-sm text-gray-500 mt-1">
-                Admin: Full access | Staff: Limited access
-              </p>
-            </div>
-
-            {/* Active Status */}
-            <div className="flex items-center justify-between">
+            </Field>
+            <div className="flex items-center justify-between gap-4 border border-[var(--adm-line)] bg-[var(--adm-sunken)] px-4 py-3">
               <div>
-                <Label>Active Status</Label>
-                <p className="text-sm text-gray-500">User can log in to the system</p>
+                <label htmlFor="isActive" className="text-sm font-bold">
+                  Active
+                </label>
+                <p className="adm-help">The person can sign in.</p>
               </div>
-              <Switch
-                checked={formData.isActive}
-                onCheckedChange={(checked: boolean) => setFormData({ ...formData, isActive: checked })}
-              />
+              <Switch id="isActive" checked={formData.isActive} onCheckedChange={(checked: boolean) => set('isActive', checked)} />
             </div>
+          </FormSection>
+        </div>
 
-            {/* Error Message */}
-            {errors.submit && (
-              <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
-                <p className="text-sm text-red-600">{errors.submit}</p>
-              </div>
-            )}
-
-            {/* Submit Button */}
-            <div className="flex gap-4">
-              <Button
-                type="submit"
-                disabled={loading}
-                className="bg-amber-600 hover:bg-amber-700"
-              >
-                {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                Create User
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => router.back()}
-                disabled={loading}
-              >
-                Cancel
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+        <SaveBar note="Fields marked * are required.">
+          <Button type="button" variant="outline" onClick={() => router.push('/admin/users')} disabled={loading}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={loading}>
+            {loading && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+            Create user
+          </Button>
+        </SaveBar>
+      </form>
     </div>
   );
 }

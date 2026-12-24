@@ -1,30 +1,18 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { m } from 'framer-motion';
-import {
-  Plus,
-  Edit,
-  Trash2,
-  Save,
-  X,
-  ArrowLeft,
-  GripVertical,
-  Check,
-  Clock,
-  Search,
-} from 'lucide-react';
-import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { HelpCircle, Loader2, Pencil, Plus, Send, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import axiosInstance from '@/lib/axios-instance';
+import { errorMessage } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import axiosInstance from '@/lib/axios-instance';
-import { toast } from 'sonner';
+import { Field, FilterBar, FormSection, PageHeader, SaveBar, SearchField, StatusChip } from '@/components/admin/kit';
+import { DataTable, type Column } from '@/components/admin/data-table';
+import { useConfirm } from '@/components/admin/confirm';
 
 interface FAQ {
   _id?: string;
@@ -47,529 +35,346 @@ const categories = [
   { value: 'account', label: 'Account' },
 ];
 
+const categoryLabel = (value: string) => categories.find((c) => c.value === value)?.label ?? value;
+
+const defaultFaq: FAQ = {
+  question: '',
+  answer: '',
+  category: 'general',
+  order: 0,
+  isActive: true,
+  isDraft: false,
+  tags: [],
+};
+
+function FaqStatus({ faq }: Readonly<{ faq: FAQ }>) {
+  if (faq.isDraft) return <StatusChip tone="warning">Draft</StatusChip>;
+  if (faq.isActive) return <StatusChip tone="success">Active</StatusChip>;
+  return <StatusChip tone="neutral">Hidden</StatusChip>;
+}
+
 export default function FAQPage() {
+  const confirm = useConfirm();
   const [faqs, setFaqs] = useState<FAQ[]>([]);
-  const [filteredFaqs, setFilteredFaqs] = useState<FAQ[]>([]);
   const [editingFaq, setEditingFaq] = useState<FAQ | null>(null);
-  const [isCreating, setIsCreating] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [tagsText, setTagsText] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<{ question?: string; answer?: string }>({});
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const defaultFaq: FAQ = {
-    question: '',
-    answer: '',
-    category: 'general',
-    order: 0,
-    isActive: true,
-    isDraft: false,
-    tags: [],
-  };
-
-  useEffect(() => {
-    fetchFaqs();
-  }, []);
-
-  useEffect(() => {
-    filterFaqs();
-  }, [faqs, selectedCategory, searchQuery]);
-
-  const fetchFaqs = async () => {
+  const fetchFaqs = useCallback(async () => {
     try {
-      setLoading(true);
       const response = await axiosInstance.get('/cms/faq');
       setFaqs(response.data.data.faqs || []);
     } catch (error) {
-      console.error('Error fetching FAQs:', error);
-      toast.error('Failed to load FAQs');
+      setLoadError(errorMessage(error, 'Failed to load FAQs'));
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    // After the first paint, as the settings page does, so the load never cascades a render
+    const timer = setTimeout(() => {
+      fetchFaqs();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchFaqs]);
+
+  /** Loads again after a failure, showing the skeleton meanwhile. */
+  const retry = () => {
+    setLoading(true);
+    setLoadError('');
+    fetchFaqs();
   };
 
-  const filterFaqs = () => {
-    let filtered = [...faqs];
+  const filteredFaqs = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return faqs.filter(
+      (faq) =>
+        (selectedCategory === 'all' || faq.category === selectedCategory) &&
+        (!query || faq.question.toLowerCase().includes(query) || faq.answer.toLowerCase().includes(query))
+    );
+  }, [faqs, selectedCategory, searchQuery]);
 
-    if (selectedCategory !== 'all') {
-      filtered = filtered.filter((faq) => faq.category === selectedCategory);
-    }
-
-    if (searchQuery) {
-      filtered = filtered.filter(
-        (faq) =>
-          faq.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          faq.answer.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    }
-
-    setFilteredFaqs(filtered);
+  const openEditor = (faq: FAQ) => {
+    setEditingFaq(faq);
+    setTagsText((faq.tags ?? []).join(', '));
+    setErrors({});
   };
+
+  const update = (patch: Partial<FAQ>) => setEditingFaq((current) => (current ? { ...current, ...patch } : current));
 
   const handleSave = async () => {
     if (!editingFaq) return;
-
-    if (!editingFaq.question.trim() || !editingFaq.answer.trim()) {
+    const found: { question?: string; answer?: string } = {};
+    if (!editingFaq.question.trim()) found.question = 'Enter the question.';
+    if (!editingFaq.answer.trim()) found.answer = 'Enter the answer.';
+    setErrors(found);
+    if (found.question || found.answer) {
       toast.error('Question and answer are required');
       return;
     }
-
+    const payload = {
+      ...editingFaq,
+      tags: tagsText.split(',').map((t) => t.trim()).filter(Boolean),
+    };
     try {
-      setLoading(true);
+      setSaving(true);
       if (editingFaq._id) {
-        await axiosInstance.put(`/cms/faq/${editingFaq._id}`, editingFaq);
+        await axiosInstance.put(`/cms/faq/${editingFaq._id}`, payload);
         toast.success('FAQ updated successfully');
       } else {
-        await axiosInstance.post('/cms/faq', editingFaq);
+        await axiosInstance.post('/cms/faq', payload);
         toast.success('FAQ created successfully');
       }
       setEditingFaq(null);
-      setIsCreating(false);
       fetchFaqs();
     } catch (error) {
-      console.error('Error saving FAQ:', error);
-      toast.error('Failed to save FAQ');
+      toast.error('Failed to save FAQ', { description: errorMessage(error, 'Please try again.') });
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
   const handlePublish = async (id: string) => {
     try {
-      setLoading(true);
       await axiosInstance.post(`/cms/faq/${id}/publish`);
       toast.success('FAQ published successfully');
       fetchFaqs();
-    } catch (error) {
-      console.error('Error publishing FAQ:', error);
+    } catch {
       toast.error('Failed to publish FAQ');
-    } finally {
-      setLoading(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this FAQ?')) return;
-
+  const handleDelete = async (faq: FAQ) => {
+    const ok = await confirm({
+      title: 'Delete this FAQ?',
+      description: `"${faq.question}" is removed from the FAQ page.`,
+      confirmLabel: 'Delete FAQ',
+      tone: 'danger',
+    });
+    if (!ok || !faq._id) return;
     try {
-      setLoading(true);
-      await axiosInstance.delete(`/cms/faq/${id}`);
+      await axiosInstance.delete(`/cms/faq/${faq._id}`);
       toast.success('FAQ deleted successfully');
       fetchFaqs();
-    } catch (error) {
-      console.error('Error deleting FAQ:', error);
+    } catch {
       toast.error('Failed to delete FAQ');
-    } finally {
-      setLoading(false);
     }
   };
 
-  if (isCreating || editingFaq) {
+  if (editingFaq) {
     return (
-      <div className="min-h-screen bg-gray-50 p-8">
-        <div className="max-w-4xl mx-auto">
-          <div className="flex items-center justify-between mb-8">
-            <div className="flex items-center gap-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setEditingFaq(null);
-                  setIsCreating(false);
-                }}
-              >
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Back
-              </Button>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">
-                  {editingFaq?._id ? 'Edit' : 'Create'} FAQ
-                </h1>
-              </div>
-            </div>
-            <Button
-              onClick={handleSave}
-              disabled={loading}
-              className="bg-[#7e1219] hover:bg-[#6a0f15]"
-            >
-              <Save className="h-4 w-4 mr-2" />
-              Save
+      <div className="max-w-4xl">
+        <PageHeader
+          title={editingFaq._id ? 'Edit FAQ' : 'New FAQ'}
+          description="Questions show on the FAQ page once they are active and not a draft."
+          actions={
+            <Button variant="outline" onClick={() => setEditingFaq(null)}>
+              Back to FAQs
             </Button>
-          </div>
-
-          <Card>
-            <CardContent className="p-6 space-y-6">
+          }
+        />
+        <div className="adm-panel">
+          <FormSection title="Question and answer">
+            <Field label="Question" htmlFor="faq-question" required error={errors.question}>
+              <Input
+                id="faq-question"
+                value={editingFaq.question}
+                onChange={(e) => update({ question: e.target.value })}
+                placeholder="e.g. Do you offer cash on delivery?"
+                aria-invalid={errors.question ? true : undefined}
+                aria-describedby={errors.question ? 'faq-question-error' : undefined}
+              />
+            </Field>
+            <Field label="Answer" htmlFor="faq-answer" required error={errors.answer}>
+              <Textarea
+                id="faq-answer"
+                rows={6}
+                value={editingFaq.answer}
+                onChange={(e) => update({ answer: e.target.value })}
+                aria-invalid={errors.answer ? true : undefined}
+                aria-describedby={errors.answer ? 'faq-answer-error' : undefined}
+              />
+            </Field>
+          </FormSection>
+          <FormSection title="Placement">
+            <div className="adm-fields-2">
+              <Field label="Category" htmlFor="faq-category">
+                <Select value={editingFaq.category} onValueChange={(value) => update({ category: value })}>
+                  <SelectTrigger id="faq-category" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map((cat) => (
+                      <SelectItem key={cat.value} value={cat.value}>
+                        {cat.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Display Order" htmlFor="faq-display-order" help="Lower numbers come first.">
+                <Input id="faq-display-order" type="number" inputMode="numeric" value={editingFaq.order || 0} onChange={(e) => update({ order: parseInt(e.target.value) || 0 })} />
+              </Field>
+            </div>
+            <Field label="Tags" htmlFor="faq-tags" help="Separate with commas, e.g. shipping, tracking.">
+              <Input id="faq-tags" value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
+            </Field>
+          </FormSection>
+          <FormSection title="Visibility">
+            <div className="flex items-center justify-between gap-4 border border-[var(--adm-line)] bg-[var(--adm-sunken)] px-4 py-3">
               <div>
-                <Label htmlFor="faq-question">Question *</Label>
-                <Input id="faq-question"
-                  value={editingFaq?.question || ''}
-                  onChange={(e) =>
-                    setEditingFaq(editingFaq ? { ...editingFaq, question: e.target.value } : null)
-                  }
-                  placeholder="What is your question?"
-                  className="mt-2"
-                />
+                <label htmlFor="faq-active" className="text-sm font-bold">
+                  Active
+                </label>
+                <p className="adm-help">Show on the website.</p>
               </div>
-
+              <Switch id="faq-active" checked={editingFaq.isActive} onCheckedChange={(checked) => update({ isActive: checked })} />
+            </div>
+            <div className="flex items-center justify-between gap-4 border border-[var(--adm-line)] bg-[var(--adm-sunken)] px-4 py-3">
               <div>
-                <Label htmlFor="faq-answer">Answer *</Label>
-                <Textarea id="faq-answer"
-                  value={editingFaq?.answer || ''}
-                  onChange={(e) =>
-                    setEditingFaq(editingFaq ? { ...editingFaq, answer: e.target.value } : null)
-                  }
-                  placeholder="Provide a detailed answer..."
-                  rows={6}
-                  className="mt-2"
-                />
+                <label htmlFor="faq-save-as-draft" className="text-sm font-bold">
+                  Save as draft
+                </label>
+                <p className="adm-help">Keep it unpublished for now.</p>
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Category</Label>
-                  <Select
-                    value={editingFaq?.category}
-                    onValueChange={(value) =>
-                      setEditingFaq(editingFaq ? { ...editingFaq, category: value } : null)
-                    }
-                  >
-                    <SelectTrigger className="mt-2">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {categories.map((cat) => (
-                        <SelectItem key={cat.value} value={cat.value}>
-                          {cat.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <Label htmlFor="faq-display-order">Display Order</Label>
-                  <Input id="faq-display-order"
-                    type="number"
-                    value={editingFaq?.order || 0}
-                    onChange={(e) =>
-                      setEditingFaq(
-                        editingFaq ? { ...editingFaq, order: parseInt(e.target.value) || 0 } : null
-                      )
-                    }
-                    className="mt-2"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <Label htmlFor="faq-tags">Tags (comma-separated)</Label>
-                <Input id="faq-tags"
-                  value={editingFaq?.tags?.join(', ') || ''}
-                  onChange={(e) =>
-                    setEditingFaq(
-                      editingFaq
-                        ? {
-                            ...editingFaq,
-                            tags: e.target.value
-                              .split(',')
-                              .map((t) => t.trim())
-                              .filter(Boolean),
-                          }
-                        : null
-                    )
-                  }
-                  placeholder="e.g., shipping, international, tracking"
-                  className="mt-2"
-                />
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t">
-                <div>
-                  <Label htmlFor="faq-active">Active</Label>
-                  <p className="text-sm text-gray-600">Show on website</p>
-                </div>
-                <Switch id="faq-active"
-                  checked={editingFaq?.isActive}
-                  onCheckedChange={(checked) =>
-                    setEditingFaq(editingFaq ? { ...editingFaq, isActive: checked } : null)
-                  }
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label htmlFor="faq-save-as-draft">Save as Draft</Label>
-                  <p className="text-sm text-gray-600">Keep unpublished</p>
-                </div>
-                <Switch id="faq-save-as-draft"
-                  checked={editingFaq?.isDraft}
-                  onCheckedChange={(checked) =>
-                    setEditingFaq(editingFaq ? { ...editingFaq, isDraft: checked } : null)
-                  }
-                />
-              </div>
-            </CardContent>
-          </Card>
+              <Switch id="faq-save-as-draft" checked={editingFaq.isDraft} onCheckedChange={(checked) => update({ isDraft: checked })} />
+            </div>
+          </FormSection>
         </div>
+        <SaveBar note="Fields marked * are required.">
+          <Button variant="outline" onClick={() => setEditingFaq(null)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={handleSave} disabled={saving}>
+            {saving && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+            Save
+          </Button>
+        </SaveBar>
       </div>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-gray-50 p-8">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <Link href="/admin/cms">
-              <Button variant="ghost" size="sm" className="mb-2">
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Back to CMS
-              </Button>
-            </Link>
-            <h1 className="text-3xl font-bold text-gray-900">FAQ Management</h1>
-            <p className="text-gray-600">Manage frequently asked questions</p>
-          </div>
-          <Button
-            onClick={() => {
-              setEditingFaq(defaultFaq);
-              setIsCreating(true);
-            }}
-            className="bg-[#7e1219] hover:bg-[#6a0f15]"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Create New FAQ
+  const published = faqs.filter((f) => f.isActive && !f.isDraft).length;
+  const drafts = faqs.filter((f) => f.isDraft).length;
+
+  const columns: Column<FAQ>[] = [
+    {
+      key: 'question',
+      header: 'Question',
+      primary: true,
+      cell: (faq) => (
+        <div className="min-w-[240px] max-w-[560px]">
+          <p className="font-bold">{faq.question}</p>
+          <p className="line-clamp-2 text-xs text-ink-muted">{faq.answer}</p>
+        </div>
+      ),
+    },
+    { key: 'category', header: 'Category', cell: (faq) => <span className="adm-nowrap">{categoryLabel(faq.category)}</span> },
+    { key: 'order', header: 'Order', align: 'right', cell: (faq) => faq.order ?? 0 },
+    { key: 'status', header: 'Status', cell: (faq) => <FaqStatus faq={faq} /> },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      actions: true,
+      align: 'right',
+      cell: (faq) => (
+        <div className="flex items-center justify-end gap-1">
+          {faq.isDraft && faq._id && (
+            <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); handlePublish(faq._id!); }}>
+              <Send aria-hidden="true" />
+              Publish
+            </Button>
+          )}
+          <Button variant="ghost" size="icon-sm" aria-label={`Edit FAQ: ${faq.question}`} onClick={(e) => { e.stopPropagation(); openEditor(faq); }}>
+            <Pencil aria-hidden="true" />
+          </Button>
+          <Button variant="ghost" size="icon-sm" className="text-ruby hover:text-ruby" aria-label={`Delete FAQ: ${faq.question}`} onClick={(e) => { e.stopPropagation(); handleDelete(faq); }}>
+            <Trash2 aria-hidden="true" />
           </Button>
         </div>
+      ),
+    },
+  ];
 
-        {/* Filters */}
-        <Card className="mb-6">
-          <CardContent className="p-4">
-            <div className="flex gap-4">
-              <div className="flex-1">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                  <Input
-                    placeholder="Search FAQs..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10"
-                  />
-                </div>
-              </div>
-              <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-                <SelectTrigger className="w-[200px]">
-                  <SelectValue placeholder="All Categories" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Categories</SelectItem>
-                  {categories.map((cat) => (
-                    <SelectItem key={cat.value} value={cat.value}>
-                      {cat.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+  return (
+    <div>
+      <PageHeader
+        title="FAQ"
+        description="Questions and answers on the FAQ page."
+        back={{ href: '/admin/cms', label: 'Content' }}
+        actions={
+          <Button onClick={() => openEditor(defaultFaq)}>
+            <Plus aria-hidden="true" />
+            Add FAQ
+          </Button>
+        }
+      />
+
+      <section className="adm-panel mb-5" aria-label="FAQ overview">
+        <div className="adm-kpis">
+          {[
+            ['Total', faqs.length],
+            ['Published', published],
+            ['Drafts', drafts],
+            ['Categories', new Set(faqs.map((f) => f.category)).size],
+          ].map(([label, value]) => (
+            <div key={label} className="adm-kpi">
+              <p className="adm-kpi-label">{label}</p>
+              {loading ? <span className="adm-skeleton mt-3" style={{ height: 22, width: '40%' }} /> : <p className="adm-kpi-value">{value}</p>}
             </div>
-          </CardContent>
-        </Card>
-
-        {/* Stats */}
-        <div className="grid grid-cols-4 gap-4 mb-6">
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-2xl font-bold text-gray-900">{faqs.length}</p>
-              <p className="text-sm text-gray-600">Total FAQs</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-2xl font-bold text-green-600">
-                {faqs.filter((f) => f.isActive && !f.isDraft).length}
-              </p>
-              <p className="text-sm text-gray-600">Published</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-2xl font-bold text-amber-600">
-                {faqs.filter((f) => f.isDraft).length}
-              </p>
-              <p className="text-sm text-gray-600">Drafts</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-2xl font-bold text-gray-900">
-                {new Set(faqs.map((f) => f.category)).size}
-              </p>
-              <p className="text-sm text-gray-600">Categories</p>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* FAQ List */}
-        <Tabs defaultValue="all" className="space-y-4">
-          <TabsList>
-            <TabsTrigger value="all">All FAQs</TabsTrigger>
-            {categories.map((cat) => (
-              <TabsTrigger key={cat.value} value={cat.value}>
-                {cat.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-
-          <TabsContent value="all" className="space-y-4">
-            {loading ? (
-              <Card>
-                <CardContent className="p-12 text-center">
-                  <p className="text-gray-600">Loading...</p>
-                </CardContent>
-              </Card>
-            ) : filteredFaqs.length === 0 ? (
-              <Card>
-                <CardContent className="p-12 text-center">
-                  <p className="text-gray-600 mb-4">No FAQs found</p>
-                  <Button
-                    onClick={() => {
-                      setEditingFaq(defaultFaq);
-                      setIsCreating(true);
-                    }}
-                    variant="outline"
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Create Your First FAQ
-                  </Button>
-                </CardContent>
-              </Card>
-            ) : (
-              filteredFaqs.map((faq) => (
-                <m.div
-                  key={faq._id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                >
-                  <Card>
-                    <CardContent className="p-6">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-3 mb-2">
-                            <h3 className="font-semibold text-lg">{faq.question}</h3>
-                            {faq.isActive && !faq.isDraft && (
-                              <span className="bg-green-100 text-green-700 text-xs px-2 py-1 rounded flex items-center gap-1">
-                                <Check className="h-3 w-3" />
-                                Active
-                              </span>
-                            )}
-                            {faq.isDraft && (
-                              <span className="bg-amber-100 text-amber-700 text-xs px-2 py-1 rounded flex items-center gap-1">
-                                <Clock className="h-3 w-3" />
-                                Draft
-                              </span>
-                            )}
-                            <span className="bg-gray-100 text-gray-700 text-xs px-2 py-1 rounded">
-                              {categories.find((c) => c.value === faq.category)?.label}
-                            </span>
-                          </div>
-                          <p className="text-sm text-gray-600 mb-3 line-clamp-2">{faq.answer}</p>
-                          {faq.tags && faq.tags.length > 0 && (
-                            <div className="flex gap-2">
-                              {faq.tags.map((tag, idx) => (
-                                <span
-                                  key={idx}
-                                  className="text-xs bg-blue-50 text-blue-700 px-2 py-1 rounded"
-                                >
-                                  {tag}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setEditingFaq(faq)}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          {faq.isDraft && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => faq._id && handlePublish(faq._id)}
-                            >
-                              Publish
-                            </Button>
-                          )}
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => faq._id && handleDelete(faq._id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </m.div>
-              ))
-            )}
-          </TabsContent>
-
-          {categories.map((cat) => (
-            <TabsContent key={cat.value} value={cat.value} className="space-y-4">
-              {faqs
-                .filter((faq) => faq.category === cat.value)
-                .map((faq) => (
-                  <m.div
-                    key={faq._id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                  >
-                    <Card>
-                      <CardContent className="p-6">
-                        <div className="flex items-start justify-between">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-3 mb-2">
-                              <h3 className="font-semibold text-lg">{faq.question}</h3>
-                              {faq.isActive && !faq.isDraft && (
-                                <span className="bg-green-100 text-green-700 text-xs px-2 py-1 rounded">
-                                  Active
-                                </span>
-                              )}
-                              {faq.isDraft && (
-                                <span className="bg-amber-100 text-amber-700 text-xs px-2 py-1 rounded">
-                                  Draft
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-sm text-gray-600">{faq.answer}</p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setEditingFaq(faq)}
-                            >
-                              <Edit className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => faq._id && handleDelete(faq._id)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </m.div>
-                ))}
-            </TabsContent>
           ))}
-        </Tabs>
-      </div>
+        </div>
+      </section>
+
+      <section className="adm-panel">
+        <FilterBar>
+          <SearchField className="adm-grow sm:max-w-sm" label="Search FAQs" placeholder="Search FAQs..." value={searchQuery} onChange={setSearchQuery} />
+          <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+            <SelectTrigger className="w-full sm:w-[220px]" aria-label="Category">
+              <SelectValue placeholder="All categories" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All categories</SelectItem>
+              {categories.map((cat) => (
+                <SelectItem key={cat.value} value={cat.value}>
+                  {cat.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FilterBar>
+        <DataTable
+          label="FAQs"
+          columns={columns}
+          rows={filteredFaqs}
+          rowKey={(faq) => faq._id ?? faq.question}
+          loading={loading}
+          error={loadError}
+          onRetry={retry}
+          onRowClick={openEditor}
+          empty={
+            faqs.length > 0
+              ? { icon: <HelpCircle />, title: 'No FAQs match', description: 'Try another word or category.' }
+              : {
+                  icon: <HelpCircle />,
+                  title: 'No FAQs yet',
+                  description: 'Answer the questions customers ask most: delivery times, cash on delivery, care.',
+                  action: (
+                    <Button variant="outline" onClick={() => openEditor(defaultFaq)}>
+                      <Plus aria-hidden="true" />
+                      Create your first FAQ
+                    </Button>
+                  ),
+                }
+          }
+        />
+      </section>
     </div>
   );
 }

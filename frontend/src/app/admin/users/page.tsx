@@ -1,33 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import axiosInstance from '@/lib/axios-instance';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
-import { ResponsiveTable } from '@/components/ui/responsive-table';
-import {
-  Users,
-  Search,
-  Plus,
-  Eye,
-  Edit,
-  Trash2,
-  ToggleLeft,
-  ToggleRight,
-  Loader2,
-  Shield,
-  UserCog,
-} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Eye, Pencil, Plus, Power, Search, Trash2, Users } from 'lucide-react';
+import { toast } from 'sonner';
+import axiosInstance from '@/lib/axios-instance';
+import { errorMessage } from '@/lib/api-error';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { FilterBar, PageHeader, Pagination, SearchField, StatusChip, formatDate, humanise, type Tone } from '@/components/admin/kit';
+import { DataTable, type Column } from '@/components/admin/data-table';
+import { useConfirm } from '@/components/admin/confirm';
 
 interface User {
   _id: string;
@@ -46,378 +30,248 @@ interface Stats {
   verifiedVsUnverified: Array<{ _id: boolean; count: number }>;
 }
 
+const ROLE_TONES: Record<string, Tone> = { admin: 'danger', staff: 'info', customer: 'neutral' };
+
+function RoleChip({ role }: Readonly<{ role: string }>) {
+  return <StatusChip tone={ROLE_TONES[role] ?? 'neutral'}>{humanise(role)}</StatusChip>;
+}
+
 export default function UsersPage() {
   const router = useRouter();
+  const confirm = useConfirm();
   const [users, setUsers] = useState<User[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ total: 0, pages: 0 });
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
   useEffect(() => {
-    fetchUsers();
-    fetchStats();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, roleFilter, statusFilter]);
+    let active = true;
+    (async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const params = new URLSearchParams({ page: page.toString(), limit: '20' });
+        if (appliedSearch) params.append('search', appliedSearch);
+        if (roleFilter !== 'all') params.append('role', roleFilter);
+        if (statusFilter !== 'all') params.append('isActive', statusFilter);
+        const response = await axiosInstance.get(`/users?${params}`);
+        if (!active) return;
+        setUsers(response.data.data.users ?? []);
+        setPagination(response.data.data.pagination ?? { total: 0, pages: 0 });
+      } catch (err) {
+        if (active) setError(errorMessage(err, 'Users could not be loaded'));
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [page, roleFilter, statusFilter, appliedSearch, reloadKey]);
 
-  const fetchUsers = async () => {
-    try {
-      setLoading(true);
-      const params = new URLSearchParams({
-        page: page.toString(),
-        limit: '20',
+  useEffect(() => {
+    let active = true;
+    axiosInstance
+      .get('/users/stats')
+      .then((response) => active && setStats(response.data.data))
+      .catch(() => {
+        // The counts are a summary; the list below still works without them
       });
-
-      if (search) params.append('search', search);
-      if (roleFilter !== 'all') params.append('role', roleFilter);
-      if (statusFilter !== 'all') params.append('isActive', statusFilter);
-
-      const response = await axiosInstance.get(`/users?${params}`);
-      setUsers(response.data.data.users);
-      setPagination(response.data.data.pagination);
-    } catch (error) {
-      console.error('Error fetching users:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchStats = async () => {
-    try {
-      const response = await axiosInstance.get('/users/stats');
-      setStats(response.data.data);
-    } catch (error) {
-      console.error('Error fetching stats:', error);
-    }
-  };
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
   const handleSearch = () => {
     setPage(1);
-    fetchUsers();
+    setAppliedSearch(search.trim());
+    reload();
   };
 
-  const handleToggleStatus = async (userId: string) => {
+  const handleToggleStatus = async (user: User) => {
     try {
-      await axiosInstance.patch(`/users/${userId}/toggle-status`);
-      fetchUsers();
-    } catch (error) {
-      console.error('Error toggling status:', error);
+      await axiosInstance.patch(`/users/${user._id}/toggle-status`);
+      toast.success(user.isActive ? `${user.fullName} deactivated` : `${user.fullName} activated`);
+      reload();
+    } catch (err) {
+      toast.error(errorMessage(err, 'The account could not be changed'));
     }
   };
 
-  const handleDelete = async (userId: string) => {
-    if (!confirm('Are you sure you want to delete this user?')) return;
-
+  const handleDelete = async (user: User) => {
+    const ok = await confirm({
+      title: `Delete ${user.fullName}?`,
+      description: 'The account is removed for good. Their past orders stay on record.',
+      confirmLabel: 'Delete user',
+      tone: 'danger',
+    });
+    if (!ok) return;
     try {
-      await axiosInstance.delete(`/users/${userId}`);
-      fetchUsers();
-    } catch (error) {
-      alert((error as any).response?.data?.message || 'Error deleting user');
+      await axiosInstance.delete(`/users/${user._id}`);
+      toast.success('User deleted');
+      reload();
+    } catch (err) {
+      toast.error(errorMessage(err, 'Error deleting user'));
     }
   };
 
-  const getRoleBadge = (role: string) => {
-    const colors = {
-      admin: 'bg-red-100 text-red-800',
-      staff: 'bg-blue-100 text-blue-800',
-      customer: 'bg-gray-100 text-gray-800',
-    };
-    return colors[role as keyof typeof colors] || colors.customer;
-  };
+  const roleCount = (role: string) => stats?.totalByRole.find((r) => r._id === role)?.count ?? 0;
+  const activeCount = stats?.activeVsInactive.find((s) => s._id === true)?.count ?? 0;
+  const total = stats?.totalByRole.reduce((sum, r) => sum + r.count, 0) ?? 0;
 
-  const getRoleCount = (role: string) => {
-    if (!stats) return 0;
-    const found = stats.totalByRole.find((r) => r._id === role);
-    return found ? found.count : 0;
-  };
-
-  const getActiveCount = () => {
-    if (!stats) return 0;
-    const found = stats.activeVsInactive.find((s) => s._id === true);
-    return found ? found.count : 0;
-  };
-
-  if (loading && users.length === 0) {
-    return (
-      <div className="p-8 flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin mx-auto text-amber-600" />
-          <p className="mt-4 text-gray-600">Loading users...</p>
+  const columns: Column<User>[] = [
+    {
+      key: 'user',
+      header: 'User',
+      primary: true,
+      cell: (user) => (
+        <div className="min-w-0">
+          <p className="truncate font-bold">{user.fullName}</p>
+          <p className="truncate text-xs text-ink-muted">{user.email}</p>
         </div>
-      </div>
-    );
-  }
+      ),
+    },
+    { key: 'contact', header: 'Phone', hideOnMobile: true, cell: (user) => user.phone || <span className="text-ink-muted">None</span> },
+    { key: 'role', header: 'Role', cell: (user) => <RoleChip role={user.role} /> },
+    { key: 'status', header: 'Status', cell: (user) => <StatusChip tone={user.isActive ? 'success' : 'neutral'}>{user.isActive ? 'Active' : 'Inactive'}</StatusChip> },
+    {
+      key: 'verified',
+      header: 'Email',
+      mobileLabel: 'Email',
+      cell: (user) => <StatusChip tone={user.isVerified ? 'info' : 'warning'}>{user.isVerified ? 'Verified' : 'Pending'}</StatusChip>,
+    },
+    { key: 'joined', header: 'Joined', hideOnMobile: true, cell: (user) => <span className="adm-nowrap">{formatDate(user.createdAt)}</span> },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      actions: true,
+      align: 'right',
+      cell: (user) => (
+        <div className="flex items-center justify-end gap-1">
+          <Button variant="ghost" size="icon-sm" aria-label={`View ${user.fullName}`} onClick={(e) => { e.stopPropagation(); router.push(`/admin/users/${user._id}`); }}>
+            <Eye aria-hidden="true" />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label={`Edit ${user.fullName}`} onClick={(e) => { e.stopPropagation(); router.push(`/admin/users/${user._id}/edit`); }}>
+            <Pencil aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={user.isActive ? `Deactivate ${user.fullName}` : `Activate ${user.fullName}`}
+            onClick={(e) => { e.stopPropagation(); handleToggleStatus(user); }}
+          >
+            <Power aria-hidden="true" className={user.isActive ? 'text-jade-800' : 'text-ink-muted'} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-ruby hover:text-ruby"
+            aria-label={`Delete ${user.fullName}`}
+            onClick={(e) => { e.stopPropagation(); handleDelete(user); }}
+          >
+            <Trash2 aria-hidden="true" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 truncate">User Management</h1>
-          <p className="text-sm text-gray-500 mt-1">Manage admin, staff, and customer accounts</p>
-        </div>
-        <Button
-          onClick={() => router.push('/admin/users/create')}
-          className="bg-amber-600 hover:bg-amber-700 flex-shrink-0 w-full sm:w-auto"
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Add User
-        </Button>
-      </div>
+    <div>
+      <PageHeader
+        title="Users & Staff"
+        description="Admin, staff and customer accounts. Staff can use the panel but not this page or Settings."
+        actions={
+          <Button asChild>
+            <Link href="/admin/users/create">
+              <Plus aria-hidden="true" />
+              Add user
+            </Link>
+          </Button>
+        }
+      />
 
-      {/* Stats Cards */}
-      {stats && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Users</CardTitle>
-              <Users className="h-4 w-4 text-gray-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                {stats.totalByRole.reduce((sum, r) => sum + r.count, 0)}
-              </div>
-              <p className="text-xs text-gray-500 mt-1">{getActiveCount()} active</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Admins</CardTitle>
-              <Shield className="h-4 w-4 text-red-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{getRoleCount('admin')}</div>
-              <p className="text-xs text-gray-500 mt-1">System administrators</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Staff</CardTitle>
-              <UserCog className="h-4 w-4 text-blue-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{getRoleCount('staff')}</div>
-              <p className="text-xs text-gray-500 mt-1">Staff members</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Customers</CardTitle>
-              <Users className="h-4 w-4 text-gray-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{getRoleCount('customer')}</div>
-              <p className="text-xs text-gray-500 mt-1">Registered customers</p>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* Filters */}
-      <Card className="mb-6">
-        <CardContent className="px-0 sm:px-6 pt-6">
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="flex-1 flex gap-2">
-              <Input
-                placeholder="Search by name, email, or phone..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                className="flex-1"
-              />
-              <Button onClick={handleSearch} aria-label="Search" className="bg-amber-600 hover:bg-amber-700">
-                <Search className="h-4 w-4" />
-              </Button>
+      <section className="adm-panel mb-5" aria-label="Accounts by role">
+        <div className="adm-kpis">
+          {[
+            { label: 'All accounts', value: total, note: `${activeCount} active` },
+            { label: 'Admins', value: roleCount('admin'), note: 'Full access' },
+            { label: 'Staff', value: roleCount('staff'), note: 'Panel access' },
+            { label: 'Customers', value: roleCount('customer'), note: 'Shop accounts' },
+          ].map((kpi) => (
+            <div key={kpi.label} className="adm-kpi">
+              <p className="adm-kpi-label">{kpi.label}</p>
+              {stats ? <p className="adm-kpi-value">{kpi.value}</p> : <span className="adm-skeleton mt-3" style={{ height: 22, width: '40%' }} />}
+              <p className="adm-kpi-note">{stats ? kpi.note : '\u00a0'}</p>
             </div>
+          ))}
+        </div>
+      </section>
 
-            <Select value={roleFilter} onValueChange={setRoleFilter}>
-              <SelectTrigger className="w-[150px]">
-                <SelectValue placeholder="Role" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Roles</SelectItem>
-                <SelectItem value="admin">Admin</SelectItem>
-                <SelectItem value="staff">Staff</SelectItem>
-                <SelectItem value="customer">Customer</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[150px]">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="true">Active</SelectItem>
-                <SelectItem value="false">Inactive</SelectItem>
-              </SelectContent>
-            </Select>
+      <section className="adm-panel">
+        <FilterBar>
+          <div className="adm-grow flex min-w-0 gap-2">
+            <SearchField
+              className="min-w-0 flex-1"
+              label="Search users"
+              placeholder="Search by name, email, or phone..."
+              value={search}
+              onChange={setSearch}
+              onSubmit={handleSearch}
+            />
+            <Button onClick={handleSearch}>
+              <Search aria-hidden="true" className="sm:hidden" />
+              <span className="max-sm:sr-only">Search</span>
+            </Button>
           </div>
-        </CardContent>
-      </Card>
-
-      {/* Users Table */}
-      <Card>
-        <CardContent className="px-0 sm:px-6 pt-6">
-          <ResponsiveTable
-            data={users}
-            columns={[
-              {
-                key: 'user',
-                label: 'User',
-                mobileLabel: 'User',
-                render: (user) => (
-                  <div>
-                    <p className="font-medium truncate">{user.fullName}</p>
-                    <p className="text-sm text-gray-500 truncate">{user.email}</p>
-                  </div>
-                ),
-              },
-              {
-                key: 'contact',
-                label: 'Contact',
-                mobileLabel: 'Contact',
-                hideOnMobile: true,
-                render: (user) => user.phone || '-',
-              },
-              {
-                key: 'role',
-                label: 'Role',
-                mobileLabel: 'Role',
-                render: (user) => <Badge className={getRoleBadge(user.role)}>{user.role}</Badge>,
-              },
-              {
-                key: 'status',
-                label: 'Status',
-                mobileLabel: 'Status',
-                render: (user) => (
-                  user.isActive ? (
-                    <Badge className="bg-green-100 text-green-800">Active</Badge>
-                  ) : (
-                    <Badge className="bg-red-100 text-red-800">Inactive</Badge>
-                  )
-                ),
-              },
-              {
-                key: 'verified',
-                label: 'Verified',
-                mobileLabel: 'Verified',
-                hideOnMobile: true,
-                render: (user) => (
-                  user.isVerified ? (
-                    <Badge className="bg-blue-100 text-blue-800">Verified</Badge>
-                  ) : (
-                    <Badge className="bg-yellow-100 text-yellow-800">Pending</Badge>
-                  )
-                ),
-              },
-              {
-                key: 'joined',
-                label: 'Joined',
-                mobileLabel: 'Joined',
-                hideOnMobile: true,
-                render: (user) => new Date(user.createdAt).toLocaleDateString(),
-              },
-              {
-                key: 'actions',
-                label: 'Actions',
-                mobileLabel: 'Actions',
-                className: 'text-right',
-                render: (user) => (
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`View ${user.fullName}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        router.push(`/admin/users/${user._id}`);
-                      }}
-                    >
-                      <Eye className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Edit ${user.fullName}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        router.push(`/admin/users/${user._id}/edit`);
-                      }}
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={user.isActive ? `Deactivate ${user.fullName}` : `Activate ${user.fullName}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleStatus(user._id);
-                      }}
-                    >
-                      {user.isActive ? (
-                        <ToggleRight className="h-4 w-4 text-green-600" />
-                      ) : (
-                        <ToggleLeft className="h-4 w-4 text-gray-400" />
-                      )}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Delete ${user.fullName}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDelete(user._id);
-                      }}
-                      className="text-red-600 hover:text-red-700"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ),
-              },
-            ]}
-            keyExtractor={(user) => user._id}
-            loading={loading}
-            loadingMessage="Loading users..."
-            emptyMessage="No users found"
-            mobileCardView={true}
-            onRowClick={(user) => router.push(`/admin/users/${user._id}`)}
-          />
-
-          {/* Pagination */}
-          {pagination.pages > 1 && (
-            <div className="flex items-center justify-between mt-6">
-              <p className="text-sm text-gray-500">
-                Showing page {page} of {pagination.pages} ({pagination.total} total users)
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => setPage((p) => Math.min(pagination.pages, p + 1))}
-                  disabled={page === pagination.pages}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+          <Select value={roleFilter} onValueChange={(value) => { setRoleFilter(value); setPage(1); }}>
+            <SelectTrigger className="w-full sm:w-[160px]" aria-label="Role">
+              <SelectValue placeholder="Role" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All roles</SelectItem>
+              <SelectItem value="admin">Admin</SelectItem>
+              <SelectItem value="staff">Staff</SelectItem>
+              <SelectItem value="customer">Customer</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={statusFilter} onValueChange={(value) => { setStatusFilter(value); setPage(1); }}>
+            <SelectTrigger className="w-full sm:w-[160px]" aria-label="Status">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any status</SelectItem>
+              <SelectItem value="true">Active</SelectItem>
+              <SelectItem value="false">Inactive</SelectItem>
+            </SelectContent>
+          </Select>
+        </FilterBar>
+        <DataTable
+          label="Users"
+          columns={columns}
+          rows={users}
+          rowKey={(user) => user._id}
+          loading={loading}
+          error={error}
+          onRetry={reload}
+          onRowClick={(user) => router.push(`/admin/users/${user._id}`)}
+          empty={
+            appliedSearch || roleFilter !== 'all' || statusFilter !== 'all'
+              ? { icon: <Users />, title: 'No accounts match', description: 'Try another search, or clear the role and status filters.' }
+              : { icon: <Users />, title: 'No accounts yet', description: 'Add staff from here; customers appear when they register.' }
+          }
+        />
+        <Pagination page={page} totalPages={pagination.pages} onPage={setPage} total={loading ? undefined : pagination.total} noun={pagination.total === 1 ? 'account' : 'accounts'} />
+      </section>
     </div>
   );
 }

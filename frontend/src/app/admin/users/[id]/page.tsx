@@ -1,24 +1,25 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter, useParams } from 'next/navigation';
-import axiosInstance from '@/lib/axios-instance';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import {
-  ArrowLeft,
-  Mail,
-  Phone,
-  Calendar,
-  Shield,
-  CheckCircle,
-  XCircle,
-  Edit,
-  Loader2,
-  ShoppingCart,
-} from 'lucide-react';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { Pencil, ShoppingCart } from 'lucide-react';
+import axiosInstance from '@/lib/axios-instance';
+import { errorMessage } from '@/lib/api-error';
+import { Button } from '@/components/ui/button';
+import {
+  EmptyState,
+  ErrorState,
+  OrderStatusChip,
+  PageHeader,
+  PageSkeleton,
+  Panel,
+  StatusChip,
+  formatDate,
+  formatINR,
+  humanise,
+  type Tone,
+} from '@/components/admin/kit';
 
 interface User {
   _id: string;
@@ -41,258 +42,152 @@ interface Order {
   _id: string;
   orderNumber: string;
   totalAmount: number;
-  status: string;
+  orderStatus?: string;
+  status?: string;
   createdAt: string;
 }
 
+const ROLE_TONES: Record<string, Tone> = { admin: 'danger', staff: 'info', customer: 'neutral' };
+
 export default function UserDetailPage() {
-  const router = useRouter();
   const params = useParams();
   const userId = params.id as string;
 
   const [user, setUser] = useState<User | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    fetchUserDetails();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
-
-  const fetchUserDetails = async () => {
-    try {
-      setLoading(true);
-      const response = await axiosInstance.get(`/users/${userId}`);
-      setUser(response.data.data.user);
-      setStats(response.data.data.stats);
-      setRecentOrders(response.data.data.recentOrders);
-    } catch (error) {
-      console.error('Error fetching user:', error);
-      router.push('/admin/users');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(amount);
-  };
-
-  const getRoleBadge = (role: string) => {
-    const colors = {
-      admin: 'bg-red-100 text-red-800',
-      staff: 'bg-blue-100 text-blue-800',
-      customer: 'bg-gray-100 text-gray-800',
+    let active = true;
+    axiosInstance
+      .get(`/users/${userId}`)
+      .then((response) => {
+        if (!active) return;
+        setUser(response.data.data.user);
+        setStats(response.data.data.stats);
+        setRecentOrders(response.data.data.recentOrders ?? []);
+      })
+      .catch((err) => active && setError(errorMessage(err, 'The user could not be loaded')));
+    return () => {
+      active = false;
     };
-    return colors[role as keyof typeof colors] || colors.customer;
-  };
+  }, [userId, reloadKey]);
 
-  const getStatusBadge = (status: string) => {
-    const colors: Record<string, string> = {
-      pending: 'bg-yellow-100 text-yellow-800',
-      processing: 'bg-blue-100 text-blue-800',
-      shipped: 'bg-purple-100 text-purple-800',
-      delivered: 'bg-green-100 text-green-800',
-      cancelled: 'bg-red-100 text-red-800',
-    };
-    return colors[status] || 'bg-gray-100 text-gray-800';
-  };
-
-  if (loading) {
+  if (error) {
     return (
-      <div className="p-8 flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin mx-auto text-amber-600" />
-          <p className="mt-4 text-gray-600">Loading user details...</p>
-        </div>
+      <div>
+        <PageHeader title="User" back={{ href: '/admin/users', label: 'Users & Staff' }} />
+        <Panel>
+          <ErrorState message={error} onRetry={() => {
+              setError('');
+              setReloadKey((key) => key + 1);
+            }} />
+        </Panel>
       </div>
     );
   }
+  if (!user) return <PageSkeleton label="Loading the user" />;
 
-  if (!user) return null;
+  const isCustomer = user.role === 'customer';
 
   return (
-    <div className="p-8">
-      {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" onClick={() => router.back()}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back
+    <div>
+      <PageHeader
+        title={user.fullName}
+        description={user.email}
+        back={{ href: '/admin/users', label: 'Users & Staff' }}
+        actions={
+          <Button asChild>
+            <Link href={`/admin/users/${userId}/edit`}>
+              <Pencil aria-hidden="true" />
+              Edit user
+            </Link>
           </Button>
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">{user.fullName}</h1>
-            <p className="text-sm text-gray-500 mt-1">User Details</p>
-          </div>
-        </div>
-        <Link href={`/admin/users/${userId}/edit`}>
-          <Button className="bg-amber-600 hover:bg-amber-700">
-            <Edit className="h-4 w-4 mr-2" />
-            Edit User
-          </Button>
-        </Link>
-      </div>
+        }
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* User Information */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Basic Info */}
-          <Card>
-            <CardHeader>
-              <CardTitle>User Information</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center gap-3">
-                <Mail className="h-5 w-5 text-gray-400" />
-                <div>
-                  <p className="text-sm text-gray-500">Email</p>
-                  <p className="font-medium">{user.email}</p>
-                </div>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="grid content-start gap-5 lg:col-span-2">
+          <Panel title="Account">
+            <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <dt className="adm-help">Email</dt>
+                <dd className="font-bold [overflow-wrap:anywhere]">{user.email}</dd>
               </div>
-
-              {user.phone && (
-                <div className="flex items-center gap-3">
-                  <Phone className="h-5 w-5 text-gray-400" />
-                  <div>
-                    <p className="text-sm text-gray-500">Phone</p>
-                    <p className="font-medium">{user.phone}</p>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center gap-3">
-                <Shield className="h-5 w-5 text-gray-400" />
-                <div>
-                  <p className="text-sm text-gray-500">Role</p>
-                  <Badge className={getRoleBadge(user.role)}>{user.role}</Badge>
-                </div>
+              <div>
+                <dt className="adm-help">Phone</dt>
+                <dd className="font-bold">{user.phone || <span className="font-normal text-ink-muted">Not given</span>}</dd>
               </div>
-
-              <div className="flex items-center gap-3">
-                <Calendar className="h-5 w-5 text-gray-400" />
-                <div>
-                  <p className="text-sm text-gray-500">Member Since</p>
-                  <p className="font-medium">
-                    {new Date(user.createdAt).toLocaleDateString('en-US', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                    })}
-                  </p>
-                </div>
+              <div>
+                <dt className="adm-help">Role</dt>
+                <dd className="mt-1">
+                  <StatusChip tone={ROLE_TONES[user.role] ?? 'neutral'}>{humanise(user.role)}</StatusChip>
+                </dd>
               </div>
-            </CardContent>
-          </Card>
-
-          {/* Account Status */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Account Status</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  {user.isActive ? (
-                    <CheckCircle className="h-5 w-5 text-green-600" />
-                  ) : (
-                    <XCircle className="h-5 w-5 text-red-600" />
-                  )}
-                  <div>
-                    <p className="font-medium">Account Status</p>
-                    <p className="text-sm text-gray-500">Can log in to the system</p>
-                  </div>
-                </div>
-                <Badge className={user.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}>
-                  {user.isActive ? 'Active' : 'Inactive'}
-                </Badge>
+              <div>
+                <dt className="adm-help">Member since</dt>
+                <dd className="font-bold">{formatDate(user.createdAt)}</dd>
               </div>
-
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  {user.isVerified ? (
-                    <CheckCircle className="h-5 w-5 text-blue-600" />
-                  ) : (
-                    <XCircle className="h-5 w-5 text-yellow-600" />
-                  )}
-                  <div>
-                    <p className="font-medium">Email Verification</p>
-                    <p className="text-sm text-gray-500">Email address verified</p>
-                  </div>
-                </div>
-                <Badge className={user.isVerified ? 'bg-blue-100 text-blue-800' : 'bg-yellow-100 text-yellow-800'}>
-                  {user.isVerified ? 'Verified' : 'Pending'}
-                </Badge>
+              <div>
+                <dt className="adm-help">Sign-in</dt>
+                <dd className="mt-1">
+                  <StatusChip tone={user.isActive ? 'success' : 'neutral'}>{user.isActive ? 'Active' : 'Inactive'}</StatusChip>
+                </dd>
               </div>
-            </CardContent>
-          </Card>
+              <div>
+                <dt className="adm-help">Email address</dt>
+                <dd className="mt-1">
+                  <StatusChip tone={user.isVerified ? 'info' : 'warning'}>{user.isVerified ? 'Verified' : 'Pending'}</StatusChip>
+                </dd>
+              </div>
+            </dl>
+          </Panel>
 
-          {/* Recent Orders */}
-          {user.role === 'customer' && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <ShoppingCart className="h-5 w-5" />
-                  Recent Orders
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {recentOrders.length > 0 ? (
-                  <div className="space-y-4">
-                    {recentOrders.map((order) => (
-                      <Link
-                        key={order._id}
-                        href={`/admin/orders/${order._id}`}
-                        className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50 transition-colors"
-                      >
-                        <div>
-                          <p className="font-medium">#{order.orderNumber}</p>
-                          <p className="text-sm text-gray-500">
-                            {new Date(order.createdAt).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-bold">{formatCurrency(order.totalAmount)}</p>
-                          <Badge className={getStatusBadge(order.status)}>{order.status}</Badge>
-                        </div>
+          {isCustomer && (
+            <Panel title="Recent orders" flush>
+              {recentOrders.length === 0 ? (
+                <EmptyState icon={<ShoppingCart />} title="No orders yet" description="Orders this customer places will be listed here." />
+              ) : (
+                <ul>
+                  {recentOrders.map((order) => (
+                    <li key={order._id}>
+                      <Link href={`/admin/orders/${order._id}`} className="adm-card-row flex flex-wrap items-center justify-between gap-3 no-underline hover:bg-[var(--adm-hover)]">
+                        <span className="min-w-0">
+                          <span className="block font-bold text-jade-800">{order.orderNumber}</span>
+                          <span className="block text-xs text-ink-muted">{formatDate(order.createdAt)}</span>
+                        </span>
+                        <span className="flex items-center gap-3">
+                          <OrderStatusChip status={order.orderStatus ?? order.status} />
+                          <span className="adm-num font-bold">{formatINR(order.totalAmount)}</span>
+                        </span>
                       </Link>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-center py-8 text-gray-500">No orders yet</p>
-                )}
-              </CardContent>
-            </Card>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
           )}
         </div>
 
-        {/* Stats Sidebar */}
-        {user.role === 'customer' && stats && (
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Order Statistics</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <p className="text-sm text-gray-500">Total Orders</p>
-                  <p className="text-2xl font-bold">{stats.totalOrders}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Completed Orders</p>
-                  <p className="text-2xl font-bold">{stats.completedOrders}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Total Spent</p>
-                  <p className="text-2xl font-bold">{formatCurrency(stats.totalSpent)}</p>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+        {isCustomer && stats && (
+          <Panel title="Orders" className="self-start">
+            <dl className="grid gap-4">
+              <div>
+                <dt className="adm-kpi-label">Total orders</dt>
+                <dd className="adm-kpi-value">{stats.totalOrders}</dd>
+              </div>
+              <div>
+                <dt className="adm-kpi-label">Completed</dt>
+                <dd className="adm-kpi-value">{stats.completedOrders}</dd>
+              </div>
+              <div>
+                <dt className="adm-kpi-label">Total spent</dt>
+                <dd className="adm-kpi-value">{formatINR(stats.totalSpent)}</dd>
+              </div>
+            </dl>
+          </Panel>
         )}
       </div>
     </div>

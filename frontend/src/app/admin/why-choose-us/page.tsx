@@ -1,9 +1,32 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { toast } from 'react-hot-toast';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Award,
+  BadgeCheck,
+  Check,
+  Gem,
+  Gift,
+  Hammer,
+  Heart,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Shield,
+  Sparkles,
+  Star,
+  Trash2,
+  Truck,
+  type LucideIcon,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios';
-import { Plus, Trash2, Edit, Save, X, Sparkles, GripVertical } from 'lucide-react';
+import { errorMessage } from '@/lib/api-error';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ActiveChip, EmptyState, ErrorState, Field, PageHeader, Panel, SkeletonLines } from '@/components/admin/kit';
+import { useConfirm } from '@/components/admin/confirm';
 
 interface Feature {
   _id?: string;
@@ -14,78 +37,113 @@ interface Feature {
   isActive: boolean;
 }
 
-const ICONS = [
-  { value: 'shield', label: '🛡️ Shield', desc: 'Security, Protection' },
-  { value: 'truck', label: '🚚 Truck', desc: 'Delivery, Shipping' },
-  { value: 'award', label: '🏆 Award', desc: 'Excellence, Achievement' },
-  { value: 'refresh', label: '🔄 Refresh', desc: 'Returns, Exchange' },
-  { value: 'heart', label: '❤️ Heart', desc: 'Love, Care' },
-  { value: 'sparkles', label: '✨ Sparkles', desc: 'Luxury, Premium' },
-  { value: 'certificate', label: '📜 Certificate', desc: 'Certification, Authentic' },
-  { value: 'hammer', label: '🔨 Hammer', desc: 'Craftsmanship, Handmade' },
-  { value: 'star', label: '⭐ Star', desc: 'Rating, Quality' },
-  { value: 'check', label: '✓ Check', desc: 'Verified, Approved' },
-  { value: 'gift', label: '🎁 Gift', desc: 'Present, Packaging' },
-  { value: 'diamond', label: '💎 Diamond', desc: 'Value, Premium' },
+const ICONS: ReadonlyArray<{ value: string; label: string; desc: string; Icon: LucideIcon }> = [
+  { value: 'shield', label: 'Shield', desc: 'Security, protection', Icon: Shield },
+  { value: 'truck', label: 'Truck', desc: 'Delivery, shipping', Icon: Truck },
+  { value: 'award', label: 'Award', desc: 'Excellence, achievement', Icon: Award },
+  { value: 'refresh', label: 'Refresh', desc: 'Renewal, care', Icon: RefreshCw },
+  { value: 'heart', label: 'Heart', desc: 'Love, care', Icon: Heart },
+  { value: 'sparkles', label: 'Sparkles', desc: 'Luxury, premium', Icon: Sparkles },
+  { value: 'certificate', label: 'Certificate', desc: 'Authentic, genuine', Icon: BadgeCheck },
+  { value: 'hammer', label: 'Hammer', desc: 'Craftsmanship, handmade', Icon: Hammer },
+  { value: 'star', label: 'Star', desc: 'Quality', Icon: Star },
+  { value: 'check', label: 'Check', desc: 'Verified, approved', Icon: Check },
+  { value: 'gift', label: 'Gift', desc: 'Present, packaging', Icon: Gift },
+  { value: 'diamond', label: 'Diamond', desc: 'Value, premium', Icon: Gem },
 ];
+
+const iconFor = (value: string) => ICONS.find((icon) => icon.value === value)?.Icon ?? Award;
 
 const TEMPLATES = [
-  {
-    key: 'trust',
-    name: '🛡️ Trust & Quality',
-    description: 'Focus on certification and quality assurance',
-  },
-  {
-    key: 'service',
-    name: '⭐ Superior Service',
-    description: 'Highlight customer service and support',
-  },
-  {
-    key: 'value',
-    name: '💎 Best Value',
-    description: 'Emphasize pricing and unique offerings',
-  },
+  { key: 'trust', name: 'Trust & Quality', description: 'Focus on certification and quality assurance', Icon: Shield },
+  { key: 'service', name: 'Superior Service', description: 'Highlight customer service and support', Icon: Star },
+  { key: 'value', name: 'Best Value', description: 'Emphasize pricing and unique offerings', Icon: Gem },
 ];
 
+const EMPTY: Feature = { title: '', description: '', icon: 'award', order: 0, isActive: true };
+
+/** Title, icon and description fields for adding or editing a feature. */
+function FeatureFields({ form, onChange, idPrefix }: Readonly<{ form: Feature; onChange: (next: Feature) => void; idPrefix: string }>) {
+  return (
+    <div className="grid gap-4">
+      <div className="adm-fields-2">
+        <Field label="Title" htmlFor={`${idPrefix}-title`} required>
+          <Input id={`${idPrefix}-title`} value={form.title} onChange={(e) => onChange({ ...form, title: e.target.value })} placeholder="e.g. Handcrafted" />
+        </Field>
+        <Field label="Icon" htmlFor={`${idPrefix}-icon`}>
+          <Select value={form.icon} onValueChange={(icon) => onChange({ ...form, icon })}>
+            <SelectTrigger id={`${idPrefix}-icon`} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ICONS.map(({ value, label, desc, Icon }) => (
+                <SelectItem key={value} value={value}>
+                  <Icon className="text-jade-800" aria-hidden="true" />
+                  {label}
+                  <span className="text-ink-muted">· {desc}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </div>
+      <Field label="Description" htmlFor={`${idPrefix}-description`} required>
+        <Input id={`${idPrefix}-description`} value={form.description} onChange={(e) => onChange({ ...form, description: e.target.value })} placeholder="e.g. Each piece is finished by hand" />
+      </Field>
+    </div>
+  );
+}
+
 export default function WhyChooseUsManagement() {
+  const confirm = useConfirm();
   const [features, setFeatures] = useState<Feature[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<Feature>({
-    title: '',
-    description: '',
-    icon: 'award',
-    order: 0,
-    isActive: true,
-  });
+  const [editForm, setEditForm] = useState<Feature>(EMPTY);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    fetchFeatures();
-  }, []);
-
-  const fetchFeatures = async () => {
+  const fetchFeatures = useCallback(async () => {
     try {
-      setLoading(true);
       const response = await axiosInstance.get('/why-choose-us/admin');
-      setFeatures(response.data.data);
-    } catch (error: any) {
-      console.error('Error fetching features:', error);
+      setFeatures(response.data.data ?? []);
+    } catch (error) {
+      setLoadError(errorMessage(error, 'Failed to fetch features'));
       toast.error('Failed to fetch features');
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    // After the first paint, as the settings page does, so the load never cascades a render
+    const timer = setTimeout(() => {
+      fetchFeatures();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchFeatures]);
+
+  /** Loads again after a failure, showing the skeleton meanwhile. */
+  const retry = () => {
+    setLoading(true);
+    setLoadError('');
+    fetchFeatures();
   };
 
-  const handleApplyTemplate = async (templateKey: string) => {
-    if (!confirm('This will replace all existing features. Continue?')) return;
-
+  const handleApplyTemplate = async (template: (typeof TEMPLATES)[number]) => {
+    const ok = await confirm({
+      title: `Apply the ${template.name} template?`,
+      description: 'This will replace all existing features.',
+      confirmLabel: 'Replace features',
+      tone: 'danger',
+    });
+    if (!ok) return;
     try {
-      await axiosInstance.post('/why-choose-us/apply-template', { template: templateKey });
+      await axiosInstance.post('/why-choose-us/apply-template', { template: template.key });
       toast.success('Template applied successfully!');
       fetchFeatures();
-    } catch (error: any) {
-      console.error('Error applying template:', error);
+    } catch {
       toast.error('Failed to apply template');
     }
   };
@@ -95,271 +153,178 @@ export default function WhyChooseUsManagement() {
       toast.error('Title and description are required');
       return;
     }
-
     try {
-      await axiosInstance.post('/why-choose-us', {
-        ...editForm,
-        order: features.length + 1,
-      });
+      setBusy(true);
+      await axiosInstance.post('/why-choose-us', { ...editForm, order: features.length + 1 });
       toast.success('Feature added successfully!');
       setShowAddForm(false);
-      setEditForm({ title: '', description: '', icon: 'award', order: 0, isActive: true });
+      setEditForm(EMPTY);
       fetchFeatures();
-    } catch (error: any) {
-      console.error('Error adding feature:', error);
+    } catch {
       toast.error('Failed to add feature');
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleUpdate = async (id: string) => {
     try {
+      setBusy(true);
       await axiosInstance.put(`/why-choose-us/${id}`, editForm);
       toast.success('Feature updated successfully!');
       setEditingId(null);
       fetchFeatures();
-    } catch (error: any) {
-      console.error('Error updating feature:', error);
+    } catch {
       toast.error('Failed to update feature');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this feature?')) return;
-
+  const handleDelete = async (feature: Feature) => {
+    const ok = await confirm({
+      title: `Delete "${feature.title}"?`,
+      description: 'It is removed from the home page.',
+      confirmLabel: 'Delete feature',
+      tone: 'danger',
+    });
+    if (!ok) return;
     try {
-      await axiosInstance.delete(`/why-choose-us/${id}`);
+      await axiosInstance.delete(`/why-choose-us/${feature._id}`);
       toast.success('Feature deleted successfully!');
       fetchFeatures();
-    } catch (error: any) {
-      console.error('Error deleting feature:', error);
+    } catch {
       toast.error('Failed to delete feature');
     }
   };
 
   const startEdit = (feature: Feature) => {
+    setShowAddForm(false);
     setEditingId(feature._id || null);
     setEditForm(feature);
   };
 
   const cancelEdit = () => {
     setEditingId(null);
-    setEditForm({ title: '', description: '', icon: 'award', order: 0, isActive: true });
+    setEditForm(EMPTY);
   };
 
-  if (loading) {
-    return (
-      <div className="p-8">
-        <div className="animate-pulse space-y-4">
-          <div className="h-8 bg-gray-200 rounded w-1/4"></div>
-          <div className="h-32 bg-gray-200 rounded"></div>
-          <div className="h-32 bg-gray-200 rounded"></div>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="p-8">
-      <div className="max-w-6xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Why Choose Us Section</h1>
-          <p className="text-gray-600">Manage the features displayed on your homepage</p>
-        </div>
+    <div>
+      <PageHeader
+        title="Why Choose Us"
+        description="The short promises shown on the home page. Keep them true: no ratings, years in business or certifications the shop cannot show."
+        back={{ href: '/admin/cms', label: 'Content' }}
+        actions={
+          <Button
+            onClick={() => {
+              setEditingId(null);
+              setEditForm(EMPTY);
+              setShowAddForm((open) => !open);
+            }}
+          >
+            <Plus aria-hidden="true" />
+            Add feature
+          </Button>
+        }
+      />
 
-        {/* Templates */}
-        <div className="bg-gradient-to-r from-purple-50 to-blue-50 border-2 border-purple-200 rounded-2xl p-6 mb-8">
-          <div className="flex items-center gap-2 mb-4">
-            <Sparkles className="text-purple-600" />
-            <h2 className="text-xl font-semibold text-gray-900">Quick Start Templates</h2>
-          </div>
-          <div className="grid md:grid-cols-3 gap-4">
+      <div className="grid gap-5">
+        {showAddForm && (
+          <Panel title="New feature">
+            <FeatureFields form={editForm} onChange={setEditForm} idPrefix="new-feature" />
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button onClick={handleAdd} disabled={busy}>
+                Save feature
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setShowAddForm(false);
+                  setEditForm(EMPTY);
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </Panel>
+        )}
+
+        <Panel title="Current features" description={loading ? undefined : `${features.length} on the home page`} flush>
+          {loading ? (
+            <div className="adm-panel-body">
+              <SkeletonLines lines={5} label="Loading features" />
+            </div>
+          ) : loadError ? (
+            <ErrorState message={loadError} onRetry={retry} />
+          ) : features.length === 0 ? (
+            <EmptyState icon={<Sparkles />} title="No features yet" description="Add your first feature, or start from one of the templates below." />
+          ) : (
+            <ul>
+              {features.map((feature) => {
+                const Icon = iconFor(feature.icon);
+                return (
+                  <li key={feature._id} className="adm-card-row">
+                    {editingId === feature._id ? (
+                      <div>
+                        <FeatureFields form={editForm} onChange={setEditForm} idPrefix={`feature-${feature._id}`} />
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          <Button onClick={() => handleUpdate(feature._id!)} disabled={busy}>
+                            Save
+                          </Button>
+                          <Button variant="outline" onClick={cancelEdit}>
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-3">
+                        <span className="adm-state-icon !mb-0 h-10 w-10 flex-shrink-0" aria-hidden="true">
+                          <Icon />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold">{feature.title}</p>
+                          <p className="text-sm text-ink-muted">{feature.description}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <ActiveChip active={feature.isActive} />
+                            <span className="text-xs text-ink-muted">Position {feature.order}</span>
+                          </div>
+                        </div>
+                        <div className="flex gap-1">
+                          <Button variant="ghost" size="icon-sm" aria-label={`Edit ${feature.title}`} onClick={() => startEdit(feature)}>
+                            <Pencil aria-hidden="true" />
+                          </Button>
+                          <Button variant="ghost" size="icon-sm" className="text-ruby hover:text-ruby" aria-label={`Delete ${feature.title}`} onClick={() => handleDelete(feature)}>
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Start from a template" description="Replaces every feature above with a ready-made set you can then edit.">
+          <div className="grid gap-3 md:grid-cols-3">
             {TEMPLATES.map((template) => (
               <button
                 key={template.key}
-                onClick={() => handleApplyTemplate(template.key)}
-                className="bg-white p-4 rounded-xl border-2 border-gray-200 hover:border-purple-400 hover:shadow-lg transition-all text-left"
+                type="button"
+                onClick={() => handleApplyTemplate(template)}
+                className="adm-panel flex items-start gap-3 p-4 text-left transition-colors hover:border-[var(--adm-jade)] hover:bg-[var(--adm-hover)]"
               >
-                <div className="text-lg font-semibold mb-1">{template.name}</div>
-                <div className="text-sm text-gray-600">{template.description}</div>
+                <template.Icon className="mt-0.5 h-5 w-5 flex-shrink-0 text-jade-800" aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="block font-bold">{template.name}</span>
+                  <span className="block text-sm text-ink-muted">{template.description}</span>
+                </span>
               </button>
             ))}
           </div>
-        </div>
-
-        {/* Add Button */}
-        <div className="mb-6">
-          <button
-            onClick={() => setShowAddForm(!showAddForm)}
-            className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2 font-medium"
-          >
-            <Plus size={20} />
-            Add New Feature
-          </button>
-        </div>
-
-        {/* Add Form */}
-        {showAddForm && (
-          <div className="bg-white border-2 border-blue-200 rounded-xl p-6 mb-6">
-            <h3 className="text-lg font-semibold mb-4">Add New Feature</h3>
-            <div className="grid md:grid-cols-2 gap-4 mb-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Title</label>
-                <input
-                  type="text"
-                  value={editForm.title}
-                  onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  placeholder="e.g., Certified Jewelry"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Icon</label>
-                <select
-                  value={editForm.icon}
-                  onChange={(e) => setEditForm({ ...editForm, icon: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                >
-                  {ICONS.map((icon) => (
-                    <option key={icon.value} value={icon.value}>
-                      {icon.label} - {icon.desc}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
-              <input
-                type="text"
-                value={editForm.description}
-                onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="e.g., BIS Hallmarked & Certified"
-              />
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={handleAdd}
-                className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2"
-              >
-                <Save size={18} />
-                Save Feature
-              </button>
-              <button
-                onClick={() => {
-                  setShowAddForm(false);
-                  setEditForm({ title: '', description: '', icon: 'award', order: 0, isActive: true });
-                }}
-                className="bg-gray-200 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-300 transition-colors flex items-center gap-2"
-              >
-                <X size={18} />
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Features List */}
-        <div className="space-y-4">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Current Features ({features.length})</h2>
-          {features.length === 0 ? (
-            <div className="bg-gray-50 border-2 border-dashed border-gray-300 rounded-xl p-12 text-center">
-              <p className="text-gray-500 mb-4">No features added yet. Add your first feature or apply a template!</p>
-            </div>
-          ) : (
-            features.map((feature) => (
-              <div key={feature._id} className="bg-white border border-gray-200 rounded-xl p-6 hover:shadow-md transition-shadow">
-                {editingId === feature._id ? (
-                  <div>
-                    <div className="grid md:grid-cols-2 gap-4 mb-4">
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">Title</label>
-                        <input
-                          type="text"
-                          value={editForm.title}
-                          onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
-                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">Icon</label>
-                        <select
-                          value={editForm.icon}
-                          onChange={(e) => setEditForm({ ...editForm, icon: e.target.value })}
-                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                        >
-                          {ICONS.map((icon) => (
-                            <option key={icon.value} value={icon.value}>
-                              {icon.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                    <div className="mb-4">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
-                      <input
-                        type="text"
-                        value={editForm.description}
-                        onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
-                    <div className="flex gap-3">
-                      <button
-                        onClick={() => handleUpdate(feature._id!)}
-                        className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 flex items-center gap-2"
-                      >
-                        <Save size={18} />
-                        Save
-                      </button>
-                      <button
-                        onClick={cancelEdit}
-                        className="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 flex items-center gap-2"
-                      >
-                        <X size={18} />
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-start gap-4 flex-1">
-                      <div className="text-2xl">{ICONS.find((i) => i.value === feature.icon)?.label.split(' ')[0]}</div>
-                      <div className="flex-1">
-                        <h3 className="text-lg font-semibold text-gray-900 mb-1">{feature.title}</h3>
-                        <p className="text-gray-600 text-sm">{feature.description}</p>
-                        <div className="flex items-center gap-3 mt-2">
-                          <span className="text-xs text-gray-500">Order: {feature.order}</span>
-                          <span className={`text-xs px-2 py-1 rounded ${feature.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
-                            {feature.isActive ? 'Active' : 'Inactive'}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => startEdit(feature)}
-                        className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                        title="Edit"
-                      >
-                        <Edit size={18} />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(feature._id!)}
-                        className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                        title="Delete"
-                      >
-                        <Trash2 size={18} />
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))
-          )}
-        </div>
+        </Panel>
       </div>
     </div>
   );

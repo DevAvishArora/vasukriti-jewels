@@ -1,42 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Store,
-  DollarSign,
-  Truck,
-  CreditCard,
-  Mail,
-  Settings as SettingsIcon,
-  Globe,
-  AlertTriangle,
-} from 'lucide-react';
+import { ErrorState, Field, FormSection, PageHeader, PageSkeleton, Panel, SaveBar } from '@/components/admin/kit';
 import { contactSettingsErrors } from '@/lib/contact';
 import { forgetPublicSettings } from '@/hooks/use-store-settings';
-
-/** A field's validation message under its input, or nothing. */
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return (
-    <p id={id} role="alert" className="text-sm text-red-600 mt-1">
-      {message}
-    </p>
-  );
-}
 
 interface Settings {
   _id?: string;
@@ -130,45 +105,49 @@ interface Settings {
   };
 }
 
+/** The value at a dotted path ('address.city'). */
+function valueAt(settings: Settings, path: string): unknown {
+  return path.split('.').reduce<unknown>((current, key) => (current as Record<string, unknown> | undefined)?.[key], settings);
+}
+
+/** Which tab holds the field at each error path, so a refused field's tab can be opened. */
+const TAB_OF_FIELD: Array<[RegExp, string]> = [
+  [/^socialMedia\./, 'social'],
+  [/^(siteName|contactEmail|contactPhone|address\.)/, 'general'],
+];
+
+const TABS = [
+  ['general', 'General'],
+  ['tax', 'Tax'],
+  ['shipping', 'Shipping'],
+  ['payment', 'Payment'],
+  ['email', 'Email'],
+  ['order', 'Order'],
+  ['social', 'Social'],
+  ['maintenance', 'Maintenance'],
+] as const;
+
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>('');
+  const [tab, setTab] = useState('general');
   // Contact field errors from the form check or the server, keyed by path ('socialMedia.instagram')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    // Debounce to avoid rate limits on mount
-    const timer = setTimeout(() => {
-      fetchSettings();
-    }, 200);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  const fetchSettings = async () => {
+  const fetchSettings = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
       const response = await axiosInstance.get('/settings');
       const data = response.data.data;
-      
+
       // Ensure all nested objects are initialized
       setSettings({
         ...data,
-        address: data.address || {
-          street: '',
-          city: '',
-          state: '',
-          zipCode: '',
-          country: '',
-        },
-        tax: data.tax || {
-          enabled: true,
-          gstRate: 3,
-          includedInPrice: false,
-        },
+        address: data.address || { street: '', city: '', state: '', zipCode: '', country: '' },
+        tax: data.tax || { enabled: true, gstRate: 3, includedInPrice: false },
         shipping: data.shipping || {
           enabled: true,
           freeShippingThreshold: 5000,
@@ -194,41 +173,40 @@ export default function SettingsPage() {
           allowCancellation: true,
           cancellationPeriodHours: 24,
         },
-        inventory: data.inventory || {
-          lowStockThreshold: 10,
-          allowBackorders: false,
-          autoReduceStock: true,
-        },
-        socialMedia: data.socialMedia || {
-          facebook: '',
-          instagram: '',
-          twitter: '',
-          youtube: '',
-          pinterest: '',
-        },
-        seo: data.seo || {
-          metaTitle: '',
-          metaDescription: '',
-          metaKeywords: [],
-          googleAnalyticsId: '',
-          facebookPixelId: '',
-        },
+        inventory: data.inventory || { lowStockThreshold: 10, allowBackorders: false, autoReduceStock: true },
+        socialMedia: data.socialMedia || { facebook: '', instagram: '', twitter: '', youtube: '', pinterest: '' },
+        seo: data.seo || { metaTitle: '', metaDescription: '', metaKeywords: [], googleAnalyticsId: '', facebookPixelId: '' },
         maintenance: data.maintenance || {
           enabled: false,
           message: 'We are currently under maintenance. Please check back soon.',
         },
       });
     } catch (err) {
-      console.error('Error fetching settings:', err);
-      const error = err as { response?: { status?: number; data?: { message?: string } } };
-      if (error?.response?.status === 429) {
+      const failure = err as { response?: { status?: number; data?: { message?: string } } };
+      if (failure?.response?.status === 429) {
         setError('Too many requests. Please wait a moment and try again.');
       } else {
-        setError(error?.response?.data?.message || 'Failed to load settings. Please try again.');
+        setError(failure?.response?.data?.message || 'Failed to load settings. Please try again.');
       }
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    // Debounce to avoid rate limits on mount
+    const timer = setTimeout(() => {
+      fetchSettings();
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [fetchSettings]);
+
+  /** Opens the tab of the first refused field, so the person sees what to fix. */
+  const showFirstError = (errors: Record<string, string>) => {
+    const first = Object.keys(errors)[0];
+    if (!first) return;
+    const owner = TAB_OF_FIELD.find(([pattern]) => pattern.test(first));
+    if (owner) setTab(owner[1]);
   };
 
   const handleSave = async () => {
@@ -236,7 +214,8 @@ export default function SettingsPage() {
     const formErrors = contactSettingsErrors(settings);
     setFieldErrors(formErrors);
     if (Object.keys(formErrors).length > 0) {
-      alert(`Please correct the contact details: ${Object.values(formErrors)[0]}`);
+      showFirstError(formErrors);
+      toast.error('Please correct the contact details', { description: Object.values(formErrors)[0] });
       return;
     }
     try {
@@ -244,15 +223,15 @@ export default function SettingsPage() {
       await axiosInstance.put('/settings', settings);
       // The storefront re-reads the contact details instead of showing the old ones
       forgetPublicSettings();
-      alert('Settings saved successfully');
-    } catch (error) {
-      console.error('Error saving settings:', error);
-      const response = (error as {
+      toast.success('Settings saved successfully');
+    } catch (err) {
+      const response = (err as {
         response?: { data?: { message?: string; errors?: { field: string; message: string }[] } };
       }).response;
-      const serverErrors = response?.data?.errors ?? [];
-      setFieldErrors(Object.fromEntries(serverErrors.map((item) => [item.field, item.message])));
-      alert(response?.data?.message ? `Failed to save settings: ${response.data.message}` : 'Failed to save settings');
+      const serverErrors = Object.fromEntries((response?.data?.errors ?? []).map((item) => [item.field, item.message]));
+      setFieldErrors(serverErrors);
+      showFirstError(serverErrors);
+      toast.error(response?.data?.message ? `Failed to save settings: ${response.data.message}` : 'Failed to save settings');
     } finally {
       setSaving(false);
     }
@@ -260,890 +239,240 @@ export default function SettingsPage() {
 
   const updateField = (path: string, value: unknown) => {
     if (!settings) return;
-
     const newSettings = { ...settings };
     const keys = path.split('.');
     let current: Record<string, unknown> = newSettings as Record<string, unknown>;
-
     for (let i = 0; i < keys.length - 1; i++) {
       current = current[keys[i]] as Record<string, unknown>;
     }
-
     const lastKey = keys.at(-1);
-    if (lastKey) {
-      current[lastKey] = value;
-    }
+    if (lastKey) current[lastKey] = value;
     setSettings(newSettings);
+    if (fieldErrors[path]) setFieldErrors((prev) => ({ ...prev, [path]: '' }));
   };
 
-  if (loading) {
+  if (loading) return <PageSkeleton label="Loading settings" />;
+
+  if (error || !settings) {
     return (
-      <div className="p-8">
-        <div className="text-center">Loading settings...</div>
+      <div>
+        <PageHeader title="Settings" description="How the shop runs: contact details, tax, shipping, payment and more." />
+        <Panel>
+          <ErrorState message={error || 'Failed to load settings'} onRetry={fetchSettings} />
+        </Panel>
       </div>
     );
   }
 
-  if (error) {
-    return (
-      <div className="p-8">
-        <div className="text-center space-y-4">
-          <div className="text-red-600">{error}</div>
-          <Button onClick={fetchSettings} variant="outline">
-            Retry
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  const idFor = (path: string) => `settings-${path.replace(/\./g, '-')}`;
 
-  if (!settings) {
+  /** A text field bound to a settings path, with its server or form error. */
+  const text = (path: string, label: string, options: { type?: string; placeholder?: string; help?: ReactNode; id?: string } = {}) => {
+    const id = options.id ?? idFor(path);
+    const fieldError = fieldErrors[path];
     return (
-      <div className="p-8">
-        <div className="text-center text-muted-foreground">
-          Failed to load settings
+      <Field label={label} htmlFor={id} help={options.help} error={fieldError || undefined}>
+        <Input
+          id={id}
+          type={options.type ?? 'text'}
+          value={(valueAt(settings, path) as string | undefined) ?? ''}
+          onChange={(e) => updateField(path, e.target.value)}
+          placeholder={options.placeholder}
+          aria-invalid={fieldError ? true : undefined}
+          aria-describedby={fieldError ? `${id}-error` : undefined}
+        />
+      </Field>
+    );
+  };
+
+  /** A number field bound to a settings path. */
+  const number = (path: string, label: string, options: { min?: number; max?: number; step?: number | string; integer?: boolean; help?: ReactNode; id?: string } = {}) => {
+    const id = options.id ?? idFor(path);
+    const value = valueAt(settings, path) as number | undefined;
+    return (
+      <Field label={label} htmlFor={id} help={options.help}>
+        <Input
+          id={id}
+          type="number"
+          inputMode={options.integer ? 'numeric' : 'decimal'}
+          min={options.min}
+          max={options.max}
+          step={options.step}
+          value={value ?? ''}
+          onChange={(e) => updateField(path, options.integer ? Number.parseInt(e.target.value) : Number.parseFloat(e.target.value))}
+        />
+      </Field>
+    );
+  };
+
+  /** An on/off setting: its label and what it does beside a switch. */
+  const toggle = (path: string, label: string, help?: string) => {
+    const id = idFor(path);
+    return (
+      <div className="flex items-center justify-between gap-4 border border-[var(--adm-line)] bg-[var(--adm-sunken)] px-4 py-3">
+        <div className="min-w-0">
+          <label htmlFor={id} className="text-sm font-bold">
+            {label}
+          </label>
+          {help && <p className="adm-help">{help}</p>}
         </div>
+        <Switch id={id} checked={Boolean(valueAt(settings, path))} onCheckedChange={(checked) => updateField(path, checked)} />
       </div>
     );
-  }
+  };
 
   return (
-    <div className="p-8">
-      <div className="mb-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Settings</h1>
-            <p className="text-muted-foreground mt-1">
-              Manage your store configuration
-            </p>
-          </div>
-          <Button onClick={handleSave} disabled={saving}>
-            {saving ? 'Saving...' : 'Save Changes'}
-          </Button>
-        </div>
-      </div>
+    <div>
+      <PageHeader title="Settings" description="How the shop runs: contact details, tax, shipping, payment and more. Changes apply when you save." />
 
-      <Tabs defaultValue="general" className="space-y-6">
-        <TabsList className="grid grid-cols-4 lg:grid-cols-8 w-full">
-          <TabsTrigger value="general">
-            <Store className="h-4 w-4 mr-2" />
-            General
-          </TabsTrigger>
-          <TabsTrigger value="tax">
-            <DollarSign className="h-4 w-4 mr-2" />
-            Tax
-          </TabsTrigger>
-          <TabsTrigger value="shipping">
-            <Truck className="h-4 w-4 mr-2" />
-            Shipping
-          </TabsTrigger>
-          <TabsTrigger value="payment">
-            <CreditCard className="h-4 w-4 mr-2" />
-            Payment
-          </TabsTrigger>
-          <TabsTrigger value="email">
-            <Mail className="h-4 w-4 mr-2" />
-            Email
-          </TabsTrigger>
-          <TabsTrigger value="order">
-            <SettingsIcon className="h-4 w-4 mr-2" />
-            Order
-          </TabsTrigger>
-          <TabsTrigger value="social">
-            <Globe className="h-4 w-4 mr-2" />
-            Social
-          </TabsTrigger>
-          <TabsTrigger value="maintenance">
-            <AlertTriangle className="h-4 w-4 mr-2" />
-            Maintenance
-          </TabsTrigger>
+      <Tabs value={tab} onValueChange={setTab} className="gap-5">
+        <TabsList aria-label="Settings sections">
+          {TABS.map(([value, label]) => (
+            <TabsTrigger key={value} value={value}>
+              {label}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
-        {/* General Settings */}
-        <TabsContent value="general" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Site Information</CardTitle>
-              <CardDescription>
-                The site name, contact email, phone and address are shown on the storefront (footer, contact page,
-                FAQ and policy pages) and in order emails. Leave a field empty to hide it.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="settings-site-name">Site Name</Label>
-                  <Input
-                    id="settings-site-name"
-                    value={settings.siteName || ''}
-                    onChange={(e) => updateField('siteName', e.target.value)}
-                    aria-invalid={Boolean(fieldErrors.siteName)}
-                    aria-describedby={fieldErrors.siteName ? 'settings-site-name-error' : undefined}
-                  />
-                  <FieldError id="settings-site-name-error" message={fieldErrors.siteName} />
-                </div>
-                <div>
-                  <Label htmlFor="settings-contact-email">Contact Email</Label>
-                  <Input
-                    id="settings-contact-email"
-                    type="email"
-                    value={settings.contactEmail || ''}
-                    onChange={(e) => updateField('contactEmail', e.target.value)}
-                    aria-invalid={Boolean(fieldErrors.contactEmail)}
-                    aria-describedby={fieldErrors.contactEmail ? 'settings-contact-email-error' : undefined}
-                  />
-                  <FieldError id="settings-contact-email-error" message={fieldErrors.contactEmail} />
-                </div>
-              </div>
-              <div>
-                <Label htmlFor="settings-site-description">Site Description</Label>
-                <Textarea id="settings-site-description"
-                  value={settings.siteDescription}
-                  onChange={(e) => updateField('siteDescription', e.target.value)}
-                  rows={3}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="settings-contact-phone">Contact Phone</Label>
-                  <Input
-                    id="settings-contact-phone"
-                    type="tel"
-                    value={settings.contactPhone || ''}
-                    onChange={(e) => updateField('contactPhone', e.target.value)}
-                    aria-invalid={Boolean(fieldErrors.contactPhone)}
-                    aria-describedby={fieldErrors.contactPhone ? 'settings-contact-phone-error' : undefined}
-                  />
-                  <FieldError id="settings-contact-phone-error" message={fieldErrors.contactPhone} />
-                </div>
-                <div>
-                  <Label htmlFor="settings-timezone">Timezone</Label>
-                  <Input id="settings-timezone"
-                    value={settings.timezone}
-                    onChange={(e) => updateField('timezone', e.target.value)}
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Address</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <Label htmlFor="settings-address-street">Street Address</Label>
-                <Input
-                  id="settings-address-street"
-                  value={settings.address.street || ''}
-                  onChange={(e) => updateField('address.street', e.target.value)}
-                  aria-invalid={Boolean(fieldErrors['address.street'])}
-                />
-                <FieldError id="settings-address-street-error" message={fieldErrors['address.street']} />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="settings-address-city">City</Label>
-                  <Input
-                    id="settings-address-city"
-                    value={settings.address.city || ''}
-                    onChange={(e) => updateField('address.city', e.target.value)}
-                    aria-invalid={Boolean(fieldErrors['address.city'])}
-                  />
-                  <FieldError id="settings-address-city-error" message={fieldErrors['address.city']} />
-                </div>
-                <div>
-                  <Label htmlFor="settings-address-state">State</Label>
-                  <Input
-                    id="settings-address-state"
-                    value={settings.address.state || ''}
-                    onChange={(e) => updateField('address.state', e.target.value)}
-                    aria-invalid={Boolean(fieldErrors['address.state'])}
-                  />
-                  <FieldError id="settings-address-state-error" message={fieldErrors['address.state']} />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="settings-address-zipCode">Zip Code</Label>
-                  <Input
-                    id="settings-address-zipCode"
-                    value={settings.address.zipCode || ''}
-                    onChange={(e) => updateField('address.zipCode', e.target.value)}
-                    aria-invalid={Boolean(fieldErrors['address.zipCode'])}
-                  />
-                  <FieldError id="settings-address-zipCode-error" message={fieldErrors['address.zipCode']} />
-                </div>
-                <div>
-                  <Label htmlFor="settings-address-country">Country</Label>
-                  <Input
-                    id="settings-address-country"
-                    value={settings.address.country || ''}
-                    onChange={(e) => updateField('address.country', e.target.value)}
-                    aria-invalid={Boolean(fieldErrors['address.country'])}
-                  />
-                  <FieldError id="settings-address-country-error" message={fieldErrors['address.country']} />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Currency Settings</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="settings-currency-code">Currency Code</Label>
-                  <Input id="settings-currency-code"
-                    value={settings.currency}
-                    onChange={(e) => updateField('currency', e.target.value)}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="settings-currency-symbol">Currency Symbol</Label>
-                  <Input id="settings-currency-symbol"
-                    value={settings.currencySymbol}
-                    onChange={(e) => updateField('currencySymbol', e.target.value)}
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        <TabsContent value="general" className="adm-panel">
+          <FormSection
+            title="Site information"
+            description="The name, contact email, phone and address show on the storefront (footer, contact, FAQ and policy pages) and in order emails. Leave a field empty to hide it."
+          >
+            <div className="adm-fields-2">
+              {text('siteName', 'Site Name', { id: 'settings-site-name' })}
+              {text('contactEmail', 'Contact Email', { type: 'email', id: 'settings-contact-email' })}
+            </div>
+            <Field label="Site Description" htmlFor="settings-site-description">
+              <Textarea id="settings-site-description" value={settings.siteDescription ?? ''} onChange={(e) => updateField('siteDescription', e.target.value)} rows={3} />
+            </Field>
+            <div className="adm-fields-2">
+              {text('contactPhone', 'Contact Phone', { type: 'tel', id: 'settings-contact-phone' })}
+              {text('timezone', 'Timezone', { id: 'settings-timezone' })}
+            </div>
+          </FormSection>
+          <FormSection title="Address" description="The shop's postal address.">
+            {text('address.street', 'Street Address')}
+            <div className="adm-fields-2">
+              {text('address.city', 'City')}
+              {text('address.state', 'State')}
+              {text('address.zipCode', 'PIN Code')}
+              {text('address.country', 'Country')}
+            </div>
+          </FormSection>
+          <FormSection title="Currency">
+            <div className="adm-fields-2">
+              {text('currency', 'Currency Code', { id: 'settings-currency-code' })}
+              {text('currencySymbol', 'Currency Symbol', { id: 'settings-currency-symbol' })}
+            </div>
+          </FormSection>
         </TabsContent>
 
-        {/* Tax Settings */}
-        <TabsContent value="tax" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Tax Configuration</CardTitle>
-              <CardDescription>Configure GST and tax settings</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Enable Tax</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Apply tax to all orders
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.tax.enabled}
-                  onCheckedChange={(checked) =>
-                    updateField('tax.enabled', checked)
-                  }
-                />
-              </div>
-              <div>
-                <Label htmlFor="settings-gst-rate">GST Rate (%)</Label>
-                <Input id="settings-gst-rate"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.1"
-                  value={settings.tax.gstRate}
-                  onChange={(e) =>
-                    updateField('tax.gstRate', Number.parseFloat(e.target.value))
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Tax Included in Price</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Product prices include tax
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.tax.includedInPrice}
-                  onCheckedChange={(checked) =>
-                    updateField('tax.includedInPrice', checked)
-                  }
-                />
-              </div>
-            </CardContent>
-          </Card>
+        <TabsContent value="tax" className="adm-panel">
+          <FormSection title="GST" description="Prices on the shop include GST; the checkout shows the GST included.">
+            {toggle('tax.enabled', 'Enable tax', 'Apply tax to all orders.')}
+            <div className="sm:max-w-[240px]">{number('tax.gstRate', 'GST Rate (%)', { min: 0, max: 100, step: 0.1, id: 'settings-gst-rate' })}</div>
+            {toggle('tax.includedInPrice', 'Tax included in price', 'Product prices include tax.')}
+          </FormSection>
         </TabsContent>
 
-        {/* Shipping Settings */}
-        <TabsContent value="shipping" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Shipping Configuration</CardTitle>
-              <CardDescription>Configure shipping options</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Enable Shipping</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Allow shipping for orders
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.shipping.enabled}
-                  onCheckedChange={(checked) =>
-                    updateField('shipping.enabled', checked)
-                  }
-                />
-              </div>
-              <div>
-                <Label htmlFor="settings-free-shipping-threshold">Free Shipping Threshold (₹)</Label>
-                <Input id="settings-free-shipping-threshold"
-                  type="number"
-                  min="0"
-                  value={settings.shipping.freeShippingThreshold}
-                  onChange={(e) =>
-                    updateField(
-                      'shipping.freeShippingThreshold',
-                      Number.parseFloat(e.target.value)
-                    )
-                  }
-                />
-                <p className="text-sm text-muted-foreground mt-1">
-                  Orders above this amount get free shipping
-                </p>
-              </div>
-              <div>
-                <Label htmlFor="settings-default-shipping-charge">Default Shipping Charge (₹)</Label>
-                <Input id="settings-default-shipping-charge"
-                  type="number"
-                  min="0"
-                  value={settings.shipping.defaultShippingCharge}
-                  onChange={(e) =>
-                    updateField(
-                      'shipping.defaultShippingCharge',
-                      Number.parseFloat(e.target.value)
-                    )
-                  }
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="settings-min-delivery-days">Min Delivery Days</Label>
-                  <Input id="settings-min-delivery-days"
-                    type="number"
-                    min="1"
-                    value={settings.shipping.estimatedDeliveryDays.min}
-                    onChange={(e) =>
-                      updateField(
-                        'shipping.estimatedDeliveryDays.min',
-                        Number.parseInt(e.target.value)
-                      )
-                    }
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="settings-max-delivery-days">Max Delivery Days</Label>
-                  <Input id="settings-max-delivery-days"
-                    type="number"
-                    min="1"
-                    value={settings.shipping.estimatedDeliveryDays.max}
-                    onChange={(e) =>
-                      updateField(
-                        'shipping.estimatedDeliveryDays.max',
-                        Number.parseInt(e.target.value)
-                      )
-                    }
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        <TabsContent value="shipping" className="adm-panel">
+          <FormSection title="Shipping" description="What delivery costs and how long it takes.">
+            {toggle('shipping.enabled', 'Enable shipping', 'Allow shipping for orders.')}
+            <div className="adm-fields-2">
+              {number('shipping.freeShippingThreshold', 'Free Shipping Threshold (₹)', { min: 0, help: 'Orders above this amount ship free.', id: 'settings-free-shipping-threshold' })}
+              {number('shipping.defaultShippingCharge', 'Default Shipping Charge (₹)', { min: 0, id: 'settings-default-shipping-charge' })}
+              {number('shipping.estimatedDeliveryDays.min', 'Min Delivery Days', { min: 1, integer: true, id: 'settings-min-delivery-days' })}
+              {number('shipping.estimatedDeliveryDays.max', 'Max Delivery Days', { min: 1, integer: true, id: 'settings-max-delivery-days' })}
+            </div>
+          </FormSection>
         </TabsContent>
 
-        {/* Payment Settings */}
-        <TabsContent value="payment" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Cash on Delivery</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="settings-enable-cod">Enable COD</Label>
-                <Switch id="settings-enable-cod"
-                  checked={settings.paymentGateways.cod.enabled}
-                  onCheckedChange={(checked) =>
-                    updateField('paymentGateways.cod.enabled', checked)
-                  }
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="settings-min-order-amount">Min Order Amount (₹)</Label>
-                  <Input id="settings-min-order-amount"
-                    type="number"
-                    min="0"
-                    value={settings.paymentGateways.cod.minOrderAmount}
-                    onChange={(e) =>
-                      updateField(
-                        'paymentGateways.cod.minOrderAmount',
-                        Number.parseFloat(e.target.value)
-                      )
-                    }
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="settings-max-order-amount">Max Order Amount (₹)</Label>
-                  <Input id="settings-max-order-amount"
-                    type="number"
-                    min="0"
-                    value={settings.paymentGateways.cod.maxOrderAmount}
-                    onChange={(e) =>
-                      updateField(
-                        'paymentGateways.cod.maxOrderAmount',
-                        Number.parseFloat(e.target.value)
-                      )
-                    }
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Razorpay</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="settings-enable-razorpay">Enable Razorpay</Label>
-                <Switch id="settings-enable-razorpay"
-                  checked={settings.paymentGateways.razorpay.enabled}
-                  onCheckedChange={(checked) =>
-                    updateField('paymentGateways.razorpay.enabled', checked)
-                  }
-                />
-              </div>
-              <div>
-                <Label htmlFor="settings-key-id">Key ID</Label>
-                <Input id="settings-key-id"
-                  value={settings.paymentGateways.razorpay.keyId || ''}
-                  onChange={(e) =>
-                    updateField('paymentGateways.razorpay.keyId', e.target.value)
-                  }
-                  placeholder="rzp_live_xxxxx"
-                />
-              </div>
-              <div>
-                <Label htmlFor="settings-key-secret">Key Secret</Label>
-                <Input id="settings-key-secret"
-                  type="password"
-                  value={settings.paymentGateways.razorpay.keySecret || ''}
-                  onChange={(e) =>
-                    updateField(
-                      'paymentGateways.razorpay.keySecret',
-                      e.target.value
-                    )
-                  }
-                  placeholder="••••••••"
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Stripe</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="settings-enable-stripe">Enable Stripe</Label>
-                <Switch id="settings-enable-stripe"
-                  checked={settings.paymentGateways.stripe.enabled}
-                  onCheckedChange={(checked) =>
-                    updateField('paymentGateways.stripe.enabled', checked)
-                  }
-                />
-              </div>
-              <div>
-                <Label htmlFor="settings-publishable-key">Publishable Key</Label>
-                <Input id="settings-publishable-key"
-                  value={settings.paymentGateways.stripe.publishableKey || ''}
-                  onChange={(e) =>
-                    updateField(
-                      'paymentGateways.stripe.publishableKey',
-                      e.target.value
-                    )
-                  }
-                  placeholder="pk_live_xxxxx"
-                />
-              </div>
-              <div>
-                <Label htmlFor="settings-secret-key">Secret Key</Label>
-                <Input id="settings-secret-key"
-                  type="password"
-                  value={settings.paymentGateways.stripe.secretKey || ''}
-                  onChange={(e) =>
-                    updateField(
-                      'paymentGateways.stripe.secretKey',
-                      e.target.value
-                    )
-                  }
-                  placeholder="••••••••"
-                />
-              </div>
-            </CardContent>
-          </Card>
+        <TabsContent value="payment" className="adm-panel">
+          <FormSection title="Cash on Delivery" description="Offered at checkout when switched on, for orders within these amounts.">
+            {toggle('paymentGateways.cod.enabled', 'Enable COD')}
+            <div className="adm-fields-2">
+              {number('paymentGateways.cod.minOrderAmount', 'Min Order Amount (₹)', { min: 0, id: 'settings-min-order-amount' })}
+              {number('paymentGateways.cod.maxOrderAmount', 'Max Order Amount (₹)', { min: 0, id: 'settings-max-order-amount' })}
+            </div>
+          </FormSection>
+          <FormSection title="Razorpay" description="Online payment by card, UPI and net banking.">
+            {toggle('paymentGateways.razorpay.enabled', 'Enable Razorpay')}
+            {text('paymentGateways.razorpay.keyId', 'Key ID', { placeholder: 'rzp_live_xxxxx', id: 'settings-key-id' })}
+            {text('paymentGateways.razorpay.keySecret', 'Key Secret', { type: 'password', placeholder: '••••••••', id: 'settings-key-secret' })}
+          </FormSection>
+          <FormSection title="Stripe">
+            {toggle('paymentGateways.stripe.enabled', 'Enable Stripe')}
+            {text('paymentGateways.stripe.publishableKey', 'Publishable Key', { placeholder: 'pk_live_xxxxx', id: 'settings-publishable-key' })}
+            {text('paymentGateways.stripe.secretKey', 'Secret Key', { type: 'password', placeholder: '••••••••', id: 'settings-secret-key' })}
+          </FormSection>
         </TabsContent>
 
-        {/* Email Settings */}
-        <TabsContent value="email" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Email Configuration</CardTitle>
-              <CardDescription>
-                Configure email settings for notifications
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="settings-enable-email">Enable Email</Label>
-                <Switch id="settings-enable-email"
-                  checked={settings.email.enabled}
-                  onCheckedChange={(checked) =>
-                    updateField('email.enabled', checked)
-                  }
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="settings-from-email">From Email</Label>
-                  <Input id="settings-from-email"
-                    type="email"
-                    value={settings.email.fromEmail || ''}
-                    onChange={(e) =>
-                      updateField('email.fromEmail', e.target.value)
-                    }
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="settings-from-name">From Name</Label>
-                  <Input id="settings-from-name"
-                    value={settings.email.fromName || ''}
-                    onChange={(e) =>
-                      updateField('email.fromName', e.target.value)
-                    }
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        <TabsContent value="email" className="adm-panel">
+          <FormSection title="Email" description="Who order and account emails come from.">
+            {toggle('email.enabled', 'Enable email')}
+            <div className="adm-fields-2">
+              {text('email.fromEmail', 'From Email', { type: 'email', id: 'settings-from-email' })}
+              {text('email.fromName', 'From Name', { id: 'settings-from-name' })}
+            </div>
+          </FormSection>
         </TabsContent>
 
-        {/* Order Settings */}
-        <TabsContent value="order" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Order Configuration</CardTitle>
-              <CardDescription>Configure order-related settings</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="settings-order-prefix">Order Prefix</Label>
-                  <Input id="settings-order-prefix"
-                    value={settings.order.orderPrefix}
-                    onChange={(e) =>
-                      updateField('order.orderPrefix', e.target.value)
-                    }
-                  />
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Used in order numbers (e.g., VKJ-123)
-                  </p>
-                </div>
-                <div>
-                  <Label htmlFor="settings-minimum-order-amount">Minimum Order Amount (₹)</Label>
-                  <Input id="settings-minimum-order-amount"
-                    type="number"
-                    min="0"
-                    value={settings.order.minOrderAmount}
-                    onChange={(e) =>
-                      updateField(
-                        'order.minOrderAmount',
-                        Number.parseFloat(e.target.value)
-                      )
-                    }
-                  />
-                </div>
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Auto Confirm Orders</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Automatically confirm new orders
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.order.autoConfirmOrders}
-                  onCheckedChange={(checked) =>
-                    updateField('order.autoConfirmOrders', checked)
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Allow Cancellation</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Let customers cancel orders
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.order.allowCancellation}
-                  onCheckedChange={(checked) =>
-                    updateField('order.allowCancellation', checked)
-                  }
-                />
-              </div>
-              <div>
-                <Label htmlFor="settings-cancellation-period">Cancellation Period (Hours)</Label>
-                <Input id="settings-cancellation-period"
-                  type="number"
-                  min="1"
-                  value={settings.order.cancellationPeriodHours}
-                  onChange={(e) =>
-                    updateField(
-                      'order.cancellationPeriodHours',
-                      Number.parseInt(e.target.value)
-                    )
-                  }
-                />
-                <p className="text-sm text-muted-foreground mt-1">
-                  Time allowed for order cancellation
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Inventory Settings</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <Label htmlFor="settings-low-stock-threshold">Low Stock Threshold</Label>
-                <Input id="settings-low-stock-threshold"
-                  type="number"
-                  min="0"
-                  value={settings.inventory.lowStockThreshold}
-                  onChange={(e) =>
-                    updateField(
-                      'inventory.lowStockThreshold',
-                      Number.parseInt(e.target.value)
-                    )
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Allow Backorders</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Allow orders when out of stock
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.inventory.allowBackorders}
-                  onCheckedChange={(checked) =>
-                    updateField('inventory.allowBackorders', checked)
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Auto Reduce Stock</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Reduce stock on order placement
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.inventory.autoReduceStock}
-                  onCheckedChange={(checked) =>
-                    updateField('inventory.autoReduceStock', checked)
-                  }
-                />
-              </div>
-            </CardContent>
-          </Card>
+        <TabsContent value="order" className="adm-panel">
+          <FormSection title="Orders">
+            <div className="adm-fields-2">
+              {text('order.orderPrefix', 'Order Prefix', { help: 'Used in order numbers, e.g. VKJ-123.', id: 'settings-order-prefix' })}
+              {number('order.minOrderAmount', 'Minimum Order Amount (₹)', { min: 0, id: 'settings-minimum-order-amount' })}
+            </div>
+            {toggle('order.autoConfirmOrders', 'Auto confirm orders', 'Automatically confirm new orders.')}
+            {toggle('order.allowCancellation', 'Allow cancellation', 'Let customers cancel orders.')}
+            <div className="sm:max-w-[280px]">
+              {number('order.cancellationPeriodHours', 'Cancellation Period (Hours)', { min: 1, integer: true, help: 'Time allowed for order cancellation.', id: 'settings-cancellation-period' })}
+            </div>
+          </FormSection>
+          <FormSection title="Inventory">
+            <div className="sm:max-w-[280px]">{number('inventory.lowStockThreshold', 'Low Stock Threshold', { min: 0, integer: true, id: 'settings-low-stock-threshold' })}</div>
+            {toggle('inventory.allowBackorders', 'Allow backorders', 'Allow orders when out of stock.')}
+            {toggle('inventory.autoReduceStock', 'Auto reduce stock', 'Reduce stock on order placement.')}
+          </FormSection>
         </TabsContent>
 
-        {/* Social Media Settings */}
-        <TabsContent value="social" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Social Media Links</CardTitle>
-              <CardDescription>
-                Full web addresses (https://…). The storefront footer shows an icon for each one filled in.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <Label htmlFor="settings-social-facebook">Facebook</Label>
-                <Input
-                  id="settings-social-facebook"
-                  type="url"
-                  value={settings.socialMedia.facebook || ''}
-                  onChange={(e) =>
-                    updateField('socialMedia.facebook', e.target.value)
-                  }
-                  aria-invalid={Boolean(fieldErrors['socialMedia.facebook'])}
-                  placeholder="https://facebook.com/yourpage"
-                />
-                <FieldError id="settings-social-facebook-error" message={fieldErrors['socialMedia.facebook']} />
-              </div>
-              <div>
-                <Label htmlFor="settings-social-instagram">Instagram</Label>
-                <Input
-                  id="settings-social-instagram"
-                  type="url"
-                  value={settings.socialMedia.instagram || ''}
-                  onChange={(e) =>
-                    updateField('socialMedia.instagram', e.target.value)
-                  }
-                  aria-invalid={Boolean(fieldErrors['socialMedia.instagram'])}
-                  placeholder="https://instagram.com/yourprofile"
-                />
-                <FieldError id="settings-social-instagram-error" message={fieldErrors['socialMedia.instagram']} />
-              </div>
-              <div>
-                <Label htmlFor="settings-social-twitter">Twitter</Label>
-                <Input
-                  id="settings-social-twitter"
-                  type="url"
-                  value={settings.socialMedia.twitter || ''}
-                  onChange={(e) =>
-                    updateField('socialMedia.twitter', e.target.value)
-                  }
-                  aria-invalid={Boolean(fieldErrors['socialMedia.twitter'])}
-                  placeholder="https://twitter.com/yourhandle"
-                />
-                <FieldError id="settings-social-twitter-error" message={fieldErrors['socialMedia.twitter']} />
-              </div>
-              <div>
-                <Label htmlFor="settings-social-youtube">YouTube</Label>
-                <Input
-                  id="settings-social-youtube"
-                  type="url"
-                  value={settings.socialMedia.youtube || ''}
-                  onChange={(e) =>
-                    updateField('socialMedia.youtube', e.target.value)
-                  }
-                  aria-invalid={Boolean(fieldErrors['socialMedia.youtube'])}
-                  placeholder="https://youtube.com/yourchannel"
-                />
-                <FieldError id="settings-social-youtube-error" message={fieldErrors['socialMedia.youtube']} />
-              </div>
-              <div>
-                <Label htmlFor="settings-social-pinterest">Pinterest</Label>
-                <Input
-                  id="settings-social-pinterest"
-                  type="url"
-                  value={settings.socialMedia.pinterest || ''}
-                  onChange={(e) =>
-                    updateField('socialMedia.pinterest', e.target.value)
-                  }
-                  aria-invalid={Boolean(fieldErrors['socialMedia.pinterest'])}
-                  placeholder="https://pinterest.com/yourprofile"
-                />
-                <FieldError id="settings-social-pinterest-error" message={fieldErrors['socialMedia.pinterest']} />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>SEO Settings</CardTitle>
-              <CardDescription>Optimize your site for search engines</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <Label htmlFor="settings-meta-title">Meta Title</Label>
-                <Input id="settings-meta-title"
-                  value={settings.seo.metaTitle || ''}
-                  onChange={(e) => updateField('seo.metaTitle', e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="settings-meta-description">Meta Description</Label>
-                <Textarea id="settings-meta-description"
-                  value={settings.seo.metaDescription || ''}
-                  onChange={(e) =>
-                    updateField('seo.metaDescription', e.target.value)
-                  }
-                  rows={3}
-                />
-              </div>
-              <div>
-                <Label htmlFor="settings-google-analytics-id">Google Analytics ID</Label>
-                <Input id="settings-google-analytics-id"
-                  value={settings.seo.googleAnalyticsId || ''}
-                  onChange={(e) =>
-                    updateField('seo.googleAnalyticsId', e.target.value)
-                  }
-                  placeholder="G-XXXXXXXXXX"
-                />
-              </div>
-              <div>
-                <Label htmlFor="settings-facebook-pixel-id">Facebook Pixel ID</Label>
-                <Input id="settings-facebook-pixel-id"
-                  value={settings.seo.facebookPixelId || ''}
-                  onChange={(e) =>
-                    updateField('seo.facebookPixelId', e.target.value)
-                  }
-                  placeholder="123456789012345"
-                />
-              </div>
-            </CardContent>
-          </Card>
+        <TabsContent value="social" className="adm-panel">
+          <FormSection title="Social media" description="Full web addresses (https://…). The storefront footer shows an icon for each one filled in.">
+            {text('socialMedia.facebook', 'Facebook', { type: 'url', placeholder: 'https://facebook.com/yourpage', id: 'settings-social-facebook' })}
+            {text('socialMedia.instagram', 'Instagram', { type: 'url', placeholder: 'https://instagram.com/yourprofile', id: 'settings-social-instagram' })}
+            {text('socialMedia.twitter', 'Twitter', { type: 'url', placeholder: 'https://twitter.com/yourhandle', id: 'settings-social-twitter' })}
+            {text('socialMedia.youtube', 'YouTube', { type: 'url', placeholder: 'https://youtube.com/yourchannel', id: 'settings-social-youtube' })}
+            {text('socialMedia.pinterest', 'Pinterest', { type: 'url', placeholder: 'https://pinterest.com/yourprofile', id: 'settings-social-pinterest' })}
+          </FormSection>
+          <FormSection title="Search engines" description="How the shop appears in search results and analytics.">
+            {text('seo.metaTitle', 'Meta Title', { id: 'settings-meta-title' })}
+            <Field label="Meta Description" htmlFor="settings-meta-description">
+              <Textarea id="settings-meta-description" value={settings.seo.metaDescription || ''} onChange={(e) => updateField('seo.metaDescription', e.target.value)} rows={3} />
+            </Field>
+            <div className="adm-fields-2">
+              {text('seo.googleAnalyticsId', 'Google Analytics ID', { placeholder: 'G-XXXXXXXXXX', id: 'settings-google-analytics-id' })}
+              {text('seo.facebookPixelId', 'Facebook Pixel ID', { placeholder: '123456789012345', id: 'settings-facebook-pixel-id' })}
+            </div>
+          </FormSection>
         </TabsContent>
 
-        {/* Maintenance Settings */}
-        <TabsContent value="maintenance" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Maintenance Mode</CardTitle>
-              <CardDescription>
-                Enable maintenance mode to show a message to visitors
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between p-4 bg-amber-50 dark:bg-amber-950 rounded-lg">
-                <div>
-                  <Label className="text-amber-900 dark:text-amber-100">
-                    Enable Maintenance Mode
-                  </Label>
-                  <p className="text-sm text-amber-700 dark:text-amber-300">
-                    Your site will show a maintenance message
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.maintenance.enabled}
-                  onCheckedChange={(checked) =>
-                    updateField('maintenance.enabled', checked)
-                  }
-                />
-              </div>
-              <div>
-                <Label htmlFor="settings-maintenance-message">Maintenance Message</Label>
-                <Textarea id="settings-maintenance-message"
-                  value={settings.maintenance.message}
-                  onChange={(e) =>
-                    updateField('maintenance.message', e.target.value)
-                  }
-                  rows={4}
-                />
-              </div>
-            </CardContent>
-          </Card>
+        <TabsContent value="maintenance" className="adm-panel">
+          <FormSection title="Maintenance mode" description="Shows a message to visitors instead of the shop.">
+            {toggle('maintenance.enabled', 'Enable maintenance mode', 'The site will show the maintenance message.')}
+            <Field label="Maintenance Message" htmlFor="settings-maintenance-message">
+              <Textarea id="settings-maintenance-message" value={settings.maintenance.message} onChange={(e) => updateField('maintenance.message', e.target.value)} rows={4} />
+            </Field>
+          </FormSection>
         </TabsContent>
       </Tabs>
 
-      <div className="mt-6 flex justify-end">
-        <Button onClick={handleSave} disabled={saving} size="lg">
-          {saving ? 'Saving Changes...' : 'Save All Settings'}
+      <SaveBar note="Saves every tab at once.">
+        <Button onClick={handleSave} disabled={saving}>
+          {saving && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+          {saving ? 'Saving...' : 'Save Changes'}
         </Button>
-      </div>
+      </SaveBar>
     </div>
   );
 }

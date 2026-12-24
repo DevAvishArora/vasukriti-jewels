@@ -1,24 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import axiosInstance from '@/lib/axios-instance';
 import Link from 'next/link';
-import { m } from 'framer-motion';
-import {
-  Megaphone,
-  Image as ImageIcon,
-  FileText,
-  HelpCircle,
-  Eye,
-  Settings,
-  Save,
-  Palette,
-  BookOpen,
-  Award,
-} from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Award, BookOpen, ChevronRight, ExternalLink, FileText, HelpCircle, Image as ImageIcon, Megaphone, Settings, Sparkles, type LucideIcon } from 'lucide-react';
+import axiosInstance from '@/lib/axios-instance';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PageHeader, Panel, StatusChip } from '@/components/admin/kit';
 
 interface ContentCount {
   active: number;
@@ -62,301 +49,118 @@ function useContentCounts() {
   return counts;
 }
 
+interface CmsModule {
+  id: string;
+  title: string;
+  description: string;
+  icon: LucideIcon;
+  href: string;
+  stats?: ContentCount;
+}
+
 export default function CMSPage() {
-  const [activeSection, setActiveSection] = useState('overview');
   const counts = useContentCounts();
   const countedModules = Object.values(counts);
   const totals = countedModules.reduce((sum, c) => ({ active: sum.active + c.active, draft: sum.draft + c.draft }), { active: 0, draft: 0 });
+  const loaded = countedModules.length > 0;
 
-  const cmsModules = [
-    {
-      id: 'promotional-bar',
-      title: 'Promotional Bar',
-      description: 'Manage promotional messages and announcements',
-      icon: Megaphone,
-      href: '/admin/cms/promotional-bar',
-      color: 'bg-blue-500',
-      stats: counts['promotional-bar'],
-    },
-    {
-      id: 'hero-section',
-      title: 'Hero Section',
-      description: 'Edit homepage hero banners and images',
-      icon: ImageIcon,
-      href: '/admin/cms/hero',
-      color: 'bg-purple-500',
-      stats: counts['hero-section'],
-    },
-    {
-      id: 'why-choose-us',
-      title: 'Why Choose Us',
-      description: 'Manage features and benefits section',
-      icon: Settings,
-      href: '/admin/why-choose-us',
-      color: 'bg-indigo-500',
-      stats: counts['why-choose-us'],
-    },
-    {
-      id: 'about-us',
-      title: 'About Us',
-      description: 'Manage About Us page content and design',
-      icon: BookOpen,
-      href: '/admin/cms/about',
-      color: 'bg-emerald-500',
-      stats: undefined,
-    },
-    {
-      id: 'brand-story',
-      title: 'Brand Story',
-      description: 'Edit brand story section - image and text',
-      icon: Award,
-      href: '/admin/cms/brand-story',
-      color: 'bg-amber-500',
-      stats: undefined,
-    },
-    {
-      id: 'faq',
-      title: 'FAQ Management',
-      description: 'Create and organize frequently asked questions',
-      icon: HelpCircle,
-      href: '/admin/cms/faq',
-      color: 'bg-orange-500',
-      stats: counts['faq'],
-    },
+  const homeModules: CmsModule[] = [
+    { id: 'promotional-bar', title: 'Promotional Bar', description: 'The announcement strip above the header.', icon: Megaphone, href: '/admin/cms/promotional-bar', stats: counts['promotional-bar'] },
+    { id: 'hero-section', title: 'Hero Section', description: 'The banner at the top of the home page.', icon: ImageIcon, href: '/admin/cms/hero', stats: counts['hero-section'] },
+    { id: 'why-choose-us', title: 'Why Choose Us', description: 'The short promises on the home page.', icon: Sparkles, href: '/admin/why-choose-us', stats: counts['why-choose-us'] },
+    { id: 'brand-story', title: 'Brand Story', description: 'The image and words about the house.', icon: Award, href: '/admin/cms/brand-story' },
+  ];
+  const pageModules: CmsModule[] = [
+    { id: 'about-us', title: 'About Us', description: 'The About page.', icon: BookOpen, href: '/admin/cms/about' },
+    { id: 'faq', title: 'FAQ', description: 'Questions and answers on the FAQ page.', icon: HelpCircle, href: '/admin/cms/faq', stats: counts['faq'] },
+    { id: 'static', title: 'Static Pages', description: 'Policies and other standing pages.', icon: FileText, href: '/admin/cms/static' },
   ];
 
-  const designTemplates = [
-    {
-      name: 'Modern Minimal',
-      description: 'Clean and simple design with focus on content',
-      preview: '/templates/modern-minimal.jpg',
-    },
-    {
-      name: 'Luxury Classic',
-      description: 'Elegant design with rich visuals',
-      preview: '/templates/luxury-classic.jpg',
-    },
-    {
-      name: 'Bold Contemporary',
-      description: 'Eye-catching design with strong visuals',
-      preview: '/templates/bold-contemporary.jpg',
-    },
-  ];
+  const moduleList = (modules: CmsModule[]) => (
+    <ul>
+      {modules.map((module) => {
+        const Icon = module.icon;
+        return (
+          <li key={module.id}>
+            <Link href={module.href} className="adm-card-row flex items-center gap-3 text-inherit no-underline hover:bg-[var(--adm-hover)]">
+              <span className="adm-state-icon !mb-0 h-10 w-10 flex-shrink-0" aria-hidden="true">
+                <Icon />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold text-jade-800">{module.title}</span>
+                <span className="block text-sm text-ink-muted">{module.description}</span>
+              </span>
+              {module.stats && (
+                <span className="flex flex-wrap justify-end gap-1.5" data-testid={`cms-count-${module.id}`}>
+                  <StatusChip tone="success">{module.stats.active} Active</StatusChip>
+                  {module.stats.draft > 0 && <StatusChip tone="warning">{module.stats.draft} Draft</StatusChip>}
+                </span>
+              )}
+              <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-muted" aria-hidden="true" />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
-    <div className="min-h-screen bg-gray-50 p-8">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <m.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                Content Management System
-              </h1>
-              <p className="text-gray-600">
-                Manage your website content, design, and appearance
+    <div>
+      <PageHeader
+        title="Content"
+        description="Everything the shop says outside the catalogue. Pages show what is published; drafts stay hidden."
+        actions={
+          <Button variant="outline" asChild>
+            <Link href="/" target="_blank" rel="noopener">
+              <ExternalLink aria-hidden="true" />
+              View the shop
+            </Link>
+          </Button>
+        }
+      />
+
+      <div className="grid gap-5">
+        <section className="adm-panel" aria-label="Content overview">
+          <div className="adm-kpis lg:!grid-cols-3">
+            <div className="adm-kpi">
+              <p className="adm-kpi-label">Items</p>
+              <p className="adm-kpi-value" data-testid="cms-total">
+                {loaded ? totals.active + totals.draft : '—'}
+              </p>
+              <p className="adm-kpi-note">Promo bars, hero slides, features and FAQs</p>
+            </div>
+            <div className="adm-kpi">
+              <p className="adm-kpi-label">Published</p>
+              <p className="adm-kpi-value" data-testid="cms-published">
+                {loaded ? totals.active : '—'}
               </p>
             </div>
-            <div className="flex items-center gap-3">
-              <Button
-                variant="outline"
-                className="flex items-center gap-2"
-                onClick={() => window.open('/?preview=true', '_blank')}
-              >
-                <Eye className="h-4 w-4" />
-                Preview Changes
-              </Button>
-              <Button className="flex items-center gap-2 bg-[#7e1219] hover:bg-[#6a0f15]">
-                <Save className="h-4 w-4" />
-                Publish All
-              </Button>
+            <div className="adm-kpi max-lg:col-span-2 max-lg:border-t max-lg:border-[var(--adm-line)]">
+              <p className="adm-kpi-label">Drafts</p>
+              <p className="adm-kpi-value" data-testid="cms-drafts">
+                {loaded ? totals.draft : '—'}
+              </p>
             </div>
           </div>
-        </m.div>
+        </section>
 
-        <Tabs defaultValue="content" className="space-y-6">
-          <TabsList className="bg-white border border-gray-200">
-            <TabsTrigger value="content" className="data-[state=active]:bg-[#7e1219] data-[state=active]:text-white">
-              Content Management
-            </TabsTrigger>
-            <TabsTrigger value="design" className="data-[state=active]:bg-[#7e1219] data-[state=active]:text-white">
-              Design Templates
-            </TabsTrigger>
-            <TabsTrigger value="settings" className="data-[state=active]:bg-[#7e1219] data-[state=active]:text-white">
-              Global Settings
-            </TabsTrigger>
-          </TabsList>
-
-          {/* Content Management Tab */}
-          <TabsContent value="content" className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {cmsModules.map((module, index) => {
-                const Icon = module.icon;
-                return (
-                  <m.div
-                    key={module.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.1 }}
-                  >
-                    <Link href={module.href}>
-                      <Card className="hover:shadow-lg transition-all duration-300 border-2 hover:border-[#7e1219] cursor-pointer h-full">
-                        <CardHeader>
-                          <div className="flex items-center justify-between mb-4">
-                            <div className={`${module.color} p-3 rounded-lg`}>
-                              <Icon className="h-6 w-6 text-white" />
-                            </div>
-                            {module.stats && (
-                              <div className="flex items-center gap-2 text-xs" data-testid={`cms-count-${module.id}`}>
-                                <span className="bg-green-100 text-green-700 px-2 py-1 rounded">
-                                  {module.stats.active} Active
-                                </span>
-                                {module.stats.draft > 0 && (
-                                  <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded">
-                                    {module.stats.draft} Draft
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                          <CardTitle className="text-lg">{module.title}</CardTitle>
-                          <CardDescription>{module.description}</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                          <Button
-                            variant="outline"
-                            className="w-full hover:bg-[#7e1219] hover:text-white"
-                          >
-                            Manage {module.title}
-                          </Button>
-                        </CardContent>
-                      </Card>
-                    </Link>
-                  </m.div>
-                );
-              })}
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Panel title="Home page" flush>
+            {moduleList(homeModules)}
+          </Panel>
+          <Panel title="Pages" flush>
+            {moduleList(pageModules)}
+            <div className="adm-pagination">
+              <span>Contact details, social links and SEO live in Settings.</span>
+              <Button variant="ghost" size="sm" asChild>
+                <Link href="/admin/settings">
+                  <Settings aria-hidden="true" />
+                  Settings
+                </Link>
+              </Button>
             </div>
-
-            {/* Quick Stats */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Content Overview</CardTitle>
-                <CardDescription>Quick statistics about your content</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {/* Promotional bars, hero slides, why-choose-us features and FAQs */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="text-center p-4 bg-blue-50 rounded-lg">
-                    <p className="text-3xl font-bold text-blue-600" data-testid="cms-total">{totals.active + totals.draft}</p>
-                    <p className="text-sm text-gray-600 mt-1">Items</p>
-                  </div>
-                  <div className="text-center p-4 bg-green-50 rounded-lg">
-                    <p className="text-3xl font-bold text-green-600" data-testid="cms-published">{totals.active}</p>
-                    <p className="text-sm text-gray-600 mt-1">Published</p>
-                  </div>
-                  <div className="text-center p-4 bg-amber-50 rounded-lg">
-                    <p className="text-3xl font-bold text-amber-600" data-testid="cms-drafts">{totals.draft}</p>
-                    <p className="text-sm text-gray-600 mt-1">Drafts</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Design Templates Tab */}
-          <TabsContent value="design" className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Palette className="h-5 w-5" />
-                  Available Design Templates
-                </CardTitle>
-                <CardDescription>
-                  Choose from pre-designed templates or create your own custom design
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {designTemplates.map((template, index) => (
-                    <m.div
-                      key={template.name}
-                      initial={{ opacity: 0, scale: 0.9 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ delay: index * 0.1 }}
-                      className="border-2 rounded-lg overflow-hidden hover:border-[#7e1219] transition-colors cursor-pointer group"
-                    >
-                      <div className="aspect-video bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center">
-                        <ImageIcon className="h-16 w-16 text-gray-400" />
-                      </div>
-                      <div className="p-4">
-                        <h3 className="font-semibold text-lg mb-1">{template.name}</h3>
-                        <p className="text-sm text-gray-600 mb-3">{template.description}</p>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="w-full group-hover:bg-[#7e1219] group-hover:text-white"
-                        >
-                          Apply Template
-                        </Button>
-                      </div>
-                    </m.div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Global Settings Tab */}
-          <TabsContent value="settings" className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Settings className="h-5 w-5" />
-                  Global Website Settings
-                </CardTitle>
-                <CardDescription>
-                  Configure site-wide settings and preferences
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between p-4 border rounded-lg">
-                    <div>
-                      <h4 className="font-medium">Site Name</h4>
-                      <p className="text-sm text-gray-600">Vasukriti</p>
-                    </div>
-                    <Button variant="outline" size="sm">Edit</Button>
-                  </div>
-                  <div className="flex items-center justify-between p-4 border rounded-lg">
-                    <div>
-                      <h4 className="font-medium">Brand Color</h4>
-                      <p className="text-sm text-gray-600">#7e1219</p>
-                    </div>
-                    <Button variant="outline" size="sm">Edit</Button>
-                  </div>
-                  <div className="flex items-center justify-between p-4 border rounded-lg">
-                    <div>
-                      <h4 className="font-medium">Logo</h4>
-                      <p className="text-sm text-gray-600">Upload custom logo</p>
-                    </div>
-                    <Button variant="outline" size="sm">Upload</Button>
-                  </div>
-                  <div className="flex items-center justify-between p-4 border rounded-lg">
-                    <div>
-                      <h4 className="font-medium">Typography</h4>
-                      <p className="text-sm text-gray-600">Font families and sizes</p>
-                    </div>
-                    <Button variant="outline" size="sm">Configure</Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+          </Panel>
+        </div>
       </div>
     </div>
   );
