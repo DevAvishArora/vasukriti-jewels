@@ -32,6 +32,9 @@ interface Stats {
   totalValue: number;
 }
 
+/** The inventory API counts 10 or fewer as low stock. */
+const LOW_STOCK = 10;
+
 export default function InventoryPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
