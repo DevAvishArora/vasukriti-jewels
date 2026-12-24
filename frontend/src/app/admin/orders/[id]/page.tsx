@@ -196,10 +196,20 @@ export default function OrderDetailsPage() {
         description={`Placed ${formatDate(order.createdAt, true)}`}
         back={{ href: '/admin/orders', label: 'Orders' }}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <OrderStatusChip status={order.orderStatus} />
-            <PaymentStatusChip status={order.paymentStatus} />
-          </div>
+          <dl className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <div className="flex items-center gap-2">
+              <dt className="text-ink-muted">Order</dt>
+              <dd>
+                <OrderStatusChip status={order.orderStatus} />
+              </dd>
+            </div>
+            <div className="flex items-center gap-2">
+              <dt className="text-ink-muted">Payment</dt>
+              <dd>
+                <PaymentStatusChip status={order.paymentStatus} />
+              </dd>
+            </div>
+          </dl>
         }
       />
 

@@ -783,7 +783,7 @@ export default function StaticContentManagement() {
                     >
                       <span className="font-bold text-jade-800">{template.name}</span>
                       <span className="text-sm text-ink-muted">{template.description}</span>
-                      <span className="mt-auto pt-2 text-xs text-ink-muted">{template.sections.length} sections</span>
+                      <span className="mt-auto pt-2 text-xs text-ink-muted">{template.sections.length} {template.sections.length === 1 ? 'section' : 'sections'}</span>
                     </button>
                   </li>
                 ))}
@@ -833,7 +833,7 @@ export default function StaticContentManagement() {
                   <div className="min-w-0 flex-1">
                     <p className="font-bold">{content.title}</p>
                     <p className="text-xs text-ink-muted">
-                      {PAGE_LABELS[content.page] ?? content.page} · {(content.sections ?? []).length} sections · Updated {formatDate(content.updatedAt)}
+                      {PAGE_LABELS[content.page] ?? content.page} · {(content.sections ?? []).length} {(content.sections ?? []).length === 1 ? 'section' : 'sections'} · Updated {formatDate(content.updatedAt)}
                       {content.lastUpdatedBy && ` by ${content.lastUpdatedBy.name}`}
                     </p>
                   </div>

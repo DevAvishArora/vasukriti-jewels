@@ -45,7 +45,8 @@ const tooltipStyle = { background: '#fffdf8', border: '1px solid #e6dcc8', borde
 
 function Growth({ value }: Readonly<{ value: number }>) {
   if (!Number.isFinite(value)) return null;
-  const up = value >= 0;
+  if (Math.abs(value) < 0.05) return <p className="adm-kpi-note">No change on the previous period</p>;
+  const up = value > 0;
   const Icon = up ? ArrowUpRight : ArrowDownRight;
   return (
     <p className="adm-kpi-note flex items-center gap-1">

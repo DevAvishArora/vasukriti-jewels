@@ -29,7 +29,6 @@ import {
   Panel,
   PaymentStatusChip,
   SkeletonLines,
-  StatusChip,
   formatDate,
   formatINR,
   humanise,
@@ -83,7 +82,8 @@ const tooltipStyle = { background: '#fffdf8', border: '1px solid #e6dcc8', borde
 /** Growth against the previous period of the same length, with an arrow and a word, not colour alone. */
 function Growth({ value }: Readonly<{ value: number }>) {
   if (!Number.isFinite(value)) return null;
-  const up = value >= 0;
+  if (Math.abs(value) < 0.05) return <p className="adm-kpi-note">No change on the previous period</p>;
+  const up = value > 0;
   const Icon = up ? ArrowUpRight : ArrowDownRight;
   return (
     <p className="adm-kpi-note flex items-center gap-1">
@@ -260,7 +260,7 @@ export default function AdminDashboard() {
             )}
           </section>
 
-          <div className="grid gap-5 xl:grid-cols-3">
+          <div className="grid items-start gap-5 xl:grid-cols-3">
             <Panel
               title="Recent orders"
               className="xl:col-span-2"
@@ -317,7 +317,6 @@ export default function AdminDashboard() {
                         <p className="truncate text-sm font-bold">{product.name}</p>
                         <p className="text-xs text-ink-muted">Only {product.stock} left in stock</p>
                       </div>
-                      <StatusChip tone="warning">{product.stock} left</StatusChip>
                     </li>
                   ))}
                 </ul>

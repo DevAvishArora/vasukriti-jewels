@@ -271,7 +271,7 @@ export default function ReviewsPage() {
   ];
 
   const filtered = Boolean(searchQuery.trim()) || statusFilter !== 'all' || ratingFilter !== 'all';
-  const average = typeof stats?.averageRating === 'number' ? stats.averageRating.toFixed(1) : '—';
+  const average = stats && stats.approved > 0 && typeof stats.averageRating === 'number' ? stats.averageRating.toFixed(1) : '—';
 
   return (
     <div>
@@ -283,7 +283,7 @@ export default function ReviewsPage() {
             { label: 'Waiting', value: stats?.pending, note: 'Need a decision' },
             { label: 'Published', value: stats?.approved, note: 'On product pages' },
             { label: 'Rejected', value: stats?.rejected, note: 'Kept off the shop' },
-            { label: 'Average rating', value: stats ? average : undefined, note: stats ? `From ${stats.total} reviews` : '' },
+            { label: 'Average rating', value: stats ? average : undefined, note: stats ? `Of ${stats.approved} published review${stats.approved === 1 ? '' : 's'}` : '' },
           ].map((kpi) => (
             <div key={kpi.label} className="adm-kpi">
               <p className="adm-kpi-label">{kpi.label}</p>
