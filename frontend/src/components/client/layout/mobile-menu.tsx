@@ -1,6 +1,10 @@
 'use client';
 
+import { useRef } from 'react';
 import Link from 'next/link';
+import { BACKDROP_MOTION, PANEL_MOTION } from './overlay-motion';
+import { useContinueEntry } from './lazy-overlay';
+import { returnFocusTarget } from './overlay-shells';
 import { useAuthStore } from '@/store/auth-store';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Heart, User, Package, MapPin, Settings, LogOut, ChevronRight, LayoutDashboard } from 'lucide-react';
@@ -13,7 +17,9 @@ const ICON = { strokeWidth: 1.4, 'aria-hidden': true, className: 'h-[18px] w-[18
  * (and the dialog library under the sheet) is not part of any page's first download. The
  * categories are the shop's own, from the API.
  */
-export function MobileMenu({ isOpen, onClose, categories = [] }: MobileNavProps) {
+export function MobileMenu({ isOpen, onClose, categories = [], fromShell = false }: MobileNavProps & { readonly fromShell?: boolean }) {
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const panelRef = useContinueEntry(fromShell);
   const { user, isAuthenticated, logout } = useAuthStore();
 
   const handleLogout = () => {
@@ -27,11 +33,24 @@ export function MobileMenu({ isOpen, onClose, categories = [] }: MobileNavProps)
   ];
 
   const row = 'flex items-center justify-between py-3 border-b border-rule/70 font-display text-[1.15rem] text-jade-800';
-  const accountRow = 'flex items-center gap-3 py-2.5 text-[0.95rem] text-ink';
+  const accountRow = 'flex min-h-11 items-center gap-3 py-2.5 text-[0.95rem] text-ink';
 
   return (
     <Sheet open={isOpen} onOpenChange={onClose}>
-      <SheetContent side="left" className="sf w-[86%] max-w-sm p-0 gap-0 bg-ivory border-r-0">
+      <SheetContent
+        side="left"
+        ref={panelRef}
+        className={`sf w-[86%] max-w-sm p-0 gap-0 bg-ivory border-r-0 ${PANEL_MOTION}`}
+        overlayClassName={BACKDROP_MOTION}
+        // Opened from state, not a Radix trigger: remember what had focus and give it back on close
+        onOpenAutoFocus={() => {
+          returnFocusRef.current = returnFocusTarget(document.activeElement);
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.focus();
+        }}
+      >
         <SheetHeader className="sf-jade on-jade px-6 pt-7 pb-6 text-left">
           <SheetTitle className="font-display text-[1.9rem] font-medium leading-none text-gilt-300">Vasukriti</SheetTitle>
           <SheetDescription className="sf-caps text-[0.6rem] tracking-[0.5em] text-gilt-500">Jewels</SheetDescription>

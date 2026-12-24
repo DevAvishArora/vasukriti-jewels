@@ -18,16 +18,22 @@ import { categoryName } from '@/lib/product';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { useFreshCart } from '@/hooks/use-fresh-cart';
 import { freeShippingLine } from '@/lib/pricing';
+import { BACKDROP_MOTION, PANEL_MOTION } from '@/components/client/layout/overlay-motion';
+import { useContinueEntry } from '@/components/client/layout/lazy-overlay';
+import { returnFocusTarget } from '@/components/client/layout/overlay-shells';
 
 const loadDomMax = () => import('@/lib/motion-max').then((mod) => mod.default);
 
 interface CartDrawerProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** A shell of the drawer stood in for this opening: carry on its slide (see lazy-overlay). */
+  readonly fromShell?: boolean;
 }
 
-export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
+export function CartDrawer({ open, onOpenChange, fromShell = false }: CartDrawerProps) {
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const panelRef = useContinueEntry(fromShell);
   const items = useCartStore((state) => state.items);
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
@@ -50,15 +56,17 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
   };
 
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
-  const stepper = 'h-8 w-8 flex items-center justify-center border border-rule text-jade-800 hover:border-jade-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors';
+  const stepper = 'h-11 w-11 flex items-center justify-center border border-rule text-jade-800 hover:border-jade-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors';
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
-        className="sf flex w-full flex-col gap-0 border-l-0 bg-ivory p-0 sm:max-w-md"
+        ref={panelRef}
+        className={`sf flex w-full flex-col gap-0 border-l-0 bg-ivory p-0 sm:max-w-md ${PANEL_MOTION}`}
+        overlayClassName={BACKDROP_MOTION}
         // Opened from state, not a Radix trigger: remember what had focus and give it back on close
         onOpenAutoFocus={() => {
-          returnFocusRef.current = document.activeElement as HTMLElement | null;
+          returnFocusRef.current = returnFocusTarget(document.activeElement);
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -91,9 +99,11 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
           ) : (
             <ul className="divide-y divide-rule">
               {/* The items re-flow with a layout animation when one is removed: that needs domMax,
-                  loaded after the page and only here (the site's other animations use domAnimation) */}
+                  loaded after the page and only here (the site's other animations use domAnimation).
+                  They are drawn at once when the drawer opens (initial={false}): the panel's own
+                  slide is the only opening motion, and nothing waits for domMax to arrive. */}
               <LazyMotion features={loadDomMax}>
-                <AnimatePresence mode="popLayout">
+                <AnimatePresence mode="popLayout" initial={false}>
                   {items.map((item) => (
                     <m.li
                       key={item.product._id}
@@ -101,7 +111,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                       initial={{ opacity: 0, y: 16 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, x: -60 }}
-                      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                      transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
                       className="flex gap-4 py-5"
                     >
                       <Link
@@ -135,7 +145,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                           </div>
                           <button
                             onClick={() => handleRemoveItem(item.product._id)}
-                            className="-mr-2 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center text-ink-muted transition-colors hover:text-ruby"
+                            className="-mr-3 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-ink-muted transition-colors hover:text-ruby"
                             aria-label="Remove item"
                           >
                             <Trash2 className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />

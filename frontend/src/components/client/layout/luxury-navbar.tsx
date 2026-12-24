@@ -11,12 +11,18 @@ import { Search, ShoppingBag, Heart, User, LogOut, Package, Settings, ChevronDow
 import dynamic from 'next/dynamic';
 import type { Category } from '@/types';
 import { Wordmark } from '@/components/emerald/wordmark';
+import { lazyOverlay, preloadOn, whenPageIdle } from './lazy-overlay';
+import { BagShell, SearchShell } from './overlay-shells';
+import { mobileMenuCode } from './mobile-nav';
 
-// The Shop menu, bag drawer and search dialog are loaded the first time they are opened: none
-// of them is visible when a page loads, so their code is not part of its first download
+// None of the Shop menu, bag drawer and search dialog is visible when a page loads, so their code
+// is not part of its first download. The bag and search are fetched once the page is idle (and
+// when the pointer or focus reaches their buttons). Their first opening, and a tap that comes
+// before the code, get a shell of the overlay in the frame after the tap while the real one
+// renders behind it (lazy-overlay.tsx, overlay-shells.tsx).
 const MegaMenu = dynamic(() => import('./mega-menu').then((mod) => mod.MegaMenu));
-const CartDrawer = dynamic(() => import('@/components/client/cart/cart-drawer').then((mod) => mod.CartDrawer));
-const SearchDialog = dynamic(() => import('@/components/client/search/search-dialog').then((mod) => mod.SearchDialog));
+const cartDrawerCode = lazyOverlay(() => import('@/components/client/cart/cart-drawer'));
+const searchDialogCode = lazyOverlay(() => import('@/components/client/search/search-dialog'));
 
 interface LuxuryNavbarProps {
   onMobileMenuToggle?: () => void;
@@ -33,8 +39,10 @@ function useLatch(value: boolean): boolean {
 
 const ICON = { strokeWidth: 1.4, 'aria-hidden': true } as const;
 
+// On a touch screen (a tablet held sideways shows this row) each link's target grows upwards to
+// 44 px, keeping the gold underline where it is
 const navLink =
-  'sf-caps text-[0.8125rem] text-jade-800 py-1 bg-[linear-gradient(var(--color-gilt-500),var(--color-gilt-500))] bg-no-repeat bg-[length:0%_1px] bg-[position:50%_100%] hover:bg-[length:100%_1px] transition-[background-size] duration-300';
+  'sf-caps text-[0.8125rem] leading-[17px] text-jade-800 py-1 pointer-coarse:pt-[23px] pointer-coarse:-mt-[19px] bg-[linear-gradient(var(--color-gilt-500),var(--color-gilt-500))] bg-no-repeat bg-[length:0%_1px] bg-[position:50%_100%] hover:bg-[length:100%_1px] transition-[background-size] duration-300';
 
 /**
  * The storefront header (Emerald Darbar): on a desktop a search field, the centred wordmark and
@@ -53,9 +61,12 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  // Whether the bag drawer and search dialog have been opened yet (see the dynamic imports)
+  // Whether the bag drawer and search dialog have been opened yet (see the lazy code above)
   const cartDrawerUsed = useLatch(cartDrawerOpen);
   const searchUsed = useLatch(searchOpen);
+  // The real overlay, or its shell while the real one's code arrives or first renders
+  const bag = cartDrawerCode.useStage(cartDrawerOpen);
+  const search = searchDialogCode.useStage(searchOpen);
   const shopButtonRef = useRef<HTMLButtonElement>(null);
 
   // The header stays mounted across pages (it lives in the store layout), so whatever it had
@@ -69,6 +80,16 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
     setShowProfileMenu(false);
     setSearchOpen(false);
   }
+
+  // Fetch the bag and search code once the page has loaded and is idle
+  useEffect(
+    () =>
+      whenPageIdle(() => {
+        cartDrawerCode.preload().catch(() => {});
+        searchDialogCode.preload().catch(() => {});
+      }),
+    []
+  );
 
   // Escape closes the desktop menus and gives focus back to the Shop button
   useEffect(() => {
@@ -103,6 +124,7 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
           {/* Phone bar */}
           <div className="grid grid-cols-[1fr_auto_1fr] items-center h-[60px] lg:hidden">
             <button
+              {...preloadOn(mobileMenuCode.preload)}
               onClick={onMobileMenuToggle}
               className="-ml-2 h-11 w-11 inline-flex items-center justify-center text-jade-800"
               aria-label="Open menu"
@@ -112,6 +134,7 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
             <Wordmark size="sm" />
             <div className="flex justify-end items-center -mr-2">
               <button
+                {...preloadOn(searchDialogCode.preload)}
                 onClick={() => setSearchOpen(true)}
                 className="h-11 w-11 inline-flex items-center justify-center text-jade-800"
                 aria-label="Search"
@@ -126,8 +149,9 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
           <div className="hidden lg:grid grid-cols-[1fr_auto_1fr] items-center pt-6">
             <div>
               <button
+                {...preloadOn(searchDialogCode.preload)}
                 onClick={() => setSearchOpen(true)}
-                className="flex w-[300px] items-center gap-2.5 border border-rule bg-paper px-3.5 py-2.5 text-left text-sm text-ink-muted hover:border-[#cdbb97] transition-colors"
+                className="flex min-h-11 w-[300px] items-center gap-2.5 border border-rule bg-paper px-3.5 py-2.5 text-left text-sm text-ink-muted hover:border-[#cdbb97] transition-colors"
               >
                 <Search className="h-5 w-5 text-ink-muted" {...ICON} />
                 <span>Search bangles, earrings, gifts…</span>
@@ -288,10 +312,14 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
       </header>
 
       {/* Bag drawer: mounted from its first opening on (then it can animate open and closed) */}
-      {cartDrawerUsed && <CartDrawer open={cartDrawerOpen} onOpenChange={setCartDrawerOpen} />}
+      {cartDrawerUsed && bag.mod && <bag.mod.CartDrawer open={cartDrawerOpen} onOpenChange={setCartDrawerOpen} fromShell={bag.fromShell} />}
+      {bag.shell && <BagShell count={cartCount} onClose={() => setCartDrawerOpen(false)} failed={bag.failed} />}
 
       {/* Keyed by page: each page starts the dialog afresh (empty query, recent searches re-read) */}
-      {searchUsed && <SearchDialog key={pathname} open={searchOpen} onOpenChange={setSearchOpen} />}
+      {searchUsed && search.mod && (
+        <search.mod.SearchDialog key={pathname} open={searchOpen} onOpenChange={setSearchOpen} fromShell={search.fromShell} />
+      )}
+      {search.shell && <SearchShell onClose={() => setSearchOpen(false)} failed={search.failed} />}
     </>
   );
 }
@@ -309,7 +337,12 @@ function Count({ value }: { readonly value: number }) {
 
 function BagButton({ label, count, onClick }: { readonly label: string; readonly count: number; readonly onClick: () => void }) {
   return (
-    <button onClick={onClick} className="relative h-11 w-11 inline-flex items-center justify-center text-jade-800" aria-label={label}>
+    <button
+      {...preloadOn(cartDrawerCode.preload)}
+      onClick={onClick}
+      className="relative h-11 w-11 inline-flex items-center justify-center text-jade-800"
+      aria-label={label}
+    >
       <ShoppingBag className="h-[22px] w-[22px]" {...ICON} />
       {count > 0 && <Count value={count} />}
     </button>
