@@ -4,33 +4,34 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import axiosInstance from '@/lib/axios-instance';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Edit, Trash2, Package, Upload, RotateCcw } from 'lucide-react';
+import { Package, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
+import axiosInstance from '@/lib/axios-instance';
 import { errorMessage } from '@/lib/api-error';
-import { ResponsiveTable, type Column } from '@/components/ui/responsive-table';
+import { loaderFor } from '@/lib/image-loader';
+import { Button } from '@/components/ui/button';
+import { ActiveChip, FilterBar, PageHeader, Pagination, SearchField, StockChip, formatINR } from '@/components/admin/kit';
+import { DataTable, type Column } from '@/components/admin/data-table';
+import { useConfirm } from '@/components/admin/confirm';
 
 interface Product {
   _id: string;
   name: string;
   slug: string;
+  sku?: string;
   price: number;
   stock: number;
-  category: {
-    name: string;
-  } | null;
+  category: { name: string } | null;
   images: Array<{ url: string; alt: string }>;
   isActive: boolean;
 }
 
 export default function ProductsListPage() {
   const router = useRouter();
+  const confirm = useConfirm();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -50,14 +51,15 @@ export default function ProductsListPage() {
     const timer = setTimeout(async () => {
       try {
         setLoading(true);
+        setError('');
         const response = await axiosInstance.get(`/products?${params}`);
         if (!active) return;
         const data = response.data.data;
         setProducts(data.products || []);
         setTotalPages(data.pagination?.totalPages || 1);
         setTotalProducts(data.pagination?.totalProducts ?? data.products?.length ?? 0);
-      } catch (error) {
-        if (active) toast.error(errorMessage(error, 'Products could not be loaded'));
+      } catch (err) {
+        if (active) setError(errorMessage(err, 'Products could not be loaded'));
       } finally {
         if (active) setLoading(false);
       }
@@ -70,15 +72,20 @@ export default function ProductsListPage() {
 
   const fetchProducts = () => setReloadKey((key) => key + 1);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Deactivate this product? It will be hidden from the shop and can be re-activated here.')) return;
-
+  const handleDelete = async (product: Product) => {
+    const ok = await confirm({
+      title: `Deactivate ${product.name}?`,
+      description: 'It will be hidden from the shop and can be re-activated here.',
+      confirmLabel: 'Deactivate',
+      tone: 'danger',
+    });
+    if (!ok) return;
     try {
-      await axiosInstance.delete(`/products/${id}`);
+      await axiosInstance.delete(`/products/${product._id}`);
       toast.success('Product deactivated');
       fetchProducts();
-    } catch (error) {
-      toast.error(errorMessage(error, 'The product could not be deactivated'));
+    } catch (err) {
+      toast.error(errorMessage(err, 'The product could not be deactivated'));
     }
   };
 
@@ -87,114 +94,68 @@ export default function ProductsListPage() {
       await axiosInstance.put(`/products/${id}`, { isActive: true });
       toast.success('Product re-activated');
       fetchProducts();
-    } catch (error) {
-      toast.error(errorMessage(error, 'The product could not be re-activated'));
+    } catch (err) {
+      toast.error(errorMessage(err, 'The product could not be re-activated'));
     }
   };
 
-  const filteredProducts = products;
-
-  // Define columns for the responsive table
   const columns: Column<Product>[] = [
     {
       key: 'product',
-      label: 'Product',
-      mobileLabel: 'Product',
-      render: (product) => (
-        <div className="flex items-center gap-3 min-w-[200px]">
+      header: 'Product',
+      primary: true,
+      cell: (product) => (
+        <div className="flex min-w-[220px] items-center gap-3">
           {product.images?.[0]?.url ? (
             <Image
               src={product.images[0].url}
-              alt={product.images[0].alt || product.name}
-              width={48}
-              height={48}
-              className="object-cover rounded flex-shrink-0"
+              loader={loaderFor(product.images[0].url)}
+              alt=""
+              width={44}
+              height={44}
+              className="adm-thumb"
             />
           ) : (
-            <div className="w-12 h-12 bg-gray-200 rounded flex items-center justify-center flex-shrink-0">
-              <Package className="h-6 w-6 text-gray-400" />
-            </div>
+            <span className="adm-thumb adm-thumb-empty">
+              <Package className="h-5 w-5" aria-hidden="true" />
+            </span>
           )}
           <div className="min-w-0">
-            <p className="font-medium truncate">{product.name}</p>
-            <p className="text-sm text-gray-500 truncate">{product.slug}</p>
+            <p className="truncate font-bold">{product.name}</p>
+            <p className="truncate text-xs text-ink-muted">{product.sku || product.slug}</p>
           </div>
         </div>
       ),
     },
-    {
-      key: 'category',
-      label: 'Category',
-      mobileLabel: 'Category',
-      hideOnMobile: true,
-      render: (product) => product.category?.name || 'N/A',
-    },
-    {
-      key: 'price',
-      label: 'Price',
-      mobileLabel: 'Price',
-      render: (product) => `₹${product.price?.toLocaleString() || 0}`,
-    },
-    {
-      key: 'stock',
-      label: 'Stock',
-      mobileLabel: 'Stock',
-      render: (product) => (
-        <Badge variant={product.stock > 10 ? 'default' : 'destructive'}>
-          {product.stock || 0}
-        </Badge>
-      ),
-    },
-    {
-      key: 'status',
-      label: 'Status',
-      mobileLabel: 'Status',
-      render: (product) => (
-        <Badge variant={product.isActive ? 'default' : 'secondary'}>
-          {product.isActive ? 'Active' : 'Inactive'}
-        </Badge>
-      ),
-    },
+    { key: 'category', header: 'Category', cell: (product) => product.category?.name || <span className="text-ink-muted">None</span> },
+    { key: 'price', header: 'Price', align: 'right', cell: (product) => formatINR(product.price) },
+    { key: 'stock', header: 'Stock', cell: (product) => <StockChip stock={product.stock} /> },
+    { key: 'status', header: 'Status', cell: (product) => <ActiveChip active={product.isActive} /> },
     {
       key: 'actions',
-      label: 'Actions',
-      mobileLabel: 'Actions',
-      className: 'text-right',
-      render: (product) => (
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={`Edit ${product.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              router.push(`/admin/products/${product._id}`);
-            }}
-          >
-            <Edit className="h-4 w-4" />
+      header: <span className="sr-only">Actions</span>,
+      actions: true,
+      align: 'right',
+      cell: (product) => (
+        <div className="flex items-center justify-end gap-1">
+          <Button variant="ghost" size="sm" aria-label={`Edit ${product.name}`} onClick={(e) => { e.stopPropagation(); router.push(`/admin/products/${product._id}`); }}>
+            <Pencil aria-hidden="true" />
+            <span className="md:sr-only">Edit</span>
           </Button>
           {product.isActive ? (
             <Button
               variant="ghost"
               size="sm"
+              className="text-ruby hover:text-ruby"
               aria-label={`Deactivate ${product.name}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                handleDelete(product._id);
-              }}
+              onClick={(e) => { e.stopPropagation(); handleDelete(product); }}
             >
-              <Trash2 className="h-4 w-4 text-red-600" />
+              <Trash2 aria-hidden="true" />
+              <span className="md:sr-only">Deactivate</span>
             </Button>
           ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleReactivate(product._id);
-              }}
-            >
-              <RotateCcw className="h-4 w-4 mr-1" />
+            <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); handleReactivate(product._id); }}>
+              <RotateCcw aria-hidden="true" />
               Re-activate
             </Button>
           )}
@@ -204,75 +165,67 @@ export default function ProductsListPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 truncate">Products</h1>
-            <p className="text-sm text-gray-500 mt-1">Manage your product catalog</p>
-          </div>
-          <div className="flex gap-2 sm:gap-3 flex-shrink-0">
-            <Link href="/admin/products/bulk-upload" className="flex-1 sm:flex-initial">
-              <Button variant="outline" className="w-full sm:w-auto border-red-700 text-red-700 hover:bg-red-50 text-xs sm:text-sm">
-                <Upload className="h-4 w-4 sm:mr-2" />
-                <span className="hidden sm:inline">Bulk Upload</span>
-              </Button>
-            </Link>
-            <Link href="/admin/products/new" className="flex-1 sm:flex-initial">
-              <Button className="w-full sm:w-auto bg-gradient-to-r from-red-700 to-red-800 hover:from-red-800 hover:to-red-900 text-xs sm:text-sm">
-                <Plus className="h-4 w-4 sm:mr-2" />
-                <span className="hidden sm:inline">Add Product</span>
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="Products"
+        description="Every piece in the catalogue, including deactivated ones. Prices include GST."
+        actions={
+          <>
+            <Button variant="outline" asChild>
+              <Link href="/admin/products/bulk-upload">
+                <Upload aria-hidden="true" />
+                Bulk upload
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href="/admin/products/new">
+                <Plus aria-hidden="true" />
+                Add product
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
-      {/* Main Content */}
-      <Card>
-        <CardHeader className="px-4 sm:px-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <CardTitle>All Products ({totalProducts})</CardTitle>
-            <div className="relative w-full sm:w-64">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <Input
-                placeholder="Search products..."
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setPage(1);
-                }}
-                className="pl-10"
-              />
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="px-0 sm:px-6">
-          <ResponsiveTable
-            data={filteredProducts}
-            columns={columns}
-            keyExtractor={(product) => product._id}
-            loading={loading}
-            loadingMessage="Loading products..."
-            emptyMessage="No products found"
-            mobileCardView={true}
+      <section className="adm-panel">
+        <FilterBar>
+          <SearchField
+            className="adm-grow sm:max-w-sm"
+            label="Search products"
+            placeholder="Search products..."
+            value={searchQuery}
+            onChange={(value) => {
+              setSearchQuery(value);
+              setPage(1);
+            }}
           />
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-4 py-4 text-sm">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                Previous
-              </Button>
-              <span>
-                Page {page} of {totalPages}
-              </span>
-              <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
-                Next
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        </FilterBar>
+        <DataTable
+          label="Products"
+          columns={columns}
+          rows={products}
+          rowKey={(product) => product._id}
+          loading={loading}
+          error={error}
+          onRetry={fetchProducts}
+          onRowClick={(product) => router.push(`/admin/products/${product._id}`)}
+          empty={
+            searchQuery.trim()
+              ? { icon: <Package />, title: 'No products match', description: `Nothing matches “${searchQuery.trim()}”. Try a shorter word or the SKU.` }
+              : {
+                  icon: <Package />,
+                  title: 'No products yet',
+                  description: 'Add the first piece, or upload several at once from a spreadsheet.',
+                  action: (
+                    <Button asChild>
+                      <Link href="/admin/products/new">Add product</Link>
+                    </Button>
+                  ),
+                }
+          }
+        />
+        <Pagination page={page} totalPages={totalPages} onPage={setPage} total={loading ? undefined : totalProducts} noun={totalProducts === 1 ? 'product' : 'products'} />
+      </section>
     </div>
   );
 }
