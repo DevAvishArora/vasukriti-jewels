@@ -1,6 +1,6 @@
 import { test, expect, seed, cartInStorage, SETTINGS } from '../fixtures';
 
-const addToCart = (page) => page.getByRole('button', { name: 'ADD TO CART', exact: true });
+const addToCart = (page) => page.getByRole('button', { name: 'Add to bag', exact: true });
 
 test.describe('product page', () => {
   test('shows name, price, description, shipping line and the owner-kept claim', async ({ page }) => {
@@ -35,7 +35,7 @@ test.describe('product page', () => {
     await expect(more).toBeDisabled();
     await addToCart(page).click();
     await expect.poll(async () => (await cartInStorage(page)).items[0]?.quantity).toBe(4);
-    await expect(page.getByText('All 4 available pieces are in your cart.')).toBeVisible();
+    await expect(page.getByText('All 4 available pieces are in your bag.')).toBeVisible();
     await expect(addToCart(page)).toBeDisabled();
   });
 
@@ -43,11 +43,11 @@ test.describe('product page', () => {
     await page.goto('/products/silver-hoop-earring');
     await expect(page.getByRole('button', { name: 'Increase quantity' })).toBeDisabled();
     await addToCart(page).click();
-    await expect(page.getByText('All 1 available piece is in your cart.')).toBeVisible();
+    await expect(page.getByText('All 1 available piece is in your bag.')).toBeVisible();
     await expect(addToCart(page)).toBeDisabled();
     await page.reload();
     // Still true after a reload: the cart is kept
-    await expect(page.getByText('All 1 available piece is in your cart.')).toBeVisible();
+    await expect(page.getByText('All 1 available piece is in your bag.')).toBeVisible();
   });
 
   test('a sold-out piece says so and cannot be added', async ({ page }) => {
@@ -132,7 +132,9 @@ test.describe('product page', () => {
   test('the category breadcrumb opens the shop filtered to it', async ({ page }) => {
     const { products } = seed();
     await page.goto(`/products/${products['RG-SC'].slug}`);
-    await page.getByRole('main').getByRole('button', { name: 'Shop', exact: true }).click();
-    await expect(page).toHaveURL(/\/shop/);
+    const breadcrumb = page.getByRole('main').getByRole('navigation', { name: 'Breadcrumb' });
+    await expect(breadcrumb.getByRole('link', { name: 'Shop', exact: true })).toHaveAttribute('href', '/shop');
+    await breadcrumb.getByRole('link', { name: 'Rings', exact: true }).click();
+    await expect(page).toHaveURL(/\/shop\?category=rings$/);
   });
 });

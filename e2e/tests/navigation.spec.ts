@@ -43,7 +43,7 @@ test.describe('navigation', () => {
         await expect(page).toHaveURL(/\/shop\?minPrice=/);
         await expect(productCount(page)).not.toHaveText('0 products');
         const prices = await page.locator('main a[href^="/products/"]').evaluateAll((cards) =>
-          cards.map((c) => Number((c.textContent?.match(/₹([\d,]+)\s*$/)?.[1] || '0').replace(/,/g, '')))
+          cards.map((c) => Number((c.textContent?.match(/₹([\d,]+)/)?.[1] || '0').replace(/,/g, '')))
         );
         expect(prices.length).toBeGreaterThan(0);
         for (const price of prices) {
@@ -53,9 +53,11 @@ test.describe('navigation', () => {
       }
     });
 
-    test('Pages lists About and FAQ', async ({ page }) => {
+    test('the About menu lists About, FAQ and Contact', async ({ page }) => {
       await page.goto('/');
-      await page.getByRole('button', { name: 'Pages' }).hover();
+      await page.getByRole('button', { name: 'About', exact: true }).hover();
+      await expect(page.getByRole('link', { name: 'FAQ', exact: true })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Contact', exact: true })).toBeVisible();
       await page.getByRole('link', { name: /about/i }).first().click();
       await expect(page).toHaveURL(/\/about$/);
     });
@@ -67,13 +69,18 @@ test.describe('navigation', () => {
     test('opens, lists every category and closes on a link', async ({ page }) => {
       await page.goto('/');
       await page.getByRole('button', { name: 'Open menu' }).click();
-      for (const name of ['All Products', 'Bangle Bracelets', 'Bracelets', 'Earrings', 'Necklaces', 'Rings']) {
-        await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+      // The menu lists the shop's categories by their names in the API (Necklace, not Necklaces).
+      // The home page shows the same links elsewhere (category medallions, footer): look in the menu
+      const menu = page.getByRole('dialog');
+      for (const name of ['All Products', 'Bangle Bracelets', 'Bracelets', 'Earrings', 'Necklace', 'Rings']) {
+        await expect(menu.getByRole('link', { name, exact: true })).toBeVisible();
       }
-      await page.getByRole('link', { name: 'Necklaces', exact: true }).click();
+      await menu.getByRole('link', { name: 'Necklace', exact: true }).click();
       await expect(page).toHaveURL(/\/shop\?category=necklace/);
       await expect(productCount(page)).toHaveText('2 products');
-      await expect(page.getByRole('link', { name: 'Bangle Bracelets', exact: true })).toBeHidden();
+      // The menu closed (the footer lists the same categories, so the menu's own link is checked)
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByRole('dialog').getByRole('link', { name: 'Bangle Bracelets', exact: true })).toBeHidden();
     });
 
     test('the bottom bar reaches shop and account', async ({ page }) => {

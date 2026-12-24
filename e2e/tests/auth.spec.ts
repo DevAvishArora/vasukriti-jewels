@@ -139,7 +139,7 @@ test.describe('login and logout', () => {
   test('logout ends the session and keeps the cart', async ({ page, context, api, isMobile }) => {
     await signIn(context, await registerCustomer(api));
     await page.goto('/products/coral-beaded-bracelet');
-    await page.getByRole('button', { name: 'ADD TO CART', exact: true }).click();
+    await page.getByRole('button', { name: 'Add to bag', exact: true }).click();
     if (isMobile) {
       await page.getByRole('button', { name: 'Open menu' }).click();
       await page.getByRole('button', { name: 'Logout' }).click();

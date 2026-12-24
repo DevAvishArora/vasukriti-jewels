@@ -11,16 +11,16 @@ const inr = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigi
 test.describe('cart', () => {
   test('the empty cart offers a way back to the shop', async ({ page }) => {
     await page.goto('/cart');
-    await expect(page.getByRole('heading', { name: 'Your cart is empty' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your bag is empty' })).toBeVisible();
     await page.getByRole('link', { name: 'Start Shopping' }).click();
     await expect(page).toHaveURL(/\/shop$/);
   });
 
   test('add from the product page, then see it in the cart', async ({ page }) => {
     await page.goto('/products/coral-beaded-bracelet');
-    await page.getByRole('button', { name: 'ADD TO CART', exact: true }).click();
+    await page.getByRole('button', { name: 'Add to bag', exact: true }).click();
     await page.goto('/cart');
-    await expect(page.getByRole('heading', { name: 'Shopping Cart' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your bag' })).toBeVisible();
     await expect(page.getByText('Coral Beaded Bracelet').first()).toBeVisible();
     await expect(summary(page, 'Subtotal')).toContainText('₹400');
   });
@@ -64,7 +64,7 @@ test.describe('cart', () => {
     await page.getByRole('button', { name: 'Remove item' }).first().click();
     await expect(page.getByText('1 item', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Remove item' }).first().click();
-    await expect(page.getByRole('heading', { name: 'Your cart is empty' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your bag is empty' })).toBeVisible();
     expect((await cartInStorage(page)).items).toEqual([]);
   });
 
@@ -91,7 +91,7 @@ test.describe('cart', () => {
       { slug: 'daisy-flower-earring', quantity: 2 },
     ]);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Cart' }).first().click();
+    await page.getByRole('button', { name: 'Bag' }).first().click();
     const drawer = page.getByRole('dialog');
     await expect(drawer).toContainText('Charm Link Bracelet');
     await expect(drawer).toContainText('Daisy Flower Earring');
@@ -100,7 +100,7 @@ test.describe('cart', () => {
     await expect(drawer).not.toContainText(/taxes calculated/i);
     await drawer.getByRole('button', { name: 'Increase quantity of Charm Link Bracelet' }).click();
     await expect(drawer).toContainText('₹2,600');
-    await drawer.getByRole('link', { name: 'View Cart' }).click();
+    await drawer.getByRole('link', { name: 'View bag' }).click();
     await expect(page).toHaveURL(/\/cart$/);
     await expect(summary(page, 'Subtotal')).toContainText('₹2,600');
     await expect(summary(page, 'Shipping')).toContainText('Free');
@@ -109,7 +109,7 @@ test.describe('cart', () => {
   test('the drawer quantity stops at the stock', async ({ page, context, api }) => {
     await fillCart(context, api, [{ slug: 'silver-hoop-earring', quantity: 1 }]); // stock 1
     await page.goto('/');
-    await page.getByRole('button', { name: 'Cart' }).first().click();
+    await page.getByRole('button', { name: 'Bag' }).first().click();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Increase quantity of Silver Hoop Earring' })).toBeDisabled();
   });
 

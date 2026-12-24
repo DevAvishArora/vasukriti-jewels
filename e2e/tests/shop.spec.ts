@@ -4,7 +4,7 @@ const count = (page: Page) => page.getByText(/^\d+ products?$/);
 const cards = (page: Page) => page.locator('main a[href^="/products/"]');
 const cardNames = (page: Page) => cards(page).locator('h3').allInnerTexts();
 const cardPrices = async (page: Page) =>
-  (await cards(page).evaluateAll((els) => els.map((c) => c.textContent?.match(/₹([\d,]+)\s*$/)?.[1] || ''))).map((p) =>
+  (await cards(page).evaluateAll((els) => els.map((c) => c.textContent?.match(/₹([\d,]+)/)?.[1] || ''))).map((p) =>
     Number(p.replace(/,/g, ''))
   );
 
@@ -165,8 +165,9 @@ test.describe('shop', () => {
 
   test('a card adds to the cart without opening the product', async ({ page }) => {
     await page.goto('/shop?category=necklace');
-    const card = cards(page).filter({ hasText: 'Layered Chain Necklace' });
-    await card.getByRole('button', { name: 'Add to Cart' }).click();
+    // The bag button sits beside the product link (not inside it), in the card's <article>
+    const card = page.locator('main article').filter({ has: page.locator('a[href^="/products/"]', { hasText: 'Layered Chain Necklace' }) });
+    await card.getByRole('button', { name: /^Add to bag/ }).click();
     await expect(page).toHaveURL(/\/shop/);
     await expect
       .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('cart-storage') || '{}').state?.items?.length ?? 0))

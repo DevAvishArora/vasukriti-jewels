@@ -21,7 +21,7 @@ test.describe('home page', () => {
     await expect(page.getByRole('heading', { name: /trending now/i })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Made by hand in Jaipur' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Read our story' })).toHaveAttribute('href', '/about');
-    await expect(page.getByRole('heading', { name: /what our customers say/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /words we treasure/i })).toBeVisible();
   });
 
   test('Trending Now lists the pieces the admin flags as trending, and never retired ones', async ({ page }) => {
@@ -35,7 +35,7 @@ test.describe('home page', () => {
 
   test('makes no removed claim and no returns promise', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: /what our customers say/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /words we treasure/i })).toBeVisible();
     // Load every lazy section
     await page.mouse.wheel(0, 30000);
     await expect(page.getByRole('contentinfo')).toBeVisible();

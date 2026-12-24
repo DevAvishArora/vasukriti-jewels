@@ -78,6 +78,7 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
 | `orders` | detail, list, another customer's order, unknown ids, awaiting payment, cancelled, delivered |
 | `reviews` | guest login link, moderation, duplicates, validation, helpful |
 | `pages` | contact from Settings, empty fields hidden, contact form, policies, returns, old policy URLs, FAQ, about, 404 |
+| `design` | the Emerald Darbar storefront: content with reduced motion and with motion (scroll reveals never hide it), the 3D stage never loading before attention and falling back to the photographs, category medallions, colourway swatches, and the full journey through the pages: search, add to bag, bag, checkout with COD, thank-you |
 | `admin` | dashboard, products CRUD and re-activation, uploads (JPEG yes, SVG no), categories, order status moves, tracking, coupons, customers, users, inventory, review moderation, CMS, settings; staff limits; customer and guest refused |
 | `accessibility` | axe-core WCAG 2.1 A/AA on key pages, keyboard use of header, cart drawer, cart and a whole checkout |
 

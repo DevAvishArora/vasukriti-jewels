@@ -43,7 +43,7 @@ test.describe('axe-core: no WCAG 2.1 A/AA violations', () => {
     await page.goto('/cart');
     await page.waitForLoadState('networkidle');
     await expectNoViolations(page);
-    await page.getByRole('button', { name: /^Cart/ }).first().click();
+    await page.getByRole('button', { name: /^Bag/ }).first().click();
     await expect(page.getByRole('dialog')).toBeVisible();
     // Colours are only final once the slide-in has finished
     await page.getByRole('dialog').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
@@ -104,14 +104,14 @@ test.describe('keyboard', () => {
         expect(info.visible, `focus is not visible on "${info.name}"`).toBe(true);
       }
     }
-    const expected = isMobile ? ['Open menu', 'Search', 'Cart'] : ['Shop', 'Search', 'Cart'];
+    const expected = isMobile ? ['Open menu', 'Search', 'Bag'] : ['Shop', 'Search', 'Bag'];
     for (const name of expected) expect(reached.join(' | ')).toContain(name);
   });
 
   test('cart drawer: opens from the keyboard, traps focus, Escape closes it', async ({ page, context, api }) => {
     await fillCart(context, api, [{ slug: 'coral-beaded-bracelet', quantity: 1 }]);
     await page.goto('/');
-    const cart = page.getByRole('button', { name: /^Cart/ }).first();
+    const cart = page.getByRole('button', { name: /^Bag/ }).first();
     await cart.focus();
     await page.keyboard.press('Enter');
     const drawer = page.getByRole('dialog');
