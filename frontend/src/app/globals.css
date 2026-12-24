@@ -247,3 +247,483 @@
     transition: all 600ms cubic-bezier(0.25, 0.1, 0.25, 1);
   }
 }
+
+/* =====================================================================================
+   Storefront: Emerald Darbar (see DESIGN.md at the repository root)
+   Everything below is scoped to the storefront (.sf, set by components/emerald/storefront-root)
+   or is a named utility no admin page uses, so the admin panel keeps its own look.
+   ===================================================================================== */
+
+@theme {
+  --color-jade-950: #061c15;
+  --color-jade-900: #092a20;
+  --color-jade-800: #0e3b2e;
+  --color-jade-700: #174a3b;
+  --color-jade-600: #2c5a4b;
+  --color-jade-300: #9fb5aa;
+  --color-jade-200: #cfdcd3;
+  --color-gilt-800: #6b4e19;
+  --color-gilt-700: #7a5a1f;
+  --color-gilt-500: #c6a15b;
+  --color-gilt-300: #e7cf95;
+  --color-gilt-100: #f4e9cf;
+  --color-ivory: #f7f0e3;
+  --color-ivory-deep: #efe5d2;
+  --color-paper: #fffdf8;
+  --color-rule: #e3d6bc;
+  --color-ink: #1e2621;
+  --color-ink-muted: #5e655f;
+  --color-ruby: #8e2a2a;
+  --ease-darbar: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@theme inline {
+  --font-display: var(--sf-display, Georgia, serif);
+  --font-label: var(--sf-label, Georgia, serif);
+  --font-body: var(--sf-body, system-ui, sans-serif);
+}
+
+html:has(.sf) {
+  background: var(--color-jade-900);
+  scrollbar-color: var(--color-gilt-500) var(--color-ivory);
+}
+
+@layer base {
+  .sf {
+    font-family: var(--sf-body);
+    background: var(--color-ivory);
+    color: var(--color-ink);
+    caret-color: var(--color-jade-800);
+    accent-color: var(--color-jade-800);
+    font-variant-numeric: lining-nums;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .sf ::selection {
+    background: rgb(198 161 91 / 0.35);
+    color: var(--color-jade-900);
+  }
+  .sf .on-jade ::selection {
+    background: rgb(231 207 149 / 0.85);
+    color: var(--color-jade-900);
+  }
+  .sf :focus-visible {
+    outline: 2px solid var(--color-jade-800);
+    outline-offset: 3px;
+  }
+  .sf .on-jade :focus-visible,
+  .sf .on-jade:focus-visible {
+    outline-color: var(--color-gilt-300);
+  }
+  .sf a {
+    text-underline-offset: 0.22em;
+    text-decoration-thickness: 1px;
+  }
+  .sf h1, .sf h2, .sf h3 {
+    text-wrap: balance;
+  }
+  .sf input::placeholder,
+  .sf textarea::placeholder {
+    color: #6b716c;
+    opacity: 1;
+  }
+  .sf table {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+}
+
+@layer components {
+  /* Type */
+  .sf-eyebrow {
+    font-family: var(--sf-label);
+    font-size: 0.75rem;
+    line-height: 1.4;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--color-gilt-700);
+  }
+  .on-jade .sf-eyebrow { color: var(--color-gilt-500); }
+  .sf-caps {
+    font-family: var(--sf-label);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+  .sf-title {
+    font-family: var(--sf-display);
+    font-weight: 400;
+    font-size: clamp(1.875rem, 1.35rem + 2.2vw, 2.875rem);
+    line-height: 1.12;
+    letter-spacing: -0.01em;
+    color: var(--color-jade-800);
+  }
+  .on-jade .sf-title { color: var(--color-ivory); }
+  .sf-page-title {
+    font-family: var(--sf-display);
+    font-weight: 400;
+    font-size: clamp(2rem, 1.4rem + 2.6vw, 3.25rem);
+    line-height: 1.08;
+    letter-spacing: -0.015em;
+    color: var(--color-jade-800);
+  }
+  .sf-price {
+    font-family: var(--sf-display);
+    font-weight: 600;
+    color: var(--color-jade-800);
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  .sf-prose {
+    max-width: 68ch;
+    font-size: 1rem;
+    line-height: 1.75;
+    color: var(--color-ink);
+  }
+  .sf-prose h2 {
+    font-family: var(--sf-display);
+    font-size: 1.5rem;
+    font-weight: 400;
+    color: var(--color-jade-800);
+    margin: 2.5rem 0 0.75rem;
+  }
+  .sf-prose h3 {
+    font-family: var(--sf-display);
+    font-size: 1.2rem;
+    font-weight: 500;
+    color: var(--color-jade-800);
+    margin: 2rem 0 0.5rem;
+  }
+  .sf-prose p, .sf-prose ul, .sf-prose ol { margin: 0 0 1rem; }
+  .sf-prose ul { list-style: none; padding: 0; }
+  .sf-prose ul li { position: relative; padding-left: 1.25rem; margin-bottom: 0.4rem; }
+  .sf-prose ul li::before {
+    content: '';
+    position: absolute;
+    left: 0.1rem;
+    top: 0.7em;
+    width: 6px;
+    height: 6px;
+    background: var(--color-gilt-500);
+    transform: rotate(45deg);
+  }
+  .sf-prose a { color: var(--color-jade-800); text-decoration: underline; text-decoration-color: var(--color-gilt-500); }
+
+  /* Gold hairline, diamond, hairline */
+  .sf-ornament {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    color: var(--color-gilt-500);
+  }
+  .sf-ornament::before,
+  .sf-ornament::after {
+    content: '';
+    display: block;
+    width: 70px;
+    height: 1px;
+    background: currentColor;
+  }
+  .sf-ornament > i {
+    display: block;
+    width: 8px;
+    height: 8px;
+    background: currentColor;
+    transform: rotate(45deg);
+  }
+
+  /* Buttons: tracked capitals, square corners */
+  .sf-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 48px;
+    padding: 0.85rem 2rem;
+    font-family: var(--sf-label);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    text-align: center;
+    border: 1px solid transparent;
+    transition: background-color 200ms var(--ease-darbar), color 200ms var(--ease-darbar), border-color 200ms var(--ease-darbar), box-shadow 300ms var(--ease-darbar), transform 200ms var(--ease-darbar);
+    cursor: pointer;
+  }
+  .sf-btn:active:not(:disabled) { transform: translateY(1px); }
+  .sf-btn:disabled { cursor: not-allowed; opacity: 0.45; }
+  .sf-btn-gilt { background: var(--color-gilt-500); color: var(--color-jade-900); }
+  .sf-btn-gilt:hover:not(:disabled) { background: var(--color-gilt-300); box-shadow: 0 10px 24px -14px rgb(6 28 21 / 0.7); }
+  .sf-btn-jade { background: var(--color-jade-800); color: var(--color-ivory); }
+  .sf-btn-jade:hover:not(:disabled) { background: var(--color-jade-700); box-shadow: 0 12px 26px -16px rgb(6 28 21 / 0.8); }
+  .sf-btn-line { border-color: var(--color-jade-800); color: var(--color-jade-800); background: transparent; }
+  .sf-btn-line:hover:not(:disabled) { background: var(--color-jade-800); color: var(--color-ivory); }
+  .sf-btn-line-gilt { border-color: var(--color-gilt-500); color: var(--color-gilt-300); background: transparent; }
+  .sf-btn-line-gilt:hover:not(:disabled) { background: var(--color-gilt-500); color: var(--color-jade-900); }
+  .sf-btn-sm { min-height: 40px; padding: 0.55rem 1.2rem; font-size: 0.72rem; }
+  .sf-link {
+    display: inline-block;
+    font-family: var(--sf-label);
+    font-size: 0.72rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--color-jade-800);
+    padding-bottom: 3px;
+    background: linear-gradient(var(--color-gilt-500), var(--color-gilt-500)) left bottom / 100% 1px no-repeat;
+    transition: background-size 300ms var(--ease-darbar), color 200ms;
+  }
+  .sf-link:hover { background-size: 40% 1px; color: var(--color-jade-700); }
+  .on-jade .sf-link { color: var(--color-gilt-300); }
+
+  /* Fields */
+  .sf-field {
+    width: 100%;
+    min-height: 48px;
+    padding: 0.75rem 0.9rem;
+    background: var(--color-paper);
+    border: 1px solid var(--color-rule);
+    border-radius: 0;
+    color: var(--color-ink);
+    font-size: 1rem;
+    transition: border-color 150ms, box-shadow 150ms;
+  }
+  .sf-field:hover { border-color: #cdbb97; }
+  .sf-field:focus { outline: none; border-color: var(--color-jade-800); box-shadow: 0 0 0 3px rgb(14 59 46 / 0.12); }
+  .sf-field:disabled { opacity: 0.55; cursor: not-allowed; }
+  .sf-field[aria-invalid='true'] { border-color: var(--color-ruby); }
+  .sf-label {
+    display: block;
+    margin-bottom: 0.4rem;
+    font-family: var(--sf-label);
+    font-size: 0.72rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--color-jade-800);
+  }
+
+  /* Surfaces */
+  .sf-panel { background: var(--color-paper); border: 1px solid var(--color-rule); }
+  .sf-jade { background: var(--color-jade-800); color: var(--color-ivory); }
+  /* An inset gold hairline, as on the hero and occasion tiles */
+  .sf-framed { position: relative; isolation: isolate; }
+  .sf-framed::after {
+    content: '';
+    position: absolute;
+    inset: var(--frame-inset, 16px);
+    border: 1px solid rgb(198 161 91 / 0.5);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* The mehrab: arched image frames with a gold hairline */
+  .sf-arch { border-radius: 999px 999px 0 0; overflow: hidden; }
+  .sf-arch-frame {
+    border-radius: 999px 999px 0 0;
+    padding: 6px;
+    border: 1px solid var(--color-gilt-500);
+  }
+  .sf-arch-frame > .sf-arch { height: 100%; }
+  .sf-medallion {
+    border-radius: 9999px;
+    padding: 6px;
+    border: 1px solid var(--color-gilt-500);
+    transition: transform 500ms var(--ease-darbar), box-shadow 500ms var(--ease-darbar);
+  }
+  .sf-medallion > div { border-radius: 9999px; overflow: hidden; width: 100%; height: 100%; }
+
+  /* Skeletons: a warm sheen instead of a grey block */
+  .sf-skeleton {
+    background: linear-gradient(100deg, var(--color-ivory-deep) 30%, #f6eddc 50%, var(--color-ivory-deep) 70%) 0 0 / 300% 100%;
+  }
+}
+
+/* Hover states that move: arches lift their photograph, medallions turn to the light */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .sf-card-media img { transition: transform 900ms var(--ease-darbar), filter 900ms var(--ease-darbar); }
+  .sf-card:hover .sf-card-media img { transform: scale(1.05); filter: saturate(1.06); }
+  .sf-card .sf-arch-frame { transition: border-color 400ms var(--ease-darbar), transform 600ms var(--ease-darbar); }
+  .sf-card:hover .sf-arch-frame { transform: translateY(-4px); border-color: var(--color-gilt-700); }
+  .sf-medallion-link:hover .sf-medallion { transform: translateY(-6px) rotate(-4deg); box-shadow: 0 18px 30px -22px rgb(6 28 21 / 0.55); }
+  .sf-tile img { transition: transform 1200ms var(--ease-darbar); }
+  .sf-tile:hover img { transform: scale(1.06); }
+  .sf-tile::after { transition: inset 600ms var(--ease-darbar), border-color 600ms; }
+  .sf-tile:hover::after { --frame-inset: 22px; border-color: rgb(231 207 149 / 0.9); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sf-skeleton { animation: sf-sheen 1.6s linear infinite; }
+
+  /* Scroll reveal, driven by the scroll position itself (no script). Content is visible by
+     default: browsers without scroll-driven animations, and anything already on screen when the
+     page loads, show it at its final state. */
+  @supports (animation-timeline: view()) {
+    .sf-reveal {
+      animation: sf-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+    .sf-reveal-stagger > * {
+      animation: sf-rise linear both;
+      animation-timeline: view();
+      animation-range: entry calc(var(--i, 0) * 6%) entry calc(45% + var(--i, 0) * 6%);
+    }
+    .sf-reveal-arch {
+      animation: sf-unveil linear both;
+      animation-timeline: view();
+      animation-range: entry 5% entry 70%;
+    }
+  }
+
+  /* A page arriving after a navigation inside the shop (not the first load) */
+  .sf-page-enter { animation: sf-page-in 520ms var(--ease-darbar) both; }
+
+  /* The hero's opening: arches rise in turn, the title settles */
+  .sf-hero-arch { animation: sf-arch-in 1100ms var(--ease-darbar) both; animation-delay: var(--d, 0ms); }
+  .sf-hero-copy > * { animation: sf-copy-in 900ms var(--ease-darbar) both; animation-delay: calc(120ms + var(--i, 0) * 90ms); }
+}
+
+@keyframes sf-sheen { to { background-position: -150% 0; } }
+@keyframes sf-rise {
+  from { opacity: 0.001; transform: translateY(28px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sf-unveil {
+  from { clip-path: inset(18% 0 0 0 round 999px 999px 0 0); transform: translateY(24px); }
+  to { clip-path: inset(0 0 0 0 round 999px 999px 0 0); transform: none; }
+}
+@keyframes sf-page-in {
+  from { opacity: 0.4; transform: translateY(14px); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+/* Starts visible (only movement and the reveal of the arch's top), so the hero image paints
+   at once and is the page's largest content from the first frame */
+@keyframes sf-arch-in {
+  from { transform: translateY(36px); clip-path: inset(12% 0 0 0 round 999px 999px 0 0); }
+  to { transform: none; clip-path: inset(0 0 0 0 round 999px 999px 0 0); }
+}
+@keyframes sf-copy-in {
+  from { transform: translateY(14px); opacity: 0.35; }
+  to { transform: none; opacity: 1; }
+}
+
+/* Shared UI primitives inside the storefront (the admin keeps their own look). Unlayered, so
+   they win over the utility classes the primitives carry */
+  .sf [data-slot='slider-track'] { background: var(--color-rule); height: 2px; border-radius: 0; }
+  .sf [data-slot='slider-range'] { background: var(--color-jade-800); }
+  /* The thumb is a small gold-edged diamond */
+  .sf [data-slot='slider-thumb'] {
+    width: 16px;
+    height: 16px;
+    border-radius: 0;
+    transform: rotate(45deg);
+    border: 1px solid var(--color-jade-800);
+    background: var(--color-gilt-500);
+    box-shadow: 0 0 0 3px var(--color-paper);
+  }
+  .sf [data-slot='slider-thumb']:focus-visible { outline: 2px solid var(--color-jade-800); outline-offset: 3px; }
+  .sf[data-slot='select-content'],
+  .sf [data-slot='select-content'] {
+    background: var(--color-paper);
+    border: 1px solid var(--color-rule);
+    border-radius: 0;
+    box-shadow: 0 18px 40px -24px rgb(6 28 21 / 0.45);
+  }
+  .sf [data-slot='select-item'] { border-radius: 0; padding-block: 0.6rem; font-size: 0.9rem; color: var(--color-ink); }
+  .sf [data-slot='select-item']:hover,
+  .sf [data-slot='select-item']:focus,
+  .sf [data-slot='select-item'][data-highlighted] { background: var(--color-ivory); color: var(--color-jade-800); }
+  .sf[data-slot='sheet-content'] > button:last-child,
+  .sf[data-slot='dialog-content'] > button:last-child {
+    top: 12px;
+    right: 12px;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 1;
+    border-radius: 9999px;
+    color: currentColor;
+  }
+  .sf[data-slot='sheet-content'] > button:last-child svg,
+  .sf[data-slot='dialog-content'] > button:last-child svg { width: 20px; height: 20px; stroke-width: 1.4; }
+
+html:has(.sf) [data-slot='sheet-overlay'],
+html:has(.sf) [data-slot='dialog-overlay'] {
+  background: rgb(6 28 21 / 0.55);
+  backdrop-filter: blur(2px);
+}
+html:has(.sf) [data-sonner-toaster] {
+  --normal-bg: var(--color-paper) !important;
+  --normal-text: var(--color-jade-900) !important;
+  --normal-border: var(--color-gilt-500) !important;
+  --border-radius: 0 !important;
+  font-family: var(--sf-body);
+}
+html:has(.sf) [data-sonner-toast] {
+  background: var(--color-paper) !important;
+  color: var(--color-jade-900) !important;
+  border: 1px solid var(--color-gilt-500) !important;
+  border-radius: 0 !important;
+}
+html:has(.sf) [data-sonner-toast] [data-title] { font-family: var(--sf-display); font-size: 1rem; font-weight: 500; }
+html:has(.sf) [data-sonner-toast] [data-description] { color: var(--color-ink-muted) !important; }
+
+/* shadcn primitives used on storefront pages, in the house look (identified by data-slot and
+   the variant class each one carries) */
+.sf [data-slot='button'] {
+  border-radius: 0;
+  font-family: var(--sf-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  min-height: 44px;
+  box-shadow: none;
+}
+.sf [data-slot='button'].bg-primary { background: var(--color-jade-800); color: var(--color-ivory); }
+.sf [data-slot='button'].bg-primary:hover { background: var(--color-jade-700); }
+.sf [data-slot='button'].bg-background { background: transparent; border-color: var(--color-jade-800); color: var(--color-jade-800); }
+.sf [data-slot='button'].bg-background:hover { background: var(--color-jade-800); color: var(--color-ivory); }
+.sf [data-slot='button'].bg-destructive { background: var(--color-ruby); color: var(--color-ivory); }
+.sf [data-slot='input'],
+.sf [data-slot='textarea'] {
+  border-radius: 0;
+  background: var(--color-paper);
+  border-color: var(--color-rule);
+  min-height: 46px;
+  font-size: 1rem;
+  box-shadow: none;
+  color: var(--color-ink);
+}
+.sf [data-slot='input']:focus-visible,
+.sf [data-slot='textarea']:focus-visible {
+  border-color: var(--color-jade-800);
+  box-shadow: 0 0 0 3px rgb(14 59 46 / 0.12);
+  outline: none;
+}
+.sf [data-slot='label'] {
+  font-family: var(--sf-label);
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-jade-800);
+}
+.sf [data-slot='card'] {
+  border-radius: 0;
+  background: var(--color-paper);
+  border-color: var(--color-rule);
+  box-shadow: none;
+}
+.sf [data-slot='card-title'] { font-family: var(--sf-display); font-weight: 400; color: var(--color-jade-800); }
+
+/* Two-across product grids on a phone: an odd last card sits centred under the pair, not alone at
+   the left edge (a row of three trending pieces reads as chosen, not as a gap) */
+@media (max-width: 767px) {
+  .sf-grid-odd > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: calc(50% - 0.375rem);
+  }
+}
+@media (min-width: 640px) and (max-width: 767px) {
+  .sf-grid-odd > li:last-child:nth-child(odd) { width: calc(50% - 0.75rem); }
+}

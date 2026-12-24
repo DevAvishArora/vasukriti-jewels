@@ -1,51 +1,19 @@
-'use client';
-
-import { m } from 'framer-motion';
 import { ReactNode } from 'react';
 
 interface FadeInProps {
   children: ReactNode;
+  /** Kept for callers; the reveal is driven by the scroll position (globals.css .sf-reveal). */
   delay?: number;
   duration?: number;
   className?: string;
   direction?: 'up' | 'down' | 'left' | 'right' | 'none';
 }
 
-export function FadeIn({
-  children,
-  delay = 0,
-  duration = 0.5,
-  className = '',
-  direction = 'up',
-}: FadeInProps) {
-  const directions = {
-    up: { y: 40 },
-    down: { y: -40 },
-    left: { x: 40 },
-    right: { x: -40 },
-    none: {},
-  };
-
-  return (
-    <m.div
-      initial={{
-        opacity: 0,
-        ...directions[direction],
-      }}
-      whileInView={{
-        opacity: 1,
-        y: 0,
-        x: 0,
-      }}
-      viewport={{ once: true, margin: '-50px' }}
-      transition={{
-        duration,
-        delay,
-        ease: [0.4, 0, 0.2, 1] as const,
-      }}
-      className={className}
-    >
-      {children}
-    </m.div>
-  );
+/**
+ * Content that rises into place as it scrolls into view. It is visible by default (no script,
+ * no hidden first frame): the motion is a scroll-driven CSS animation where the browser has it,
+ * and none with reduced motion.
+ */
+export function FadeIn({ children, className = '' }: FadeInProps) {
+  return <div className={`sf-reveal ${className}`}>{children}</div>;
 }

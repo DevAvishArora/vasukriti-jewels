@@ -1,6 +1,3 @@
-'use client';
-
-import { m } from 'framer-motion';
 import { ReactNode } from 'react';
 
 interface ScaleInProps {
@@ -10,31 +7,7 @@ interface ScaleInProps {
   className?: string;
 }
 
-export function ScaleIn({
-  children,
-  delay = 0,
-  duration = 0.5,
-  className = '',
-}: ScaleInProps) {
-  return (
-    <m.div
-      initial={{
-        opacity: 0,
-        scale: 0.9,
-      }}
-      whileInView={{
-        opacity: 1,
-        scale: 1,
-      }}
-      viewport={{ once: true, margin: '-50px' }}
-      transition={{
-        duration,
-        delay,
-        ease: [0.4, 0, 0.2, 1] as const,
-      }}
-      className={className}
-    >
-      {children}
-    </m.div>
-  );
+/** As FadeIn: visible by default, revealed by a scroll-driven CSS animation (globals.css). */
+export function ScaleIn({ children, className = '' }: ScaleInProps) {
+  return <div className={`sf-reveal ${className}`}>{children}</div>;
 }

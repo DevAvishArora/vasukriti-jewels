@@ -1,7 +1,4 @@
-'use client';
-
-import { m } from 'framer-motion';
-import { ReactNode } from 'react';
+import { Children, isValidElement, cloneElement, ReactNode, ReactElement } from 'react';
 
 interface StaggerContainerProps {
   children: ReactNode;
@@ -9,62 +6,32 @@ interface StaggerContainerProps {
   staggerDelay?: number;
 }
 
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1,
-      delayChildren: 0.1,
-    },
-  },
-};
-
+/** framer-motion variants some callers still import; the components below no longer use them. */
 export const itemVariants = {
   hidden: { opacity: 0, y: 20 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: 0.5,
-      ease: [0.4, 0, 0.2, 1] as const,
-    },
-  },
+  visible: { opacity: 1, y: 0 },
 };
 
-export function StaggerContainer({
-  children,
-  className = '',
-  staggerDelay = 0.1,
-}: StaggerContainerProps) {
-  const customVariants = {
-    ...containerVariants,
-    visible: {
-      ...containerVariants.visible,
-      transition: {
-        staggerChildren: staggerDelay,
-        delayChildren: 0.1,
-      },
-    },
-  };
-
-  return (
-    <m.div
-      variants={customVariants}
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true, margin: '-50px' }}
-      className={className}
-    >
-      {children}
-    </m.div>
-  );
+/**
+ * A list whose items rise in turn as it scrolls into view (globals.css .sf-reveal-stagger, each
+ * item's --i sets its turn). Visible by default; items added later (data that arrives after the
+ * page) simply appear, they are never left hidden.
+ */
+export function StaggerContainer({ children, className = '' }: StaggerContainerProps) {
+  let index = 0;
+  const items = Children.map(children, (child) => {
+    if (!isValidElement(child)) return child;
+    const element = child as ReactElement<{ style?: React.CSSProperties }>;
+    const i = index++;
+    return cloneElement(element, { style: { ...element.props.style, '--i': i } as React.CSSProperties });
+  });
+  return <div className={`sf-reveal-stagger ${className}`}>{items}</div>;
 }
 
-export function StaggerItem({ children, className = '' }: { children: ReactNode; className?: string }) {
+export function StaggerItem({ children, className = '', style }: { children: ReactNode; className?: string; style?: React.CSSProperties }) {
   return (
-    <m.div variants={itemVariants} className={className}>
+    <div className={className} style={style}>
       {children}
-    </m.div>
+    </div>
   );
 }
