@@ -100,15 +100,23 @@ const googleOwnsAddress = (identity) => {
 };
 
 /**
- * Unlinks Google from every staff and admin account: they never sign in with Google. Run at
+ * Unlinks Google from every staff and admin account, and ends their sessions started with Google:
+ * they never sign in with Google. Run at
  * startup (server.js), so links made before this rule, or written by hand, do not survive.
  * @returns {Promise<number>} how many accounts were unlinked
  */
 const dropStaffGoogleLinks = async () => {
   const User = require('../models/User');
+  const Session = require('../models/Session');
   const result = await User.updateMany(
     { role: { $in: ['staff', 'admin'] }, googleId: { $exists: true } },
     { $unset: { googleId: 1 } }
+  );
+  // And any live session a staff or admin account started with Google ends
+  const staffIds = await User.find({ role: { $in: ['staff', 'admin'] } }).distinct('_id');
+  await Session.updateMany(
+    { user: { $in: staffIds }, method: 'google', revokedAt: null },
+    { $set: { revokedAt: new Date(), revokedReason: 'staff-google-session' } }
   );
   return result.modifiedCount;
 };

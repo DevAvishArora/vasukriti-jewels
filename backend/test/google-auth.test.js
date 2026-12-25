@@ -177,6 +177,36 @@ describe('POST /auth/google', () => {
     }
   });
 
+  it('nothing the unverified holder planted survives a takeover', async () => {
+    const squatter = await createUser({ email: 'planted@gmail.com', isVerified: false, fullName: 'Squatter Name', phone: '9000000000' });
+    await User.updateOne(
+      { _id: squatter.user._id },
+      {
+        avatar: 'https://example.com/evil.png',
+        addresses: [{ fullName: 'Squatter', phone: '9000000000', addressLine1: '1 Their Street', city: 'X', state: 'Y', pincode: '110001' }],
+        loginCodeHash: 'planted',
+      }
+    );
+    const res = await google(credential({ sub: 'g-planted', email: 'planted@gmail.com', name: 'Real Owner' }));
+    assert.equal(res.status, 200);
+    const stored = await User.findById(squatter.user._id).select('+loginCodeHash');
+    assert.equal(stored.addresses.length, 0);
+    assert.equal(stored.wishlist.length, 0);
+    assert.equal(stored.phone, undefined);
+    assert.equal(stored.avatar, '');
+    assert.equal(stored.loginCodeHash, undefined);
+    assert.equal(stored.fullName, 'Real Owner');
+  });
+
+  it('startup also ends staff and admin sessions that were started with Google', async () => {
+    const staff = await createUser({ role: 'staff' });
+    const { createSession } = require('../src/utils/sessions');
+    const googleSession = await createSession(staff.user, { method: 'google' });
+    await dropStaffGoogleLinks();
+    assert.equal((await api(app, googleSession.token).get('/api/auth/me')).status, 401);
+    assert.equal((await api(app, staff.token).get('/api/auth/me')).status, 200, 'their password session stays');
+  });
+
   it('a session older than sessionsValidAfter is refused even if it was never revoked', async () => {
     const owner = await createUser({ email: 'kept@gmail.com' });
     await User.updateOne({ _id: owner.user._id }, { sessionsValidAfter: new Date(Date.now() + 1000) });

@@ -48,6 +48,11 @@ is the slow part of a test.
 | `orders.test.js`, `quote.test.js` | Checkout: atomic stock, validation, status transitions, coupons, GST-inclusive pricing, settings |
 | `payments.test.js` | Razorpay create-order, verify and webhook (Razorpay stubbed) |
 | `accounts.test.js` | Emails, signup speed, forgot password, profile email change, staff role, uploads, revenue, page content |
+| `sessions.test.js` | Refresh-token rotation and reuse detection, logout, sessions ended by password change, reset and deactivation, legacy and unsigned tokens |
+| `password-policy.test.js` | Password rules everywhere a password is set, bcrypt cost and upgrade, login limits (per address, per email pause, emailed code), reset links after email or password changes |
+| `google-auth.test.js` | `POST /auth/google` with Google stubbed: new accounts, linking policy, takeover of unverified accounts, staff never, refused tokens |
+| `order-integrity.test.js` | Server-side pricing, quantities, per-customer coupon limits, unpaid online orders never sent, manual payment changes, open-order cap, webhook currency, failures and refunds |
+| `security-config.test.js` | Boot-time secret checks, CORS allow-list, log redaction, contact and review limits |
 | `http-errors.test.js` | Error statuses, regex search, pagination clamps, stacks, filters, caching, rate limits |
 | `contact-settings.test.js`, `claims.test.js`, `nameRules.test.js` | Contact details from Settings, no removed claims, name rules |
 | `migrate-string-ids*.test.js` | The string-id migration script |

@@ -13,8 +13,9 @@
  *       lookup, unless it carries a one-time code: the owner asks for one (POST
  *       /auth/login-code), we email it, and the correct password together with the code signs
  *       them in (authController). An attacker without the inbox cannot pass; each code expires in
- *       10 minutes and allows 5 tries. A successful login, password reset or Google sign-in
- *       clears the count.
+ *       10 minutes and allows 5 tries, and at most PAUSED_CODE_ATTEMPT_LIMIT (10) attempts with a
+ *       code are accepted per email during the pause. A successful login, password reset or
+ *       Google sign-in clears the counts.
  *
  * No queues, no device tokens. Memory is bounded: when the table is full, entries that are idle
  * and not paused are dropped first (oldest first), so spraying other emails cannot lift a pause.
@@ -24,13 +25,15 @@
 
 const WINDOW_MS = 15 * 60 * 1000;
 const ACCOUNT_FAILURE_LIMIT = 20;
+/** Code-bearing attempts allowed per email during a pause, beyond which the pause answer is given. */
+const PAUSED_CODE_ATTEMPT_LIMIT = 10;
 const MAX_TRACKED_ACCOUNTS = 10000;
 
 const PAUSED_MESSAGE =
   'For your security, password sign-in for this email is paused after too many failed attempts. ' +
   'We can email you a one-time code to sign in now, or you can reset your password.';
 
-/** @type {Map<string, { failures: number, inflight: number, firstAt: number }>} */
+/** @type {Map<string, { failures: number, inflight: number, codeAttempts: number, firstAt: number }>} */
 const accounts = new Map();
 
 const accountKey = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
@@ -58,11 +61,12 @@ const entryFor = (key) => {
   if (entry && now - entry.firstAt > WINDOW_MS) {
     // The window is over: failures are forgotten, attempts in flight still count
     entry.failures = 0;
+    entry.codeAttempts = 0;
     entry.firstAt = now;
   }
   if (!entry) {
     if (accounts.size >= MAX_TRACKED_ACCOUNTS) makeRoom();
-    entry = { failures: 0, inflight: 0, firstAt: now };
+    entry = { failures: 0, inflight: 0, codeAttempts: 0, firstAt: now };
     accounts.set(key, entry);
   }
   return entry;
@@ -74,6 +78,7 @@ const clearLoginFailures = (email) => {
   const entry = accounts.get(key);
   if (!entry) return;
   entry.failures = 0;
+  entry.codeAttempts = 0;
   entry.firstAt = Date.now();
   if (entry.inflight === 0) accounts.delete(key);
 };
@@ -91,9 +96,12 @@ const throttleLogin = (req, res, next) => {
   const entry = entryFor(key);
 
   if (entry.failures + entry.inflight >= ACCOUNT_FAILURE_LIMIT) {
-    if (!hasCode(req.body)) {
+    // Code-bearing attempts are capped too, with the same answer, so the pause cannot be used
+    // to keep guessing passwords behind made-up codes
+    if (!hasCode(req.body) || entry.codeAttempts >= PAUSED_CODE_ATTEMPT_LIMIT) {
       return res.status(429).json({ success: false, code: 'LOGIN_PAUSED', message: PAUSED_MESSAGE });
     }
+    entry.codeAttempts += 1;
     // The emailed code, with its own attempt limit, is what guards these
     req.loginCodeRequired = true;
     return next();
@@ -118,6 +126,7 @@ const resetLoginThrottle = () => accounts.clear();
 
 module.exports = {
   ACCOUNT_FAILURE_LIMIT,
+  PAUSED_CODE_ATTEMPT_LIMIT,
   PAUSED_MESSAGE,
   throttleLogin,
   clearLoginFailures,

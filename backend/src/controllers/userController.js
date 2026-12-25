@@ -7,6 +7,7 @@ const { sendVerificationEmail } = require('../utils/emailService');
 const { runInBackground } = require('../utils/backgroundTask');
 const { revokeUserSessions } = require('../utils/sessions');
 const normalizeEmail = require('validator/lib/normalizeEmail');
+const bcrypt = require('bcrypt');
 
 const { USER_ROLES } = User;
 const STAFF_ROLES = ['admin', 'staff'];
@@ -223,7 +224,12 @@ exports.updateUser = async (req, res, next) => {
     user.googleId = undefined;
   }
   if (phone) user.phone = phone;
-  if (role) user.role = role;
+  if (role && role !== user.role) {
+    user.role = role;
+    // A role change ends every session of the account in the same save: tokens issued for the
+    // old role stop working at once
+    user.sessionsValidAfter = new Date();
+  }
   // Staff and admin accounts never sign in with Google
   if (user.role !== 'customer') user.googleId = undefined;
   if (isActive !== undefined) user.isActive = isActive;
@@ -441,6 +447,7 @@ exports.updateProfile = async (req, res, next) => {
     if (phone !== undefined) update.phone = phone;
 
     let verificationToken = null;
+    let verified = null;
     const emailChanged = isEmailChange(req);
     if (emailChanged) {
       // Changing the login email needs the current password, so a stolen session cannot take the account over
@@ -455,6 +462,9 @@ exports.updateProfile = async (req, res, next) => {
       if (!withPassword || !(await withPassword.matchPassword(currentPassword))) {
         return res.status(401).json({ success: false, message: 'Current password is incorrect' });
       }
+      // The write below applies only if the password checked and the session cut-off are still
+      // the stored ones (an account taken over meanwhile is not changed)
+      verified = { password: withPassword.password, sessionsValidAfter: withPassword.sessionsValidAfter ?? null };
 
       const emailExists = await User.findOne({ email, _id: { $ne: req.user._id } });
       if (emailExists) {
@@ -474,10 +484,14 @@ exports.updateProfile = async (req, res, next) => {
       update.$unset = { resetPasswordToken: 1, resetPasswordExpires: 1, resetPasswordEmail: 1, googleId: 1 };
     }
 
-    const user = await User.findByIdAndUpdate(req.user._id, update, {
+    const user = await User.findOneAndUpdate({ _id: req.user._id, ...(verified ?? {}) }, update, {
       returnDocument: 'after',
       runValidators: true,
     }).select('-password');
+
+    if (!user && verified) {
+      return res.status(401).json({ success: false, message: 'Your account changed meanwhile. Please sign in again.' });
+    }
 
     if (!user) {
       return res.status(404).json({
@@ -543,12 +557,19 @@ exports.changePassword = async (req, res, next) => {
       });
     }
 
-    // Update password. A reset link issued before this change stops working.
-    user.password = newPassword;
-    user.resetPasswordToken = undefined;
-    user.resetPasswordExpires = undefined;
-    user.resetPasswordEmail = undefined;
-    await user.save();
+    // Update password, only if the password just checked and the session cut-off are still the
+    // stored ones (an account taken over or changed meanwhile is not touched). A reset link
+    // issued before this change stops working.
+    const written = await User.updateOne(
+      { _id: user._id, password: user.password, sessionsValidAfter: user.sessionsValidAfter ?? null },
+      {
+        $set: { password: await bcrypt.hash(newPassword, User.bcryptRounds()) },
+        $unset: { resetPasswordToken: 1, resetPasswordExpires: 1, resetPasswordEmail: 1 },
+      }
+    );
+    if (written.modifiedCount !== 1) {
+      return res.status(401).json({ success: false, message: 'Your account changed meanwhile. Please sign in again.' });
+    }
 
     // Every other device is signed out; this one stays signed in
     const ended = await revokeUserSessions(user._id, { reason: 'password-change', exceptSessionId: req.sessionId });

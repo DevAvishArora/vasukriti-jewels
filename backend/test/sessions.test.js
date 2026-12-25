@@ -161,6 +161,39 @@ describe('sessions ended by a password change or reset', () => {
     assert.equal((await User.findById(user._id)).isVerified, true);
   });
 
+  it("changing a user's role ends their sessions at once", async () => {
+    const admin = await createUser({ role: 'admin' });
+    const promoted = await createUser();
+    assert.equal((await api(app, admin.token).put(`/api/users/${promoted.user._id}`).send({ role: 'staff' })).status, 200);
+    assert.equal((await me(promoted.token)).status, 401);
+    assert.equal((await refresh(promoted.refreshToken)).status, 401);
+    assert.equal((await login(promoted.user.email)).status, 200, 'they sign in again with the new role');
+  });
+
+  it('a password change or email change loses to a change of the account made meanwhile', async () => {
+    const here = await createUser();
+    const original = User.prototype.matchPassword;
+    // Another request (e.g. a Google takeover) changes the account just after the password check
+    User.prototype.matchPassword = async function (entered) {
+      const matched = await original.call(this, entered);
+      await User.updateOne({ _id: this._id }, { sessionsValidAfter: new Date(Date.now() - 60_000) });
+      return matched;
+    };
+    let change;
+    let email;
+    try {
+      change = await api(app, here.token).put('/api/users/change-password').send({ currentPassword: PASSWORD, newPassword: 'Mehendi-Green-77' });
+      email = await api(app, here.token).put('/api/users/profile').send({ email: 'elsewhere@example.com', currentPassword: PASSWORD });
+    } finally {
+      User.prototype.matchPassword = original;
+    }
+    assert.equal(change.status, 401);
+    assert.equal(email.status, 401);
+    const stored = await User.findById(here.user._id).select('+password');
+    assert.ok(await require('bcrypt').compare(PASSWORD, stored.password), 'the password was not changed');
+    assert.equal(stored.email, here.user.email, 'the email was not changed');
+  });
+
   it('deactivating a user ends their sessions at once', async () => {
     const admin = await createUser({ role: 'admin' });
     const staff = await createUser({ role: 'staff' });

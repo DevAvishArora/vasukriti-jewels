@@ -9,7 +9,7 @@ const { startTestApp, stopTestApp, resetDb, api, createUser } = require('./helpe
 
 const User = require('../src/models/User');
 const { passwordProblem } = require('../src/utils/passwordPolicy');
-const { ACCOUNT_FAILURE_LIMIT, PAUSED_MESSAGE } = require('../src/middleware/loginThrottle');
+const { ACCOUNT_FAILURE_LIMIT, PAUSED_MESSAGE, PAUSED_CODE_ATTEMPT_LIMIT } = require('../src/middleware/loginThrottle');
 const { hashToken } = require('../src/utils/tokenUtils');
 const Session = require('../src/models/Session');
 
@@ -125,6 +125,26 @@ describe('admin email changes', () => {
     // Without an email change the admin can still set the flag
     assert.equal((await api(app, admin.token).put(`/api/users/${user._id}`).send({ isVerified: true })).status, 200);
     assert.equal((await User.findById(user._id)).isVerified, true);
+  });
+});
+
+describe('reset of an unverified account', () => {
+  it('drops what the unverified holder planted when the inbox owner resets', async () => {
+    const { user } = await createUser({ isVerified: false, phone: '9000000000' });
+    await User.updateOne(
+      { _id: user._id },
+      {
+        addresses: [{ fullName: 'Squatter', phone: '9000000000', addressLine1: '1 Their Street', city: 'X', state: 'Y', pincode: '110001' }],
+        resetPasswordToken: hashToken('owner-reset'),
+        resetPasswordExpires: Date.now() + 60_000,
+        resetPasswordEmail: user.email,
+      }
+    );
+    assert.equal((await api(app).post('/api/auth/reset-password').send({ token: 'owner-reset', newPassword: 'Mehendi-Green-77' })).status, 200);
+    const stored = await User.findById(user._id);
+    assert.equal(stored.isVerified, true);
+    assert.equal(stored.addresses.length, 0);
+    assert.equal(stored.phone, undefined);
   });
 });
 
@@ -297,6 +317,22 @@ describe('login limits', () => {
     const stored = await User.findById(user._id).select('+loginCodeHash +loginCodeAttempts');
     assert.equal(stored.loginCodeHash, hashToken(`${user._id}:111222`));
     assert.equal(stored.loginCodeAttempts, 2);
+  });
+
+  it('caps attempts carrying a code during a pause, with the same answer', async () => {
+    const { user } = await createUser();
+    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);
+    await User.updateOne(
+      { _id: user._id },
+      { loginCodeHash: hashToken(`${user._id}:777888`), loginCodeExpires: new Date(Date.now() + 60_000), loginCodeAttempts: 0 }
+    );
+    for (let i = 0; i < PAUSED_CODE_ATTEMPT_LIMIT; i++) {
+      const res = await api(app).post('/api/auth/login').send({ email: user.email, password: `guess-${i}-password`, code: '123123' });
+      assert.equal(res.status, 401);
+    }
+    const capped = await api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26', code: '777888' });
+    assert.equal(capped.status, 429);
+    assert.equal(capped.body.message, PAUSED_MESSAGE);
   });
 
   it('an emailed code allows 5 tries', async () => {

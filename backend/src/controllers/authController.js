@@ -1,4 +1,5 @@
 const bcrypt = require('bcrypt');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const { generateRandomToken, hashToken } = require('../utils/tokenUtils');
 const logger = require('../utils/logger');
@@ -103,6 +104,18 @@ const tryLoginCode = async (userId, code) => {
   const received = Buffer.from(hashLoginCode(userId, code), 'hex');
   if (expected.length !== received.length || !crypto.timingSafeEqual(expected, received)) return null;
   return tried.loginCodeHash;
+};
+
+/**
+ * The same database work as a code try, changing nothing: used when the password was wrong, so
+ * timing does not tell whether it was right.
+ */
+const mirrorCodeTry = async (userId) => {
+  await User.findOneAndUpdate(
+    { _id: userId ?? new mongoose.Types.ObjectId(), loginCodeExpires: { $gt: new Date() }, loginCodeAttempts: { $lt: LOGIN_CODE_MAX_ATTEMPTS } },
+    { $inc: { loginCodeAttempts: 0 } },
+    { returnDocument: 'after', projection: { loginCodeHash: 1 } }
+  ).select('+loginCodeHash');
 };
 
 /** Uses up a matched code: it works once, even for two requests at the same moment. */
@@ -249,7 +262,7 @@ const login = async (req, res, next) => {
         const codeHash = await tryLoginCode(user._id, req.body.code);
         codeOk = Boolean(codeHash) && (await useLoginCode(user._id, codeHash));
       } else {
-        await User.findById(user?._id ?? null).select('+loginCodeHash').lean();
+        await mirrorCodeTry(user?._id);
         codeOk = false;
       }
     }
@@ -313,6 +326,16 @@ const sessionUser = (user) => ({
   avatar: user.avatar,
 });
 
+/** What an unverified account's holder may have planted, removed when the real owner proves the address. */
+const PLANTED_DETAILS_UNSET = Object.freeze({
+  phone: 1,
+  avatar: 1,
+  loginCodeHash: 1,
+  loginCodeExpires: 1,
+  loginCodeAttempts: 1,
+  loginCodeSentAt: 1,
+});
+
 const googleRefusal = (code) =>
   Object.assign(new Error('Please sign in with your email and password.'), { status: 409, code });
 
@@ -351,8 +374,17 @@ const userForGoogleIdentity = async (identity, retried = false) => {
     const update = existing.isVerified
       ? { $set: { googleId: identity.sub } }
       : {
-          $set: { googleId: identity.sub, isVerified: true, sessionsValidAfter: new Date() },
+          // Nothing the unverified holder planted survives: details, addresses, wishlist, codes
+          $set: {
+            googleId: identity.sub,
+            isVerified: true,
+            sessionsValidAfter: new Date(),
+            fullName: nameProblem(identity.name) === null ? identity.name.trim() : 'Vasukriti Customer',
+            addresses: [],
+            wishlist: [],
+          },
           $unset: {
+            ...PLANTED_DETAILS_UNSET,
             password: 1,
             verificationToken: 1,
             verificationTokenExpires: 1,
@@ -575,6 +607,13 @@ const resetPassword = async (req, res, next) => {
     // A Google link stays only for an address Google is the authority for (Gmail); for any
     // other address the reset, not Google, is what proves the owner now
     if (!googleOwnsAddress({ email: user.email, hd: '' })) user.googleId = undefined;
+    if (linkReachedCurrentEmail && !user.isVerified) {
+      // The account was never verified: whoever made it may not be this inbox's owner, so what
+      // they planted does not carry over to the owner who has just proved the address
+      user.addresses = [];
+      user.wishlist = [];
+      for (const path of Object.keys(PLANTED_DETAILS_UNSET)) user.set(path, undefined);
+    }
     if (linkReachedCurrentEmail) {
       user.isVerified = true;
       user.verificationToken = undefined;

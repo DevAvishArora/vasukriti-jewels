@@ -37,7 +37,9 @@ services:
       - key: RAZORPAY_KEY_SECRET
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
-        sync: false  # From the Razorpay dashboard's webhook settings; marks orders paid from payment.captured / order.paid
+        sync: false  # From the Razorpay dashboard's webhook settings; events payment.captured, order.paid, payment.failed, refund.processed
+      - key: GOOGLE_CLIENT_ID
+        sync: false  # Google Cloud OAuth Web client id; leave unset to turn Google sign-in off
       - key: EMAIL_HOST
         value: smtp.gmail.com
       - key: EMAIL_PORT
