@@ -10,6 +10,7 @@ import { loaderFor } from '@/lib/image-loader';
 import axiosInstance from '@/lib/axios';
 import { finalPriceOf } from '@/lib/pricing';
 import { returnFocusTarget, searchDraft } from '@/components/client/layout/overlay-shells';
+import { readRecentSearches, rememberSearch } from '@/lib/recent-searches';
 import { BACKDROP_MOTION } from '@/components/client/layout/overlay-motion';
 import { useContinueEntry } from '@/components/client/layout/lazy-overlay';
 
@@ -53,12 +54,7 @@ export function SearchDialog({ open, onOpenChange, fromShell = false }: SearchDi
   // Load recent searches from localStorage
   useEffect(() => {
     // A damaged value (edited by hand, an old format) is ignored rather than breaking the dialog
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem('recentSearches') ?? '[]');
-      if (Array.isArray(saved)) setRecentSearches(saved.filter((term): term is string => typeof term === 'string'));
-    } catch {
-      localStorage.removeItem('recentSearches');
-    }
+    setRecentSearches(readRecentSearches());
   }, []);
 
   // Focus input when dialog opens
@@ -101,9 +97,7 @@ export function SearchDialog({ open, onOpenChange, fromShell = false }: SearchDi
   }, [query]);
 
   const saveSearch = (searchTerm: string) => {
-    const updated = [searchTerm, ...recentSearches.filter(s => s !== searchTerm)].slice(0, 5);
-    setRecentSearches(updated);
-    localStorage.setItem('recentSearches', JSON.stringify(updated));
+    setRecentSearches(rememberSearch(searchTerm));
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {

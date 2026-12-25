@@ -5,7 +5,6 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Star } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -86,14 +85,14 @@ export function ReviewForm({ productId, onSuccess, onCancel }: ReviewFormProps) 
               onClick={() => handleRatingClick(rating)}
               onMouseEnter={() => setHoveredRating(rating)}
               onMouseLeave={() => setHoveredRating(0)}
-              className="focus:outline-none focus:ring-2 focus:ring-jade-800"
+              className="flex h-11 w-11 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jade-800"
             >
               <Star
                 className={cn(
                   'h-8 w-8 transition-colors cursor-pointer',
                   (hoveredRating >= rating || selectedRating >= rating)
-                    ? 'fill-amber-400 text-gilt-500'
-                    : 'fill-gray-200 text-jade-200'
+                    ? 'fill-gilt-500 text-gilt-500'
+                    : 'fill-transparent text-gilt-300'
                 )}
               />
             </button>
@@ -143,22 +142,13 @@ export function ReviewForm({ productId, onSuccess, onCancel }: ReviewFormProps) 
 
       {/* Buttons */}
       <div className="flex gap-3">
-        <Button
-          type="submit"
-          disabled={isSubmitting}
-          className="bg-jade-800 hover:bg-jade-700"
-        >
-          {isSubmitting ? 'Submitting...' : 'Submit Review'}
-        </Button>
+        <button type="submit" disabled={isSubmitting} className="sf-btn sf-btn-jade sf-btn-sm">
+          {isSubmitting ? 'Submitting…' : 'Submit review'}
+        </button>
         {onCancel && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            disabled={isSubmitting}
-          >
+          <button type="button" onClick={onCancel} disabled={isSubmitting} className="sf-btn sf-btn-line sf-btn-sm">
             Cancel
-          </Button>
+          </button>
         )}
       </div>
     </form>

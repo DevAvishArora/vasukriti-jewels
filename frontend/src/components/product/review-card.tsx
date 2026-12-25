@@ -83,16 +83,16 @@ export function ReviewCard({ review, onHelpful }: ReviewCardProps) {
     <m.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="border-b border-rule pb-6 last:border-0"
+      className="border-b border-rule py-6 last:border-0"
     >
       <div className="space-y-4">
         {/* Header */}
         <div className="flex items-start justify-between">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="font-medium text-ink">{review.user.fullName}</span>
+              <span className="font-display text-lg text-jade-800">{review.user.fullName}</span>
               {review.isVerifiedPurchase && (
-                <Badge className="bg-jade-200/40 text-jade-700 text-xs">
+                <Badge className="rounded-none bg-jade-800 font-label text-[0.7rem] uppercase tracking-[0.14em] text-gilt-300">
                   <CheckCircle className="h-3 w-3 mr-1" />
                   Verified Purchase
                 </Badge>
@@ -109,7 +109,7 @@ export function ReviewCard({ review, onHelpful }: ReviewCardProps) {
 
         {/* Title */}
         {review.title && (
-          <h4 className="font-medium text-ink">{review.title}</h4>
+          <h4 className="font-display text-lg text-ink">{review.title}</h4>
         )}
 
         {/* Comment */}
@@ -158,7 +158,7 @@ export function ReviewCard({ review, onHelpful }: ReviewCardProps) {
             disabled={isSubmitting}
             className={isHelpful ? 'text-gilt-700' : 'text-ink-muted'}
           >
-            <ThumbsUp className={`h-4 w-4 mr-2 ${isHelpful ? 'fill-amber-600' : ''}`} />
+            <ThumbsUp className={`h-4 w-4 mr-2 ${isHelpful ? 'fill-gilt-500' : ''}`} />
             Helpful {helpfulCount > 0 && `(${helpfulCount})`}
           </Button>
         </div>

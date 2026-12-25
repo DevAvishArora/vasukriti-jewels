@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -34,6 +34,7 @@ import { useStoreSettings } from '@/hooks/use-store-settings';
 import { useRazorpay } from '@/hooks/useRazorpay';
 import { useRequireAuth } from '@/hooks/use-require-auth';
 import { useFreshCart } from '@/hooks/use-fresh-cart';
+import type { Address } from '@/types/user';
 
 // Form validation schemas
 const shippingSchema = z.object({
@@ -94,9 +95,19 @@ export default function CheckoutPage() {
   useFreshCart(!isProcessing && !orderCompleted);
   const [selectedAddressId, setSelectedAddressId] = useState<string>('');
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
+  // The shopper's saved addresses, read fresh (GET /addresses): the signed-in user in the auth
+  // store is a copy from when the site loaded, so an address saved since would be missing.
+  // Undefined until known; the stored copy stands in only if the read fails.
+  const [fetchedAddresses, setFetchedAddresses] = useState<Address[] | undefined>(undefined);
+  const savedAddresses: Address[] = useMemo(() => fetchedAddresses ?? [], [fetchedAddresses]);
+  const addressesKnown = fetchedAddresses !== undefined;
+  const prefilledAddress = useRef(false);
   const [isResendingEmail, setIsResendingEmail] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  // Only a fault on the way (no answer, a server error, a rate limit) is worth "Try again";
+  // a refusal (a piece sold out, a coupon) says the same thing every time
+  const [quoteRetryable, setQuoteRetryable] = useState(false);
   const [couponProblem, setCouponProblem] = useState<string | null>(null);
   const [unpaidOrder, setUnpaidOrder] = useState<UnpaidOrder | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
@@ -112,6 +123,11 @@ export default function CheckoutPage() {
   const estimate = priceOrder({ subtotal }, rules);
   const totals = quote ?? { ...estimate, couponCode: null };
   const codUnavailableReason = quote ? quote.cod.reason : codRefusal(estimate.totalAmount, rules);
+
+  // Pieces the bag now knows are sold out (useFreshCart keeps the stock current): they are named
+  // at the top with a Remove button, and no order can be placed until they are gone
+  const removeItem = useCartStore((state) => state.removeItem);
+  const soldOut = items.filter((item) => item.product.stock === 0);
 
   // Ask the server what this cart will be charged whenever the cart or the coupon changes
   const itemsKey = items.map((item) => `${item.product._id}:${item.quantity}`).join(',');
@@ -131,6 +147,8 @@ export default function CheckoutPage() {
         if (!active) return;
         setQuote(null);
         const message = errorMessage(error, 'Your order total could not be calculated');
+        const status = (error as { response?: { status?: number } }).response?.status;
+        setQuoteRetryable(status === undefined || status >= 500 || status === 429);
         if (fieldErrors(error).couponCode) {
           setCouponProblem(message);
         } else {
@@ -170,10 +188,32 @@ export default function CheckoutPage() {
     }
   }, [authReady, items.length, router, isProcessing, orderCompleted]);
 
-  // Pre-fill form with user's default address
   useEffect(() => {
-    if (user?.addresses && user.addresses.length > 0) {
-      const defaultAddress = user.addresses.find((addr) => addr.isDefault) || user.addresses[0];
+    if (!authReady || !isAuthenticated) return;
+    let active = true;
+    axiosInstance
+      .get('/addresses')
+      .then((response) => {
+        const list: unknown = response.data?.data?.addresses;
+        if (active) setFetchedAddresses(Array.isArray(list) ? (list as Address[]) : []);
+      })
+      .catch(() => {
+        // Offline or the API waking: fall back to the addresses the stored user carries
+        if (active) setFetchedAddresses(useAuthStore.getState().user?.addresses ?? []);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authReady, isAuthenticated]);
+
+  // Once the addresses are known: choose the default one, or open the form when there is none.
+  // Only once, so a later re-render never undoes the shopper's own choice.
+  useEffect(() => {
+    if (!addressesKnown || prefilledAddress.current) return;
+    prefilledAddress.current = true;
+    if (savedAddresses.length > 0) {
+      const defaultAddress = savedAddresses.find((addr) => addr.isDefault) || savedAddresses[0];
+      setShowNewAddressForm(false);
       if (defaultAddress) {
         setSelectedAddressId(defaultAddress._id || '');
         setValue('fullName', defaultAddress.fullName);
@@ -187,11 +227,11 @@ export default function CheckoutPage() {
     } else {
       setShowNewAddressForm(true);
     }
-  }, [user, setValue]);
+  }, [addressesKnown, savedAddresses, setValue]);
 
   const handleAddressSelect = (addressId: string) => {
     setSelectedAddressId(addressId);
-    const address = user?.addresses?.find((addr) => addr._id === addressId);
+    const address = savedAddresses.find((addr) => addr._id === addressId);
     if (address) {
       setValue('fullName', address.fullName);
       setValue('phone', address.phone);
@@ -451,6 +491,25 @@ export default function CheckoutPage() {
 
       <h1 className="sf-page-title text-center">Checkout</h1>
 
+      {soldOut.length > 0 && (
+        <div role="alert" className="mx-auto mt-8 max-w-3xl border border-ruby/40 bg-ruby/5 p-5">
+          <p className="font-display text-lg text-ruby">
+            {soldOut.length === 1 ? 'A piece in your bag has sold out' : 'Some pieces in your bag have sold out'}
+          </p>
+          <ul className="mt-3 divide-y divide-rule">
+            {soldOut.map((item) => (
+              <li key={item.product._id} className="flex items-center justify-between gap-4 py-2">
+                <span className="min-w-0 text-ink">{item.product.name}</span>
+                <button type="button" onClick={() => removeItem(item.product._id)} className="sf-btn sf-btn-line sf-btn-sm shrink-0">
+                  Remove<span className="sr-only"> {item.product.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm text-ink-muted">Remove {soldOut.length === 1 ? 'it' : 'them'} to place your order.</p>
+        </div>
+      )}
+
       {/* Progress: three steps joined by a gold hairline */}
       <ol className="mx-auto mb-12 mt-8 flex max-w-xl items-start" aria-label="Checkout steps">
         {steps.map((step, index) => {
@@ -493,11 +552,13 @@ export default function CheckoutPage() {
               >
                 <h2 className={stepTitle}>Shipping Address</h2>
 
-                {user?.addresses && user.addresses.length > 0 && (
+                {!addressesKnown && <div className="sf-skeleton mt-7 h-28" aria-busy="true" aria-label="Loading your saved addresses" />}
+
+                {savedAddresses.length > 0 && (
                   <div className="mt-7">
                     <h3 className="sf-label">Saved Addresses</h3>
                     <div className="space-y-3" role="radiogroup" aria-label="Saved addresses">
-                      {user.addresses.map((address) => {
+                      {savedAddresses.map((address) => {
                         const selected = selectedAddressId === address._id;
                         return (
                           <div
@@ -549,7 +610,7 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
-                {(showNewAddressForm || !user?.addresses || user.addresses.length === 0) && (
+                {addressesKnown && (showNewAddressForm || savedAddresses.length === 0) && (
                   <form onSubmit={handleSubmit(onShippingSubmit)} className="mt-7 space-y-5" noValidate>
                     <div>
                       <label htmlFor="fullName" className="sf-label">Full Name *</label>
@@ -593,10 +654,10 @@ export default function CheckoutPage() {
                   </form>
                 )}
 
-                {!showNewAddressForm && user?.addresses && user.addresses.length > 0 && selectedAddressId && (
+                {!showNewAddressForm && savedAddresses.length > 0 && selectedAddressId && (
                   <button
                     onClick={() => {
-                      const address = user.addresses?.find((addr) => addr._id === selectedAddressId);
+                      const address = savedAddresses.find((addr) => addr._id === selectedAddressId);
                       if (address) {
                         onShippingSubmit({
                           fullName: address.fullName,
@@ -756,7 +817,7 @@ export default function CheckoutPage() {
                 {(orderError || quoteError) && (
                   <div role="alert" className="border border-ruby/40 bg-ruby/5 p-4 text-sm text-ruby">
                     {orderError || quoteError}
-                    {!orderError && quoteError && (
+                    {!orderError && quoteError && quoteRetryable && (
                       <button type="button" onClick={() => setQuoteAttempt((n) => n + 1)} className="sf-link ml-3 text-ruby">
                         Try again
                       </button>
@@ -776,7 +837,7 @@ export default function CheckoutPage() {
                   <button
                     onClick={handlePlaceOrder}
                     className="sf-btn sf-btn-jade"
-                    disabled={isProcessing || !isUserVerified || !paymentMethod || !!quoteError}
+                    disabled={isProcessing || !isUserVerified || !paymentMethod || !!quoteError || soldOut.length > 0}
                     title={!isUserVerified ? 'Please verify your email to place an order' : ''}
                   >
                     {isProcessing ? (
@@ -836,9 +897,11 @@ export default function CheckoutPage() {
               {quoteError && (
                 <p className="text-xs text-ruby" data-testid="summary-quote-error">
                   {quoteError}{' '}
-                  <button type="button" onClick={() => setQuoteAttempt((n) => n + 1)} className="underline">
-                    Try again
-                  </button>
+                  {quoteRetryable && (
+                    <button type="button" onClick={() => setQuoteAttempt((n) => n + 1)} className="underline">
+                      Try again
+                    </button>
+                  )}
                 </p>
               )}
               {couponCode && couponProblem && (

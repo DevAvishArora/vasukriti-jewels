@@ -302,7 +302,10 @@ exports.getProductReviews = async (req, res, next) => {
     const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10 });
     const sortField = PRODUCT_REVIEW_SORTS.includes(sortBy) ? sortBy : 'createdAt';
 
-    const [reviews, total] = await Promise.all([
+    const productId = mongoose.isValidObjectId(req.params.productId)
+      ? new mongoose.Types.ObjectId(req.params.productId)
+      : null;
+    const [reviews, total, ratingRows] = await Promise.all([
       Review.find({ product: req.params.productId, status: 'approved' })
         .populate('user', 'fullName')
         .populate('adminResponse.respondedBy', 'fullName')
@@ -314,12 +317,35 @@ exports.getProductReviews = async (req, res, next) => {
         product: req.params.productId,
         status: 'approved',
       }),
+      // The score and the stars of every approved review, not only this page's
+      productId
+        ? Review.aggregate([
+            { $match: { product: productId, status: 'approved' } },
+            { $group: { _id: '$rating', count: { $sum: 1 } } },
+          ])
+        : [],
     ]);
+
+    const distribution = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    let ratingSum = 0;
+    let rated = 0;
+    for (const row of ratingRows) {
+      const stars = Math.round(Number(row._id));
+      if (stars < 1 || stars > 5) continue;
+      distribution[stars] += row.count;
+      ratingSum += stars * row.count;
+      rated += row.count;
+    }
 
     res.status(200).json({
       success: true,
       data: {
         reviews,
+        summary: {
+          average: rated ? Math.round((ratingSum / rated) * 10) / 10 : 0,
+          count: rated,
+          distribution,
+        },
         pagination: {
           current: page,
           pages: Math.ceil(total / limit),

@@ -51,6 +51,26 @@ describe('customer reviews', () => {
     assert.equal(stored.rating.count, 1);
   });
 
+  it('the product list carries a score and star counts for every approved review, not only the page', async () => {
+    const product = await createProduct();
+    const reviewers = await Promise.all(Array.from({ length: 12 }, () => createUser()));
+    const ratings = [5, 5, 5, 5, 5, 5, 4, 4, 4, 3, 2, 1];
+    await Review.insertMany(
+      ratings.map((rating, i) => ({ product: product._id, user: reviewers[i].user._id, rating, comment: 'Fine piece, as described.', status: 'approved' }))
+    );
+    // Pending and rejected reviews are not counted
+    await Review.create({ product: product._id, user: alice.user._id, rating: 1, comment: 'Not yet moderated.', status: 'pending' });
+    await Review.create({ product: product._id, user: bob.user._id, rating: 1, comment: 'Turned down by staff.', status: 'rejected' });
+
+    const res = await api(app).get(`/api/reviews/product/${product._id}?limit=10`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.reviews.length, 10);
+    assert.deepEqual(res.body.data.summary, { average: 4, count: 12, distribution: { 5: 6, 4: 3, 3: 1, 2: 1, 1: 1 } });
+
+    const empty = await api(app).get(`/api/reviews/product/${(await createProduct())._id}`);
+    assert.deepEqual(empty.body.data.summary, { average: 0, count: 0, distribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } });
+  });
+
   it('marks a review a verified purchase when the reviewer has a delivered order for it', async () => {
     const product = await createProduct();
     await Order.create({

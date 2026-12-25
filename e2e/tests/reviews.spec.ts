@@ -16,7 +16,7 @@ const writeReview = async (page: Page, title: string, comment: string) => {
 test.describe('reviews', () => {
   test('a guest is asked to log in and comes back to the product', async ({ page }) => {
     await openReviews(page, 'daisy-flower-earring');
-    const link = page.getByRole('main').getByRole('link', { name: 'login', exact: true });
+    const link = page.getByRole('main').getByRole('link', { name: 'Sign in to write a review' });
     await expect(link).toHaveAttribute('href', '/login?redirect=%2Fproducts%2Fdaisy-flower-earring');
   });
 

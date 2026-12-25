@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Search, X } from 'lucide-react';
 import { markShellShown } from './lazy-overlay';
+import { rememberSearch } from '@/lib/recent-searches';
 
 /**
  * Stand-ins for the bag drawer, phone menu and search dialog, drawn in the frame after a tap while
@@ -170,6 +171,7 @@ export function SearchShell({ onClose, failed }: { readonly onClose: () => void;
     const query = searchDraft.value.trim();
     if (!query) return;
     searchDraft.value = '';
+    rememberSearch(query);
     onClose();
     router.push(`/search?q=${encodeURIComponent(query)}`);
   };

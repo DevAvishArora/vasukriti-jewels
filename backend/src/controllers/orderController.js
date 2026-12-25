@@ -13,6 +13,11 @@ const { isPanelUser } = require('../middleware/auth.middleware');
 const ORDER_SORT_FIELDS = ['createdAt', 'updatedAt', 'totalAmount', 'orderNumber', 'orderStatus', 'paymentStatus'];
 const MAX_ORDER_NUMBER_ATTEMPTS = 5;
 
+
+/** What the shopper is told when a piece has fewer left than asked for: sold out, or how many. */
+const stockShortMessage = (name, stock) =>
+  stock > 0 ? `Only ${stock} left of ${name}` : `${name} is sold out. Remove it from your bag to continue.`;
+
 /**
  * The order status moves an admin may make. 'cancelled' and 'delivered' are final:
  * leaving 'cancelled' would need the stock taken again, so it is not allowed.
@@ -79,7 +84,7 @@ const reserveStock = async (lines) => {
       if (!current || !current.isActive) {
         throw httpError(400, `${line.name} is no longer available`);
       }
-      throw httpError(400, `Only ${Math.max(0, current.stock)} left of ${current.name}`);
+      throw httpError(400, stockShortMessage(current.name, current.stock));
     }
     reserved.push(line);
   }
@@ -304,7 +309,7 @@ const priceCart = async ({ items, couponCode }) => {
       throw httpError(400, `${product.name} is no longer available`);
     }
     if (product.stock < line.quantity) {
-      throw httpError(400, `Only ${Math.max(0, product.stock)} left of ${product.name}`);
+      throw httpError(400, stockShortMessage(product.name, product.stock));
     }
 
     // Calculate final price (after discount)

@@ -85,10 +85,18 @@ test.describe('checkout with cash on delivery', () => {
     expect(placed.status, JSON.stringify(placed.body)).toBe(201);
 
     await page.goto('/checkout');
+    // The bag learns the piece is gone and says so at the top, with a way out
+    const notice = page.getByRole('alert').filter({ hasText: 'A piece in your bag has sold out' });
+    await expect(notice).toContainText(product.name);
+    await expect(notice.getByRole('button', { name: `Remove ${product.name}` })).toBeVisible();
     await fillShipping(page);
     await chooseAndReview(page, 'cod');
-    await expect(page.getByRole('alert').filter({ hasText: /Only 0 left of/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Place Order', exact: true })).toBeDisabled();
+    // "Try again" is not offered for a refusal that would only repeat itself
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    // Removing it empties the bag, and the shopper is taken back to it
+    await notice.getByRole('button', { name: `Remove ${product.name}` }).click();
+    await expect(page).toHaveURL(/\/cart$/);
     void browser;
   });
 
@@ -116,6 +124,31 @@ test.describe('checkout with cash on delivery', () => {
     await page.getByRole('button', { name: 'Continue to Payment' }).click();
     await chooseAndReview(page, 'cod');
     await expect(page.getByText('22 Saved Road')).toBeVisible();
+  });
+
+  test('an address saved after the site loaded is offered at checkout, with no blank form', async ({ page, context, api }) => {
+    const session = await registerCustomer(api);
+    await signIn(context, session);
+    await fillCart(context, api, [{ slug: 'coral-beaded-bracelet', quantity: 1 }]);
+    // The site loads (and keeps a copy of the account) before the address exists
+    await page.goto('/cart');
+    await expect(page.getByRole('button', { name: /Proceed to Checkout/ })).toBeVisible();
+    const added = await api.as(session.token).post('/addresses', {
+      label: 'home',
+      fullName: 'Late Saver',
+      phone: '9876505678',
+      addressLine1: '7 Fresh Lane',
+      city: 'Udaipur',
+      state: 'Rajasthan',
+      pincode: '313001',
+      isDefault: true,
+    });
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    // Moving within the site keeps that copy: checkout must read the addresses itself
+    await page.getByRole('button', { name: /Proceed to Checkout/ }).click();
+    await expect(page).toHaveURL(/\/checkout$/);
+    await expect(page.getByRole('radio', { name: /7 Fresh Lane/ })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByLabel('Full Name *')).toHaveCount(0);
   });
 
   test('an empty cart cannot check out', async ({ page, context, api }) => {

@@ -1,5 +1,3 @@
-'use client';
-
 import { Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -8,73 +6,37 @@ interface RatingProps {
   readonly max?: number;
   readonly size?: 'sm' | 'md' | 'lg';
   readonly showValue?: boolean;
-  readonly interactive?: boolean;
-  readonly onChange?: (rating: number) => void;
 }
 
-export function Rating({
-  value,
-  max = 5,
-  size = 'md',
-  showValue = false,
-  interactive = false,
-  onChange,
-}: RatingProps) {
-  const sizeClasses = {
-    sm: 'h-3 w-3',
-    md: 'h-4 w-4',
-    lg: 'h-5 w-5',
-  };
+const SIZE_CLASSES = {
+  sm: 'h-3.5 w-3.5',
+  md: 'h-4 w-4',
+  lg: 'h-5 w-5',
+} as const;
 
-  const handleClick = (rating: number) => {
-    if (interactive && onChange) {
-      onChange(rating);
-    }
-  };
-
+/**
+ * A star score to read, not to set (the review form has its own star buttons). Screen readers
+ * hear one sentence ("Rated 4.5 out of 5") instead of five unlabelled stars.
+ */
+export function Rating({ value, max = 5, size = 'md', showValue = false }: RatingProps) {
+  const score = Math.min(Math.max(Number(value) || 0, 0), max);
   return (
-    <div className="flex items-center gap-1">
-      {[...Array(max)].map((_, index) => {
-        const ratingValue = index + 1;
-        const isFilled = ratingValue <= Math.round(value);
-        const isPartiallyFilled = ratingValue === Math.ceil(value) && value % 1 !== 0;
-
+    <span className="inline-flex items-center gap-0.5" role="img" aria-label={`Rated ${score.toFixed(1)} out of ${max}`}>
+      {Array.from({ length: max }, (_, index) => {
+        // How much of this star is gold: 1 for a whole star, 0 for none, a part for the last one
+        const fill = Math.min(Math.max(score - index, 0), 1);
         return (
-          <button
-            key={index}
-            type="button"
-            onClick={() => handleClick(ratingValue)}
-            disabled={!interactive}
-            className={cn(
-              'relative',
-              interactive && 'cursor-pointer hover:scale-110 transition-transform',
-              !interactive && 'cursor-default'
+          <span key={index} className="relative inline-flex" aria-hidden="true">
+            <Star className={cn(SIZE_CLASSES[size], 'text-gilt-300')} strokeWidth={1.5} />
+            {fill > 0 && (
+              <span className="absolute inset-0 overflow-hidden" style={{ width: `${fill * 100}%` }}>
+                <Star className={cn(SIZE_CLASSES[size], 'fill-gilt-500 text-gilt-500')} strokeWidth={1.5} />
+              </span>
             )}
-            aria-label={`Rate ${ratingValue} out of ${max}`}
-          >
-            <Star
-              className={cn(
-                sizeClasses[size],
-                isFilled && 'fill-amber-400 text-gilt-500',
-                !isFilled && 'fill-gray-200 text-jade-200'
-              )}
-            />
-            {isPartiallyFilled && (
-              <div
-                className="absolute inset-0 overflow-hidden"
-                style={{ width: `${(value % 1) * 100}%` }}
-              >
-                <Star className={cn(sizeClasses[size], 'fill-amber-400 text-gilt-500')} />
-              </div>
-            )}
-          </button>
+          </span>
         );
       })}
-      {showValue && (
-        <span className="ml-1 text-sm text-ink-muted">
-          {value.toFixed(1)}
-        </span>
-      )}
-    </div>
+      {showValue && <span className="ml-1.5 text-sm text-ink-muted">{score.toFixed(1)}</span>}
+    </span>
   );
 }

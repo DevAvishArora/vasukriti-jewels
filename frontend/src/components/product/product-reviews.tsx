@@ -1,17 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { m, AnimatePresence } from 'framer-motion';
-import { ChevronDown, MessageSquare } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Star } from 'lucide-react';
 import { Rating } from '@/components/ui/rating';
 import { ReviewCard } from './review-card';
 import { ReviewForm } from './review-form';
 import { useAuthStore } from '@/store/auth-store';
 import axiosInstance from '@/lib/axios-instance';
-import { toast } from 'sonner';
 
 interface Review {
   _id: string;
@@ -35,236 +33,203 @@ interface Review {
   createdAt: string;
 }
 
-interface ProductReviewsProps {
-  readonly productId: string;
-  readonly averageRating?: number;
-  readonly totalReviews?: number;
+/** The score of every approved review of the piece (GET /reviews/product/:id `summary`). */
+interface ReviewSummary {
+  average: number;
+  count: number;
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
 }
 
-export function ProductReviews({ productId, averageRating = 0, totalReviews = 0 }: ProductReviewsProps) {
+interface ProductReviewsProps {
+  readonly productId: string;
+}
+
+const STARS = [5, 4, 3, 2, 1] as const;
+const EMPTY_SUMMARY: ReviewSummary = { average: 0, count: 0, distribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } };
+const PAGE_SIZE = 10;
+
+export function ProductReviews({ productId }: ProductReviewsProps) {
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState<ReviewSummary>(EMPTY_SUMMARY);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [loadingMore, setLoadingMore] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
-  const [ratingDistribution, setRatingDistribution] = useState<{ [key: number]: number }>({});
-  const [computedAverageRating, setComputedAverageRating] = useState(averageRating);
-  const [computedTotalReviews, setComputedTotalReviews] = useState(totalReviews);
   const { isAuthenticated } = useAuthStore();
-  // After logging in, the shopper comes back to this product to write the review
+  // After signing in, the shopper comes back to this product to write the review
   const pathname = usePathname();
 
-  useEffect(() => {
-    loadReviews();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [productId, page]);
-
-  const loadReviews = async () => {
-    try {
-      setLoading(true);
-      const response = await axiosInstance.get(`/reviews/product/${productId}?page=${page}&limit=10`);
+  const load = useCallback(
+    async (pageToLoad: number) => {
+      const response = await axiosInstance.get(`/reviews/product/${productId}`, {
+        params: { page: pageToLoad, limit: PAGE_SIZE },
+      });
       const data = response.data.data;
-
-      if (page === 1) {
-        setReviews(data.reviews);
-      } else {
-        setReviews((prev) => [...prev, ...data.reviews]);
-      }
-
+      setReviews((previous) => (pageToLoad === 1 ? data.reviews : [...previous, ...data.reviews]));
       setHasMore(data.pagination.current < data.pagination.pages);
+      setSummary(data.summary ?? EMPTY_SUMMARY);
+      setPage(pageToLoad);
+    },
+    [productId]
+  );
 
-      // Update total reviews count
-      if (data.pagination?.total !== undefined) {
-        setComputedTotalReviews(data.pagination.total);
-      }
+  const reload = useCallback(() => {
+    setStatus('loading');
+    load(1)
+      .then(() => setStatus('ready'))
+      .catch(() => setStatus('failed'));
+  }, [load]);
 
-      // Calculate rating distribution and average
-      const distribution: { [key: number]: number } = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
-      let totalRating = 0;
-      for (const review of data.reviews) {
-        distribution[review.rating] = (distribution[review.rating] || 0) + 1;
-        totalRating += review.rating;
-      }
-      setRatingDistribution(distribution);
-      
-      // Calculate average rating if we have reviews
-      if (data.reviews.length > 0 && averageRating === 0) {
-        setComputedAverageRating(totalRating / data.reviews.length);
-      }
-    } catch (error) {
-      console.error('Failed to load reviews:', error);
-      toast.error('Failed to load reviews');
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    let active = true;
+    load(1)
+      .then(() => active && setStatus('ready'))
+      .catch(() => active && setStatus('failed'));
+    return () => {
+      active = false;
+    };
+  }, [load]);
+
+  const loadMore = () => {
+    setLoadingMore(true);
+    load(page + 1)
+      .catch(() => {
+        // The reviews already shown stay, and the button stays to try again
+      })
+      .finally(() => setLoadingMore(false));
   };
 
   const handleReviewSubmitted = () => {
     setShowForm(false);
-    setPage(1);
-    loadReviews();
+    reload();
   };
 
-  const calculatePercentage = (rating: number) => {
-    if (computedTotalReviews === 0) return 0;
-    return Math.round(((ratingDistribution[rating] || 0) / computedTotalReviews) * 100);
-  };
+  let writeAction: React.ReactNode = null;
+  if (!isAuthenticated) {
+    writeAction = (
+      <Link href={`/login?redirect=${encodeURIComponent(pathname || '/')}`} className="sf-btn sf-btn-line sf-btn-sm">
+        Sign in to write a review
+      </Link>
+    );
+  } else if (!showForm) {
+    writeAction = (
+      <button type="button" onClick={() => setShowForm(true)} className="sf-btn sf-btn-jade sf-btn-sm">
+        Write a review
+      </button>
+    );
+  }
+
+  const form = (
+    <AnimatePresence>
+      {showForm && (
+        <m.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: 'auto' }}
+          exit={{ opacity: 0, height: 0 }}
+          className="overflow-hidden"
+        >
+          <div className="mx-auto mt-8 max-w-2xl border border-rule bg-paper p-6 text-left sm:p-8">
+            <h3 className="mb-5 font-display text-xl font-normal text-jade-800">Your review</h3>
+            <ReviewForm productId={productId} onSuccess={handleReviewSubmitted} onCancel={() => setShowForm(false)} />
+          </div>
+        </m.div>
+      )}
+    </AnimatePresence>
+  );
+
+  if (status === 'loading') {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4" aria-busy="true" aria-label="Loading reviews">
+        <div className="sf-skeleton h-24" />
+        <div className="sf-skeleton h-16" />
+      </div>
+    );
+  }
+
+  if (status === 'failed') {
+    return (
+      <div className="py-10 text-center">
+        <p className="text-ink-muted">The reviews could not be loaded.</p>
+        <button type="button" onClick={reload} className="sf-link mt-3">
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (summary.count === 0 && reviews.length === 0) {
+    return (
+      <div className="mx-auto max-w-xl py-6 text-center">
+        <div className="mb-4 flex justify-center gap-1.5" aria-hidden="true">
+          {STARS.map((star) => (
+            <Star key={star} className="h-5 w-5 text-gilt-300" strokeWidth={1.25} />
+          ))}
+        </div>
+        <h3 className="font-display text-2xl font-normal text-jade-800">No reviews yet</h3>
+        <p className="mx-auto mt-2 max-w-sm text-ink-muted">Have you worn this piece? Tell others how it looks and feels.</p>
+        <div className="mt-6">{writeAction}</div>
+        {form}
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-8">
-      {/* Rating Overview */}
-      <div className="bg-ivory p-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {/* Left: Overall Rating */}
-          <div className="text-center md:border-r border-rule">
-            <div className="text-5xl font-bold text-ink mb-2">
-              {computedAverageRating.toFixed(1)}
-            </div>
-            <Rating value={computedAverageRating} size="lg" />
-            <p className="text-ink-muted mt-2">
-              Based on {computedTotalReviews} {computedTotalReviews === 1 ? 'review' : 'reviews'}
-            </p>
+    <div>
+      <div className="grid items-center gap-8 border-y border-rule py-8 md:grid-cols-[auto_1fr_auto] md:gap-12">
+        <div className="text-center md:text-left">
+          <p className="font-display text-5xl leading-none text-jade-800">{summary.average.toFixed(1)}</p>
+          <div className="mt-3 flex justify-center md:justify-start">
+            <Rating value={summary.average} size="md" />
           </div>
-
-          {/* Right: Rating Breakdown */}
-          <div className="space-y-2">
-            {[5, 4, 3, 2, 1].map((rating) => (
-              <div key={rating} className="flex items-center gap-3">
-                <span className="text-sm text-ink-muted w-6">{rating}★</span>
-                <div className="flex-1 h-2 bg-ivory-deep rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-amber-400 transition-all duration-300"
-                    style={{ width: `${calculatePercentage(rating)}%` }}
-                  />
-                </div>
-                <span className="text-sm text-ink-muted w-10 text-right">
-                  {calculatePercentage(rating)}%
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Write Review Button */}
-      {isAuthenticated && !showForm && (
-        <div className="text-center">
-          <Button
-            onClick={() => setShowForm(true)}
-            className="bg-jade-800 hover:bg-jade-700"
-          >
-            <MessageSquare className="h-4 w-4 mr-2" />
-            Write a Review
-          </Button>
-        </div>
-      )}
-
-      {!isAuthenticated && (
-        <div className="text-center p-6 bg-ivory">
-          <p className="text-ink-muted">
-            Please{' '}
-            <Link
-              href={`/login?redirect=${encodeURIComponent(pathname || '/')}`}
-              className="text-gilt-700 hover:text-gilt-800 font-medium"
-            >
-              login
-            </Link>{' '}
-            to write a review
+          <p className="mt-2 text-sm text-ink-muted">
+            {summary.count} {summary.count === 1 ? 'review' : 'reviews'}
           </p>
         </div>
-      )}
 
-      {/* Review Form */}
-      <AnimatePresence>
-        {showForm && (
-          <m.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="bg-paper border border-rule p-6 overflow-hidden"
-          >
-            <h3 className="font-display font-normal text-jade-800 text-xl mb-4">
-              Write Your Review
-            </h3>
-            <ReviewForm
-              productId={productId}
-              onSuccess={handleReviewSubmitted}
-              onCancel={() => setShowForm(false)}
-            />
-          </m.div>
-        )}
-      </AnimatePresence>
-
-      {/* Reviews List */}
-      <div>
-        <h3 className="font-display font-normal text-jade-800 text-xl mb-6">
-          Customer Reviews
-        </h3>
-
-        {(() => {
-          if (loading && page === 1) {
+        <ul className="space-y-2" aria-label="Reviews by stars">
+          {STARS.map((star) => {
+            const count = summary.distribution[star] ?? 0;
+            const share = summary.count ? Math.round((count / summary.count) * 100) : 0;
             return (
-              <div className="space-y-6">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="border-b border-rule pb-6 animate-pulse">
-                    <div className="h-4 bg-ivory-deep w-1/4 mb-2" />
-                    <div className="h-4 bg-ivory-deep w-1/2 mb-4" />
-                    <div className="h-20 bg-ivory-deep" />
-                  </div>
-                ))}
-              </div>
+              <li key={star} className="flex items-center gap-3 text-sm">
+                <span className="flex w-8 items-center gap-1 text-ink-muted">
+                  {star}
+                  <Star className="h-3.5 w-3.5 fill-gilt-500 text-gilt-500" aria-hidden="true" />
+                </span>
+                <span className="h-1.5 flex-1 overflow-hidden bg-ivory-deep" aria-hidden="true">
+                  <span className="block h-full bg-gilt-500" style={{ width: `${share}%` }} />
+                </span>
+                <span className="w-8 text-right tabular-nums text-ink-muted">
+                  {count}
+                  <span className="sr-only">
+                    {' '}
+                    {count === 1 ? 'review' : 'reviews'} with {star} {star === 1 ? 'star' : 'stars'}
+                  </span>
+                </span>
+              </li>
             );
-          }
+          })}
+        </ul>
 
-          if (reviews.length === 0) {
-            return (
-              <div className="text-center py-12">
-                <MessageSquare className="h-16 w-16 text-jade-300 mx-auto mb-4" />
-                <h3 className="font-display font-normal text-jade-800 text-lg mb-2">
-                  No reviews yet
-                </h3>
-                <p className="text-ink-muted mb-6">
-                  Be the first to review this product!
-                </p>
-                {isAuthenticated && !showForm && (
-                  <Button
-                    onClick={() => setShowForm(true)}
-                    className="bg-jade-800 hover:bg-jade-700"
-                  >
-                    Write a Review
-                  </Button>
-                )}
-              </div>
-            );
-          }
-
-          return (
-            <div className="space-y-6">
-              {reviews.map((review) => (
-                <ReviewCard
-                  key={review._id}
-                  review={review}
-                  onHelpful={loadReviews}
-                />
-              ))}
-            </div>
-          );
-        })()}
-
-        {/* Load More Button */}
-        {hasMore && !loading && (
-          <div className="text-center mt-8">
-            <Button
-              onClick={() => setPage((p) => p + 1)}
-              variant="outline"
-              disabled={loading}
-            >
-              {loading ? 'Loading...' : 'Load More Reviews'}
-              <ChevronDown className="h-4 w-4 ml-2" />
-            </Button>
-          </div>
-        )}
+        <div className="text-center md:text-right">{writeAction}</div>
       </div>
+
+      {form}
+
+      <div className="mt-6">
+        {reviews.map((review) => (
+          <ReviewCard key={review._id} review={review} onHelpful={reload} />
+        ))}
+      </div>
+
+      {hasMore && (
+        <div className="mt-8 text-center">
+          <button type="button" onClick={loadMore} disabled={loadingMore} className="sf-btn sf-btn-line sf-btn-sm">
+            {loadingMore ? 'Loading…' : 'More reviews'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
