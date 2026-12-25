@@ -26,7 +26,7 @@ import { useCartStore } from '@/store/cart-store';
 import { useAuthStore } from '@/store/auth-store';
 import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios-instance';
-import { cartSubtotal } from '@/store/cart-store';
+import { cartCount, cartSubtotal } from '@/store/cart-store';
 import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { formatRupees, gstIncludedLine, priceOrder, codRefusal } from '@/lib/pricing';
 import { useStoreSettings } from '@/hooks/use-store-settings';
@@ -113,6 +113,8 @@ export default function CheckoutPage() {
 
   // Until the server answers, the same rules it prices with (GET /settings/public)
   const subtotal = cartSubtotal(items);
+  // Pieces, as the bag and the header badge count them (two of one piece is 2)
+  const pieceCount = cartCount(items);
   const estimate = priceOrder({ subtotal }, rules);
   const totals = quote ?? { ...estimate, couponCode: null };
   const codUnavailableReason = quote ? quote.cod.reason : codRefusal(estimate.totalAmount, rules);
@@ -560,7 +562,7 @@ export default function CheckoutPage() {
       {/* Phones: the summary comes after the form, so the total is named up here with a way to it */}
       <a href="#checkout-summary" className="mb-4 flex min-h-11 items-center justify-between border border-rule bg-paper px-4 text-sm lg:hidden">
         <span className="text-ink-muted">
-          {items.length} {items.length === 1 ? 'item' : 'items'} · <span className="sf-price text-base">{formatRupees(totals.totalAmount)}</span>
+          {pieceCount} {pieceCount === 1 ? 'piece' : 'pieces'} · <span className="sf-price text-base">{formatRupees(totals.totalAmount)}</span>
         </span>
         <span className="font-label text-xs uppercase tracking-[0.16em] text-jade-800">Order summary</span>
       </a>
@@ -875,7 +877,7 @@ export default function CheckoutPage() {
             <div className="space-y-3 border-t border-rule pt-6 text-[0.95rem]" data-testid="checkout-summary">
               <div className={summaryRow}>
                 <span className="text-ink-muted">
-                  Subtotal ({items.length} {items.length === 1 ? 'item' : 'items'})
+                  Subtotal ({pieceCount} {pieceCount === 1 ? 'piece' : 'pieces'})
                 </span>
                 <span className="tabular-nums" data-testid="summary-subtotal">{formatRupees(totals.subtotal)}</span>
               </div>

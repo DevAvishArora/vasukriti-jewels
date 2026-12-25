@@ -458,13 +458,17 @@ html:has(.sf) {
   .sf-btn:active:not(:disabled) { transform: translateY(1px); }
   .sf-btn:disabled { cursor: not-allowed; opacity: 0.45; }
   .sf-btn-gilt { background: var(--color-gilt-500); color: var(--color-jade-900); }
-  .sf-btn-gilt:hover:not(:disabled) { background: var(--color-gilt-300); box-shadow: 0 10px 24px -14px rgb(6 28 21 / 0.7); }
   .sf-btn-jade { background: var(--color-jade-800); color: var(--color-ivory); }
-  .sf-btn-jade:hover:not(:disabled) { background: var(--color-jade-700); box-shadow: 0 12px 26px -16px rgb(6 28 21 / 0.8); }
   .sf-btn-line { border-color: var(--color-jade-800); color: var(--color-jade-800); background: transparent; }
-  .sf-btn-line:hover:not(:disabled) { background: var(--color-jade-800); color: var(--color-ivory); }
   .sf-btn-line-gilt { border-color: var(--color-gilt-500); color: var(--color-gilt-300); background: transparent; }
-  .sf-btn-line-gilt:hover:not(:disabled) { background: var(--color-gilt-500); color: var(--color-jade-900); }
+  /* Hover colours only where a pointer can hover: on a phone a tapped button would otherwise
+     stay filled, so an outline button (Cancel, Back) would look like the main action */
+  @media (hover: hover) {
+    .sf-btn-gilt:hover:not(:disabled) { background: var(--color-gilt-300); box-shadow: 0 10px 24px -14px rgb(6 28 21 / 0.7); }
+    .sf-btn-jade:hover:not(:disabled) { background: var(--color-jade-700); box-shadow: 0 12px 26px -16px rgb(6 28 21 / 0.8); }
+    .sf-btn-line:hover:not(:disabled) { background: var(--color-jade-800); color: var(--color-ivory); }
+    .sf-btn-line-gilt:hover:not(:disabled) { background: var(--color-gilt-500); color: var(--color-jade-900); }
+  }
   .sf-btn-sm { min-height: 44px; padding: 0.55rem 1.2rem; font-size: 0.75rem; }
   .sf-link {
     display: inline-block;
