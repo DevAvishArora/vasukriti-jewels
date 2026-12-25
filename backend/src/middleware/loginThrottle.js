@@ -13,8 +13,9 @@
  *       lookup, unless it carries a one-time code: the owner asks for one (POST
  *       /auth/login-code), we email it, and the correct password together with the code signs
  *       them in (authController). An attacker without the inbox cannot pass; each code expires in
- *       10 minutes and allows 5 tries, and at most PAUSED_CODE_ATTEMPT_LIMIT (10) attempts with a
- *       code are accepted per email during the pause. A successful login, password reset or
+ *       10 minutes and allows 5 tries with the right password. The submitted code is checked
+ *       first: wrong codes (at most PAUSED_CODE_ATTEMPT_LIMIT, 10, per email during the pause, then
+ *       the pause answer) never spend the right code's tries, so junk cannot lock the owner out. A successful login, password reset or
  *       Google sign-in clears the counts.
  *
  * No queues, no device tokens. Memory is bounded: when the table is full, entries that are idle
@@ -25,7 +26,7 @@
 
 const WINDOW_MS = 15 * 60 * 1000;
 const ACCOUNT_FAILURE_LIMIT = 20;
-/** Code-bearing attempts allowed per email during a pause, beyond which the pause answer is given. */
+/** Wrong codes accepted per email during a pause; past this a wrong code gets the pause answer. */
 const PAUSED_CODE_ATTEMPT_LIMIT = 10;
 const MAX_TRACKED_ACCOUNTS = 10000;
 
@@ -96,13 +97,11 @@ const throttleLogin = (req, res, next) => {
   const entry = entryFor(key);
 
   if (entry.failures + entry.inflight >= ACCOUNT_FAILURE_LIMIT) {
-    // Code-bearing attempts are capped too, with the same answer, so the pause cannot be used
-    // to keep guessing passwords behind made-up codes
-    if (!hasCode(req.body) || entry.codeAttempts >= PAUSED_CODE_ATTEMPT_LIMIT) {
+    if (!hasCode(req.body)) {
       return res.status(429).json({ success: false, code: 'LOGIN_PAUSED', message: PAUSED_MESSAGE });
     }
-    entry.codeAttempts += 1;
-    // The emailed code, with its own attempt limit, is what guards these
+    // The emailed code is what guards these: the controller checks it first, and wrong codes are
+    // capped (registerWrongLoginCode) without touching the right code's tries
     req.loginCodeRequired = true;
     return next();
   }
@@ -121,6 +120,16 @@ const throttleLogin = (req, res, next) => {
   return next();
 };
 
+/**
+ * Counts a wrong code submitted during a pause.
+ * @returns {boolean} true when the email is past PAUSED_CODE_ATTEMPT_LIMIT wrong codes
+ */
+const registerWrongLoginCode = (email) => {
+  const entry = entryFor(accountKey(email));
+  entry.codeAttempts += 1;
+  return entry.codeAttempts > PAUSED_CODE_ATTEMPT_LIMIT;
+};
+
 /** Forgets everything. Tests call it between cases. */
 const resetLoginThrottle = () => accounts.clear();
 
@@ -129,6 +138,7 @@ module.exports = {
   PAUSED_CODE_ATTEMPT_LIMIT,
   PAUSED_MESSAGE,
   throttleLogin,
+  registerWrongLoginCode,
   clearLoginFailures,
   resetLoginThrottle,
 };

@@ -19,7 +19,7 @@ const accountEmailFor = (identity) => {
   const domain = identity.email.split('@')[1];
   return domain === 'gmail.com' || domain === 'googlemail.com' ? normalizeEmail(identity.email) : identity.email;
 };
-const { clearLoginFailures } = require('../middleware/loginThrottle');
+const { clearLoginFailures, registerWrongLoginCode, PAUSED_MESSAGE } = require('../middleware/loginThrottle');
 const {
   createSession,
   rotateRefreshToken,
@@ -104,6 +104,21 @@ const tryLoginCode = async (userId, code) => {
   const received = Buffer.from(hashLoginCode(userId, code), 'hex');
   if (expected.length !== received.length || !crypto.timingSafeEqual(expected, received)) return null;
   return tried.loginCodeHash;
+};
+
+/** True when `code` is the account's live emailed code (unexpired, tries left). Spends nothing. */
+const codeMatchesLive = async (userId, code) => {
+  const stored = await User.findOne({
+    _id: userId,
+    loginCodeExpires: { $gt: new Date() },
+    loginCodeAttempts: { $lt: LOGIN_CODE_MAX_ATTEMPTS },
+  })
+    .select('+loginCodeHash')
+    .lean();
+  if (!stored?.loginCodeHash) return false;
+  const expected = Buffer.from(stored.loginCodeHash, 'hex');
+  const received = Buffer.from(hashLoginCode(userId, code), 'hex');
+  return expected.length === received.length && crypto.timingSafeEqual(expected, received);
 };
 
 /**
@@ -254,15 +269,23 @@ const login = async (req, res, next) => {
       ? await user.matchPassword(password)
       : (await bcrypt.compare(password, await dummyHash()), false);
     // While password sign-in is paused, the emailed one-time code is needed as well
-    // A try of the code is spent only when the password matched; otherwise a read of the same
-    // size is made, so neither the answer nor its timing tells whether the password was right
+    // During a pause the submitted code is checked first, without spending anything. A code that
+    // is not the live emailed one counts against the pause's cap of wrong codes (and past it gets
+    // the pause answer), so junk codes cannot use up the owner's tries. With the right code the
+    // password decides as usual; a try of the code is spent only when the password matched,
+    // otherwise a call of the same shape is made, so timing does not tell the password was right.
     let codeOk = true;
     if (req.loginCodeRequired) {
-      if (user && isPasswordMatch) {
+      if (!user || !(await codeMatchesLive(user._id, req.body.code))) {
+        if (registerWrongLoginCode(email)) {
+          return res.status(429).json({ success: false, code: 'LOGIN_PAUSED', message: PAUSED_MESSAGE });
+        }
+        codeOk = false;
+      } else if (isPasswordMatch) {
         const codeHash = await tryLoginCode(user._id, req.body.code);
         codeOk = Boolean(codeHash) && (await useLoginCode(user._id, codeHash));
       } else {
-        await mirrorCodeTry(user?._id);
+        await mirrorCodeTry(user._id);
         codeOk = false;
       }
     }
@@ -600,26 +623,40 @@ const resetPassword = async (req, res, next) => {
     // The link proves the inbox it was sent to. Only if that is still the account's address does
     // the reset verify the email too (an email change since then clears the token anyway).
     const linkReachedCurrentEmail = Boolean(user.resetPasswordEmail) && user.resetPasswordEmail === user.email;
-    user.password = newPassword;
-    user.resetPasswordToken = undefined;
-    user.resetPasswordExpires = undefined;
-    user.resetPasswordEmail = undefined;
+    const now = new Date();
+    const set = { password: await bcrypt.hash(newPassword, User.bcryptRounds()), sessionsValidAfter: now };
+    const unset = { resetPasswordToken: 1, resetPasswordExpires: 1, resetPasswordEmail: 1 };
     // A Google link stays only for an address Google is the authority for (Gmail); for any
     // other address the reset, not Google, is what proves the owner now
-    if (!googleOwnsAddress({ email: user.email, hd: '' })) user.googleId = undefined;
-    if (linkReachedCurrentEmail && !user.isVerified) {
-      // The account was never verified: whoever made it may not be this inbox's owner, so what
-      // they planted does not carry over to the owner who has just proved the address
-      user.addresses = [];
-      user.wishlist = [];
-      for (const path of Object.keys(PLANTED_DETAILS_UNSET)) user.set(path, undefined);
-    }
+    if (!googleOwnsAddress({ email: user.email, hd: '' })) unset.googleId = 1;
     if (linkReachedCurrentEmail) {
-      user.isVerified = true;
-      user.verificationToken = undefined;
-      user.verificationTokenExpires = undefined;
+      set.isVerified = true;
+      unset.verificationToken = 1;
+      unset.verificationTokenExpires = 1;
+      if (!user.isVerified) {
+        // The account was never verified: whoever made it may not be this inbox's owner, so what
+        // they planted does not carry over to the owner who has just proved the address
+        set.addresses = [];
+        set.wishlist = [];
+        Object.assign(unset, PLANTED_DETAILS_UNSET);
+      }
     }
-    await user.save();
+    // One conditional write: nothing applies if the email, the verified state or the token
+    // changed since they were read (an email change in another request, a second reset)
+    const written = await User.updateOne(
+      {
+        _id: user._id,
+        email: user.email,
+        isVerified: user.isVerified,
+        resetPasswordToken: hashedToken,
+        resetPasswordExpires: { $gt: now },
+      },
+      { $set: set, $unset: unset }
+    );
+    if (written.modifiedCount !== 1) {
+      res.status(400);
+      throw new Error('Invalid or expired reset token');
+    }
     clearLoginFailures(user.email);
 
     // Whoever knew the old password is signed out everywhere
@@ -653,10 +690,16 @@ const verifyEmail = async (req, res, next) => {
       throw new Error('Invalid or expired verification token');
     }
 
-    user.isVerified = true;
-    user.verificationToken = undefined;
-    user.verificationTokenExpires = undefined;
-    await user.save();
+    // Conditional on the token and the address it was sent for: an email change in between
+    // (which issues a new token) leaves the account unverified
+    const verified = await User.updateOne(
+      { _id: user._id, email: user.email, verificationToken: hashedToken, verificationTokenExpires: { $gt: new Date() } },
+      { $set: { isVerified: true }, $unset: { verificationToken: 1, verificationTokenExpires: 1 } }
+    );
+    if (verified.modifiedCount !== 1) {
+      res.status(400);
+      throw new Error('Invalid or expired verification token');
+    }
 
     logger.info(`Email verified for user ${user._id}`);
 
