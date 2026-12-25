@@ -19,6 +19,11 @@
  * first-order or welcome-only coupon type in the shop: guests may use any coupon a signed-in
  * customer may, under the same per-customer limit.
  *
+ * Delivery: with Shiprocket set up, the PIN code must have a courier, and a COD order a courier that
+ * takes COD (utils/deliveryCheck.js deliveryRefusal, as for signed-in orders); when Shiprocket
+ * cannot be reached the order goes through. The private link shows tracking as customerTracking
+ * (utils/shipments.js): courier, AWB, link and scans, never the shipment record.
+ *
  * Accounts: a guest may use an email that has an account; nothing in any answer says so, and the
  * order joins that account only once the account has proved the email (utils/guestOrders.js).
  *

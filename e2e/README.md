@@ -20,7 +20,11 @@ npx playwright show-report        # after a run
 1. `stack/backend.js` starts MongoDB in memory, seeds it through the backend's own models
    (`stack/seed.js`) and starts the API on a free port (5055 if free) with `NODE_ENV=development`,
    `AUTO_VERIFY_EMAIL=true` and dummy JWT, Razorpay and Cloudinary secrets. No `.env` file is read.
-2. `next build` runs with `NEXT_PUBLIC_API_URL` pointing at that API, then `next start`
+2. A second backend (`stack/backend.js` with `E2E_SHIPROCKET_MODE=1`, on 5056 if free): the same
+   app on the same database, with Shiprocket set up against the backend tests' fake Shiprocket
+   (`backend/test/helpers/fakeShiprocket.js`). Only `shiprocket.spec.ts` uses it; every other spec
+   runs against the first backend, where Shiprocket is not set up.
+3. `next build` runs with `NEXT_PUBLIC_API_URL` pointing at the first API, then `next start`
    (3055 if free). It builds every time: the storefront pages are rendered on the server with the
    seeded data, and each run seeds new ids, so an earlier build (or Next's data cache, which the
    stack clears) would show records that no longer exist.
@@ -49,6 +53,11 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
   `window.Razorpay` themselves (`checkout-online.spec.ts`), so the real script never loads.
 - **Blocked hosts**: every test aborts requests to `onrender.com`, `vasukriti.store` and
   `checkout.razorpay.com`.
+- **Shiprocket**: never reached. The first backend has no Shiprocket settings (the shop as
+  before); the second answers every Shiprocket call with the fake, and `shiprocket.spec.ts` sends
+  the browser's API calls there (`viaShiprocket`: `page.route` with a changed URL). Its PIN codes:
+  194101 has no courier, 799001 no cash on delivery, 560100 a low wallet on the first booking. The
+  tests send tracking updates to its webhook with the run's dummy token (`E2E_SHIPROCKET_WEBHOOK_TOKEN`).
 - **Address lookups**: the backend runs with `LOCATION_LOOKUP=off`, so it never calls India Post
   or OpenStreetMap: `/api/location/*` answers 503, as when those services are down. Tests that
   need an answer stub the browser's call to `/api/location/...` (`journey.spec.ts`).
@@ -92,6 +101,7 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
 | `overlays` | the bag drawer, search dialog and phone menu answer the tap within 100 ms (painted within 200, open within 450); their shells when the code has not arrived; reduced motion |
 | `responsive` | every storefront page at 320, 768 (phone project), 1024 and 1920 px (desktop project): no sideways scrolling, main content visible, main button not covered |
 | `journey` | the UX pass: the "Added to your bag" panel (persistent, View bag, Checkout, from a card, stock limits), the phone buy bar and checkout bar, the full-screen photo viewer (fits the screen, no page scroll, click, wheel, double-tap, pinch, swipe, keyboard, focus), phone numbers with a country code (+91 default, an international one, pasted numbers), email checks, PIN code autofill (stubbed) and the lookup being down, "use my current location" (geolocation mocked; the point sent in a POST body), the checkout keeping a new address, no overflow at 360 to 430 px |
+| `shiprocket` | without Shiprocket: Settings dates, no PIN check, COD at checkout, the admin's "not set up" note and manual tracking, no sync button; with it (second backend): the product page PIN check (dates and COD, no COD, not delivered, remembered), checkout stopping a PIN no courier serves and turning COD off where none, the admin panel (create, couriers, book, AWB, label and manifest links, a tracking update, Refresh all), a failed booking and booking again, cancelling the shipment after an in-page confirmation, and tracking on the signed-in order page and the guest private link |
 | `accessibility` | axe-core WCAG 2.1 A/AA on key pages, keyboard use of header, cart drawer, cart and a whole checkout |
 
 The scenarios these cover, with the expected result of each, are listed in [TEST-PLAN.md](TEST-PLAN.md).

@@ -35,6 +35,11 @@ const EXTRA = [
   { file: 'guest-checkout.test.js', test: 'emails a new working link when the email and order number match', method: 'POST', url: '/api/guest/orders/find' },
   { file: 'guest-checkout.test.js', test: 'marks a guest order paid on a valid signature', method: 'POST', url: '/api/guest/payment/verify' },
   { file: 'guest-checkout.test.js', test: "refuses a forged signature, another Razorpay order", method: 'POST', url: '/api/guest/payment/verify', kind: 'failure' },
+  // shiprocket.test.js reaches the tracking webhook through webhook()
+  { file: 'shiprocket.test.js', test: 'moves the order picked up → shipped → out for delivery → delivered', method: 'POST', url: '/api/shipping/webhook' },
+  { file: 'shiprocket.test.js', test: 'is idempotent and ignores an older update arriving after a newer one', method: 'POST', url: '/api/shipping/webhook' },
+  { file: 'shiprocket.test.js', test: 'answers 200 to an unknown AWB', method: 'POST', url: '/api/shipping/webhook' },
+  { file: 'shiprocket.test.js', test: 'the webhook answers 404 while no token is set', method: 'POST', url: '/api/shipping/webhook', kind: 'failure' },
   // signup() in routes-auth.test.js posts to /api/auth/register
   { file: 'routes-auth.test.js', test: 'registers an unverified customer with tokens, then logs in and reads /me', method: 'POST', url: '/api/auth/register' },
   { file: 'routes-auth.test.js', test: 'refuses a duplicate email, a short password, a missing name and a bad phone with 400', method: 'POST', url: '/api/auth/register', kind: 'failure' },

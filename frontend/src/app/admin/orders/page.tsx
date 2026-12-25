@@ -19,6 +19,7 @@ import {
   formatINR,
 } from '@/components/admin/kit';
 import { DataTable, type Column } from '@/components/admin/data-table';
+import { SyncShipmentsButton } from '@/components/admin/sync-shipments-button';
 
 interface Order {
   _id: string;
@@ -157,7 +158,11 @@ export default function OrdersPage() {
 
   return (
     <div>
-      <PageHeader title="Orders" description="Every order, newest first. Open one to move it along, add tracking or see what was bought." />
+      <PageHeader
+        title="Orders"
+        description="Every order, newest first. Open one to move it along, add tracking or see what was bought."
+        actions={<SyncShipmentsButton />}
+      />
 
       <section className="adm-panel">
         <FilterBar>

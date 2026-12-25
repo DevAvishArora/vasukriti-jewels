@@ -103,6 +103,12 @@ in `frontend/test/`. A scenario with no automated test says why. The admin panel
 | Checkout | Email not verified | Asked to verify; Place Order disabled | e2e: checkout-cod |
 | Checkout | COD turned off or out of range | COD refused with the reason | backend: quote, orders |
 | Thank-you | After ordering | Order number, total adds up, bag emptied | e2e: checkout-cod |
+| Delivery | Shiprocket not set up | Product page shows the Settings dates and no PIN check; checkout shows no delivery line; orders to any PIN code are taken; admin says shipping is not set up and manual tracking still ships | e2e: shiprocket, backend: shiprocket |
+| Delivery | PIN check on the product page | Dates from the couriers plus the packing days, COD available or not, or "we do not deliver to this PIN code yet"; the last PIN is checked again on the next visit | e2e: shiprocket, backend: shiprocket |
+| Delivery | PIN no courier serves | Checkout stops with Change address; Review and Place order stay disabled; the server refuses the order (signed-in and guest) before taking stock | e2e: shiprocket, backend: shiprocket |
+| Delivery | PIN without COD | COD shows the reason and cannot be reviewed; online payment works; the server refuses a COD order there | e2e: shiprocket, backend: shiprocket |
+| Delivery | Shiprocket down | The Settings window stands in; the order is taken (fails open) and a warning logged | backend: shiprocket |
+| Tracking | Order pages (account and guest link) | Before shipping a plain sentence; then courier, tracking number, courier link, expected date and scans in the shop's own words (never the courier's notes) | e2e: shiprocket, backend: shiprocket |
 
 ## Account
 

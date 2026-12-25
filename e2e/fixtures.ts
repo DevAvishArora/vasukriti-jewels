@@ -15,6 +15,8 @@ const PUBLIC_IMAGES = path.resolve(__dirname, '../frontend/public/images');
 
 export const BASE_URL = () => process.env.E2E_BASE_URL as string;
 export const API_URL = () => process.env.E2E_API_URL as string;
+/** The second backend: the same shop with Shiprocket set up against a fake Shiprocket (stack/backend.js). */
+export const SHIPROCKET_API_URL = () => process.env.E2E_SHIPROCKET_API_URL as string;
 
 export interface SeededProduct {
   id: string;
@@ -82,15 +84,22 @@ export interface ApiResponse<T = any> {
 export class Api {
   constructor(
     public ip: string,
-    public token?: string
+    public token?: string,
+    /** Another backend's API (SHIPROCKET_API_URL); the first backend's by default. */
+    public base?: string
   ) {}
 
   as(token: string) {
-    return new Api(this.ip, token);
+    return new Api(this.ip, token, this.base);
+  }
+
+  /** The same client, talking to the Shiprocket backend. */
+  onShiprocket() {
+    return new Api(this.ip, this.token, SHIPROCKET_API_URL());
   }
 
   async call<T = any>(method: string, path: string, body?: unknown): Promise<ApiResponse<T>> {
-    const res = await fetch(`${API_URL()}${path}`, {
+    const res = await fetch(`${this.base ?? API_URL()}${path}`, {
       method,
       headers: {
         'Content-Type': 'application/json',

@@ -96,11 +96,13 @@ test.describe('security', () => {
     await page.goto('/admin/settings');
     await expect(page.getByRole('tab', { name: 'Email' })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Payment' }).click();
-    await expect(page.getByText('Payment and email keys are set on the server (Render), not here.')).toBeVisible();
+    await expect(page.getByText('These keys are set on the server (Render), not here.')).toBeVisible();
     const status = page.getByTestId('server-key-status');
     // The e2e backend runs with dummy Razorpay and mail keys, and no Google client id
     await expect(status.getByRole('listitem').filter({ hasText: 'Online payment (Razorpay)' })).toContainText('Configured');
     await expect(status.getByRole('listitem').filter({ hasText: 'Sign in with Google' })).toContainText('Not configured');
+    // and without Shiprocket (the second, Shiprocket backend is used only by shiprocket.spec.ts)
+    await expect(status.getByRole('listitem').filter({ hasText: 'Shipping (Shiprocket)' })).toContainText('Not configured');
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await expect(page.getByLabel(/Key Secret|Key ID|Secret Key|Publishable Key/)).toHaveCount(0);
     expect(await page.content()).not.toContain(secret);

@@ -5,6 +5,13 @@
  * this does not use). Mail is replaced by a transport that never sends. Passwords for the seeded
  * admin, staff and customer arrive in the environment from stack.js and are never printed.
  * When ready it prints one line: `E2E_BACKEND_READY <json>` with the seeded ids.
+ *
+ * With E2E_SHIPROCKET_MODE=1 it is the second backend: the same app with Shiprocket set up
+ * (dummy SHIPROCKET_* values) against the fake Shiprocket of the backend tests
+ * (backend/test/helpers/fakeShiprocket.js), on the FIRST backend's database (E2E_MONGO_URI), not
+ * seeded. Specs that need Shiprocket send the browser's API calls here (shiprocket.spec.ts); every
+ * other spec talks to the first backend, where Shiprocket is not set up. The real Shiprocket is
+ * never reached: its fetch is the fake's.
  */
 const path = require('node:path');
 
@@ -39,6 +46,26 @@ Object.assign(process.env, {
   LOG_LEVEL: 'warn',
 });
 for (const key of ['MONGODB_URI', 'SENDGRID_API_KEY', 'EMAIL_FROM', 'GOOGLE_CLIENT_ID']) delete process.env[key];
+for (const key of Object.keys(process.env)) if (key.startsWith('SHIPROCKET_')) delete process.env[key];
+
+const SHIPROCKET_MODE = process.env.E2E_SHIPROCKET_MODE === '1';
+if (SHIPROCKET_MODE) {
+  Object.assign(process.env, {
+    SHIPROCKET_EMAIL: 'api-user@shop.e2e.test',
+    SHIPROCKET_PASSWORD: 'e2e-dummy-shiprocket-password',
+    SHIPROCKET_PICKUP_LOCATION: 'E2E Workshop',
+    SHIPROCKET_PICKUP_PINCODE: '302001',
+    SHIPROCKET_WEBHOOK_TOKEN: process.env.E2E_SHIPROCKET_WEBHOOK_TOKEN,
+  });
+}
+
+/** The fake Shiprocket answers every Shiprocket call of the second backend. */
+const installFakeShiprocket = () => {
+  const { createFakeShiprocket } = require(path.join(BACKEND, 'test/helpers/fakeShiprocket'));
+  const { setShiprocketFetch } = require(path.join(BACKEND, 'src/utils/shiprocket'));
+  const fake = createFakeShiprocket({ email: process.env.SHIPROCKET_EMAIL, password: process.env.SHIPROCKET_PASSWORD });
+  setShiprocketFetch(fake.fetch);
+};
 
 /**
  * Cloudinary and Razorpay never see a request. An upload "stores" the file and answers with one of
@@ -102,8 +129,10 @@ const main = async () => {
   const { MongoMemoryServer } = fromBackend('mongodb-memory-server');
   const mongoose = fromBackend('mongoose');
 
-  const mongod = await MongoMemoryServer.create();
-  await mongoose.connect(mongod.getUri(), { dbName: 'vasukriti-e2e' });
+  // The Shiprocket backend shares the first backend's database
+  const mongod = SHIPROCKET_MODE ? null : await MongoMemoryServer.create();
+  const mongoUri = SHIPROCKET_MODE ? process.env.E2E_MONGO_URI : mongod.getUri();
+  await mongoose.connect(mongoUri, { dbName: 'vasukriti-e2e' });
 
   // A transport that never sends: mail is kept in memory, and tests read it from the mailbox below
   const transporter = require(path.join(BACKEND, 'src/config/email'));
@@ -112,28 +141,34 @@ const main = async () => {
     mailbox.push({ to: String(mail.to), subject: mail.subject, html: mail.html || '', text: mail.text || '', at: Date.now() });
     return { messageId: `e2e-${mailbox.length}` };
   };
-  startMailbox(mailbox);
+  if (!SHIPROCKET_MODE) startMailbox(mailbox);
 
   installThirdPartyStubs();
+  if (SHIPROCKET_MODE) installFakeShiprocket();
 
   const app = require(path.join(BACKEND, 'src/app'));
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
 
-  const { seed } = require('./seed');
-  const seeded = await seed({
-    adminPassword: process.env.E2E_ADMIN_PASSWORD,
-    staffPassword: process.env.E2E_STAFF_PASSWORD,
-    customerPassword: process.env.E2E_CUSTOMER_PASSWORD,
-  });
+  let seeded = {};
+  if (!SHIPROCKET_MODE) {
+    const { seed } = require('./seed');
+    seeded = await seed({
+      adminPassword: process.env.E2E_ADMIN_PASSWORD,
+      staffPassword: process.env.E2E_STAFF_PASSWORD,
+      customerPassword: process.env.E2E_CUSTOMER_PASSWORD,
+    });
+  }
 
   const server = app.listen(port, '127.0.0.1', () => {
+    // The database address, for the Shiprocket backend (in memory, this machine only)
+    if (!SHIPROCKET_MODE) process.stdout.write(`E2E_MONGO_URI ${mongoUri}\n`);
     process.stdout.write(`E2E_BACKEND_READY ${JSON.stringify(seeded)}\n`);
   });
 
   const stop = async () => {
     server.close();
     await mongoose.disconnect().catch(() => {});
-    await mongod.stop().catch(() => {});
+    if (mongod) await mongod.stop().catch(() => {});
     process.exit(0);
   };
   process.on('SIGINT', stop);

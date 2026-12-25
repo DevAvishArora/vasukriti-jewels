@@ -2,7 +2,9 @@
  * Starts and stops the whole shop for the end-to-end tests:
  *   1. the backend (stack/backend.js) on an in-memory MongoDB, seeded, with mail, Cloudinary and
  *      Razorpay replaced by stubs;
- *   2. the frontend: `next build` pointed at that backend, then `next start`.
+ *   2. a second backend with Shiprocket set up against a fake Shiprocket, on the same database
+ *      (stack/backend.js, E2E_SHIPROCKET_MODE): shiprocket.spec.ts points the browser at it;
+ *   3. the frontend: `next build` pointed at the first backend, then `next start`.
  *
  * Passwords for the seeded admin, staff and customer are generated per run and handed to the
  * tests through process.env; they are never written to disk or printed.
@@ -58,29 +60,32 @@ const logStream = (name) => {
   return fs.createWriteStream(path.join(LOG_DIR, `${name}.log`));
 };
 
-const startBackend = (env) =>
+const startBackend = (env, name = 'backend') =>
   new Promise((resolve, reject) => {
-    const log = logStream('backend');
+    const log = logStream(name);
     const child = spawn(process.execPath, [path.join(__dirname, 'backend.js')], {
       env,
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     });
     let buffered = '';
-    const timer = setTimeout(() => reject(new Error('backend did not start within 120 s (see test-results/stack-logs/backend.log)')), 120_000);
+    let mongoUri = null;
+    const timer = setTimeout(() => reject(new Error(`${name} did not start within 120 s (see test-results/stack-logs/${name}.log)`)), 120_000);
     child.stdout.on('data', (chunk) => {
       log.write(chunk);
       buffered += chunk.toString();
+      const uriLine = buffered.split('\n').find((l) => l.startsWith('E2E_MONGO_URI '));
+      if (uriLine) mongoUri = uriLine.slice('E2E_MONGO_URI '.length).trim();
       const line = buffered.split('\n').find((l) => l.startsWith('E2E_BACKEND_READY '));
       if (line) {
         clearTimeout(timer);
         buffered = '';
-        resolve({ child, seeded: JSON.parse(line.slice('E2E_BACKEND_READY '.length)) });
+        resolve({ child, mongoUri, seeded: JSON.parse(line.slice('E2E_BACKEND_READY '.length)) });
       }
     });
     child.stderr.on('data', (chunk) => log.write(chunk));
     child.once('exit', (code) => {
       clearTimeout(timer);
-      reject(new Error(`backend exited with code ${code} (see test-results/stack-logs/backend.log)`));
+      reject(new Error(`${name} exited with code ${code} (see test-results/stack-logs/${name}.log)`));
     });
   });
 
@@ -132,9 +137,13 @@ const startStack = async () => {
   const apiPort = Number(process.env.E2E_API_PORT) || (await pickPort(5055));
   const webPort = Number(process.env.E2E_WEB_PORT) || (await pickPort(3055));
   const mailboxPort = await freePort();
+  const shiprocketPort = Number(process.env.E2E_SHIPROCKET_API_PORT) || (await pickPort(5056));
+  // A dummy token for the fake Shiprocket's webhook, new each run (not a secret: nothing real)
+  const shiprocketWebhookToken = `e2e-webhook-${crypto.randomBytes(18).toString('hex')}`;
   // localhost, not 127.0.0.1: the backend's CORS list and the cookies use that origin
   const baseUrl = `http://localhost:${webPort}`;
   const apiUrl = `http://localhost:${apiPort}/api`;
+  const shiprocketApiUrl = `http://localhost:${shiprocketPort}/api`;
 
   const secrets = {
     E2E_ADMIN_PASSWORD: process.env.E2E_ADMIN_PASSWORD || newPassword(),
@@ -144,12 +153,13 @@ const startStack = async () => {
 
   const backendEnv = { ...process.env, ...secrets, E2E_API_PORT: String(apiPort), E2E_BASE_URL: baseUrl, E2E_MAILBOX_PORT: String(mailboxPort) };
   const startedBackend = Date.now();
-  const { child: backend, seeded } = await startBackend(backendEnv);
+  const { child: backend, seeded, mongoUri } = await startBackend(backendEnv);
   process.stdout.write(`[e2e] backend ready on ${apiUrl} in ${Math.round((Date.now() - startedBackend) / 1000)} s\n`);
 
   let frontend;
+  let shiprocketBackend;
   const stop = async () => {
-    for (const child of [frontend, backend]) {
+    for (const child of [frontend, shiprocketBackend, backend]) {
       if (child && child.exitCode === null) {
         child.kill('SIGTERM');
         await new Promise((r) => {
@@ -168,10 +178,22 @@ const startStack = async () => {
 
   // However this process ends, its servers end with it
   process.once('exit', () => {
-    for (const child of [frontend, backend]) if (child && child.exitCode === null) child.kill('SIGKILL');
+    for (const child of [frontend, shiprocketBackend, backend]) if (child && child.exitCode === null) child.kill('SIGKILL');
   });
 
   try {
+    ({ child: shiprocketBackend } = await startBackend(
+      {
+        ...backendEnv,
+        E2E_API_PORT: String(shiprocketPort),
+        E2E_SHIPROCKET_MODE: '1',
+        E2E_MONGO_URI: mongoUri,
+        E2E_SHIPROCKET_WEBHOOK_TOKEN: shiprocketWebhookToken,
+        E2E_MAILBOX_PORT: '',
+      },
+      'backend-shiprocket'
+    ));
+    process.stdout.write(`[e2e] Shiprocket backend ready on ${shiprocketApiUrl}\n`);
     buildFrontend(apiUrl);
     frontend = await startFrontend(webPort);
     await waitForHttp(`${baseUrl}/`, 60_000);
@@ -185,6 +207,8 @@ const startStack = async () => {
     env: {
       E2E_BASE_URL: baseUrl,
       E2E_API_URL: apiUrl,
+      E2E_SHIPROCKET_API_URL: shiprocketApiUrl,
+      E2E_SHIPROCKET_WEBHOOK_TOKEN: shiprocketWebhookToken,
       E2E_MAILBOX_URL: `http://127.0.0.1:${mailboxPort}/mail`,
       E2E_SEED: JSON.stringify(seeded),
       E2E_ADMIN_EMAIL: 'admin@shop.e2e.test',
