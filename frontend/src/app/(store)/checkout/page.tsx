@@ -557,6 +557,14 @@ export default function CheckoutPage() {
         })}
       </ol>
 
+      {/* Phones: the summary comes after the form, so the total is named up here with a way to it */}
+      <a href="#checkout-summary" className="mb-4 flex min-h-11 items-center justify-between border border-rule bg-paper px-4 text-sm lg:hidden">
+        <span className="text-ink-muted">
+          {items.length} {items.length === 1 ? 'item' : 'items'} · <span className="sf-price text-base">{formatRupees(totals.totalAmount)}</span>
+        </span>
+        <span className="font-label text-xs uppercase tracking-[0.16em] text-jade-800">Order summary</span>
+      </a>
+
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-14">
         <div>
           <AnimatePresence mode="wait">
@@ -858,7 +866,7 @@ export default function CheckoutPage() {
           </AnimatePresence>
         </div>
 
-        <aside aria-labelledby="checkout-summary-heading">
+        <aside id="checkout-summary" aria-labelledby="checkout-summary-heading" className="scroll-mt-20">
           <div className="sf-panel space-y-6 p-6 sm:p-8 lg:sticky lg:top-8">
             <h2 id="checkout-summary-heading" className="font-display text-2xl text-jade-800">
               Order Summary

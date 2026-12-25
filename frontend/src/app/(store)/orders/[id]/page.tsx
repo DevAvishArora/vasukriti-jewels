@@ -22,6 +22,12 @@ import Link from 'next/link';
 import axiosInstance from '@/lib/axios-instance';
 import type { Order } from '@/types';
 import { useRequireAuth } from '@/hooks/use-require-auth';
+import { formatPhone } from '@/lib/phone';
+import { useCartStore } from '@/store/cart-store';
+import { useBagUi } from '@/store/bag-ui-store';
+import { productFrom } from '@/lib/storefront-payloads';
+import { toast } from 'sonner';
+import type { Product } from '@/types';
 import { errorMessage, errorStatus } from '@/lib/api-error';
 import { formatRupees, gstIncludedLine } from '@/lib/pricing';
 import { useStoreSettings } from '@/hooks/use-store-settings';
@@ -49,6 +55,50 @@ export default function OrderConfirmationPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const { ready } = useRequireAuth();
   const { settings } = useStoreSettings();
+  const addItem = useCartStore((state) => state.addItem);
+  const [buyingAgain, setBuyingAgain] = useState(false);
+
+  /** Puts the order's pieces back in the bag at today's price and stock, then opens the bag. */
+  const buyAgain = async () => {
+    if (!order) return;
+    setBuyingAgain(true);
+    try {
+      const lines = order.items.map((item) => ({
+        id: typeof item.product === 'string' ? item.product : item.product?._id,
+        quantity: item.quantity,
+        name: item.name,
+      }));
+      const current = await Promise.all(
+        lines.map(async (line) => {
+          if (!line.id) return null;
+          try {
+            const response = await axiosInstance.get(`/products/${line.id}`);
+            return productFrom<Product>(response.data) ?? null;
+          } catch {
+            return null;
+          }
+        })
+      );
+      const missing: string[] = [];
+      let added = 0;
+      lines.forEach((line, index) => {
+        const product = current[index];
+        if (!product || product.isActive === false || (product.stock ?? 0) <= 0) {
+          missing.push(line.name ?? 'A piece');
+          return;
+        }
+        added += addItem(product, line.quantity).added;
+      });
+      if (added === 0) {
+        toast.info(missing.length > 0 ? 'These pieces are not available right now' : 'Your bag already has every available piece');
+        return;
+      }
+      if (missing.length > 0) toast.info(`Not available right now: ${missing.join(', ')}`);
+      useBagUi.getState().setDrawerOpen(true);
+    } finally {
+      setBuyingAgain(false);
+    }
+  };
 
   useEffect(() => {
     const loadOrder = async () => {
@@ -332,7 +382,7 @@ export default function OrderConfirmationPage() {
               </h2>
               <div className="text-ink space-y-1">
                 <p className="font-normal text-ink">{order.shippingAddress.fullName}</p>
-                <p>{order.shippingAddress.phone}</p>
+                <p>{formatPhone(order.shippingAddress.phone)}</p>
                 <p>{order.shippingAddress.addressLine1}</p>
                 {order.shippingAddress.addressLine2 && (
                   <p>{order.shippingAddress.addressLine2}</p>
@@ -423,20 +473,18 @@ export default function OrderConfirmationPage() {
 
               {/* Action Buttons */}
               <div className="space-y-3 pt-4 border-t border-rule">
-                <button
-                  onClick={() => router.push(`/account/orders`)}
-                  className="min-h-11 w-full border border-jade-800 text-ink py-2.5 uppercase tracking-wider text-sm hover:bg-ivory transition-colors flex items-center justify-center gap-2"
-                >
-                  <FileText className="h-4 w-4" strokeWidth={1.5} />
+                {/* Buying a favourite again is one tap: the pieces go back in the bag at today's price */}
+                <button type="button" onClick={buyAgain} disabled={buyingAgain} className="sf-btn sf-btn-jade w-full">
+                  {buyingAgain ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Package className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />}
+                  Buy again
+                </button>
+                <button type="button" onClick={() => router.push(`/account/orders`)} className="sf-btn sf-btn-line w-full">
+                  <FileText className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                   View All Orders
                 </button>
-
-                <Link
-                  href="/shop"
-                  className="min-h-11 w-full bg-jade-800 text-white py-2.5 uppercase tracking-wider text-sm hover:bg-jade-700 transition-colors flex items-center justify-center gap-2"
-                >
+                <Link href="/shop" className="sf-link mx-auto flex w-fit items-center gap-2">
                   Continue Shopping
-                  <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                 </Link>
               </div>
             </m.div>

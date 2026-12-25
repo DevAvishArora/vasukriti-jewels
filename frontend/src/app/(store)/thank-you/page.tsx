@@ -1,15 +1,23 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle2, Package, Home, FileText, Truck, Lock } from 'lucide-react';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { freeShippingLine } from '@/lib/pricing';
+import { deliveryRange } from '@/lib/delivery';
 
 function ThankYouContent() {
   const searchParams = useSearchParams();
-  const { rules } = useStoreSettings();
+  const { rules, settings } = useStoreSettings();
+  // The expected arrival, from the window in admin Settings (Baymard: confirm with a date)
+  const [placedAt, setPlacedAt] = useState<Date | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the browser's clock, after hydration
+    setPlacedAt(new Date());
+  }, []);
+  const deliveryBy = placedAt ? deliveryRange(placedAt, settings?.shipping?.estimatedDeliveryDays) : null;
   const orderId = searchParams.get('orderId') ?? '';
   const orderNumber = searchParams.get('orderNumber') ?? '';
   const paymentPending = searchParams.get('payment') === 'pending';
@@ -55,6 +63,12 @@ function ThankYouContent() {
             {/* Order numbers run to 20 characters: they wrap rather than leave the card on a phone */}
             <p className="mt-1 break-all font-display text-xl text-gilt-300 tabular-nums sm:text-2xl">{orderNumber}</p>
           </div>
+        )}
+
+        {deliveryBy && (
+          <p className="mt-6 text-jade-200" data-testid="thank-you-delivery">
+            Usually delivered <span className="text-gilt-300">{deliveryBy}</span>
+          </p>
         )}
 
         <p className="mx-auto mt-8 max-w-md text-sm leading-relaxed text-jade-200">
