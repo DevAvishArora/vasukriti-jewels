@@ -205,12 +205,14 @@ exports.updateUser = async (req, res, next) => {
   }
 
   // Update allowed fields
+  let emailChanged = false;
   if (fullName) user.fullName = fullName;
   // The form sends back the address it loaded; an account from before normalisation may hold
   // the un-normalised form of the same address, which is not a change
   if (email && email !== user.email && email !== normalizeEmail(user.email || '')) {
     // A new address is unproven, and links sent to the old one must stop working
     user.email = email;
+    emailChanged = true;
     user.isVerified = false;
     user.verificationToken = undefined;
     user.verificationTokenExpires = undefined;
@@ -221,7 +223,8 @@ exports.updateUser = async (req, res, next) => {
   if (phone) user.phone = phone;
   if (role) user.role = role;
   if (isActive !== undefined) user.isActive = isActive;
-  if (isVerified !== undefined) user.isVerified = isVerified;
+  // A new address starts unverified; the form's verified flag (sent with every save) cannot vouch for it
+  if (isVerified !== undefined && !emailChanged) user.isVerified = isVerified;
 
   await user.save();
   if (isActive === false) await revokeUserSessions(user._id, { reason: 'deactivated' });

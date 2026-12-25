@@ -62,6 +62,7 @@ const resetDb = async ({ keep = [] } = {}) => {
   cacheService.clear();
   // Per-user limits (orders, reviews) would otherwise carry over between cases sharing a user
   require('../../src/middleware/rateLimit.middleware').resetRateLimits();
+  require('../../src/middleware/loginThrottle').resetLoginThrottle();
   // Kept users keep their sign-in sessions, so tokens made in before() stay valid
   if (keep.includes('users') && !keep.includes('sessions')) keep = [...keep, 'sessions'];
   await Promise.all(

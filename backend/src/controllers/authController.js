@@ -5,7 +5,12 @@ const logger = require('../utils/logger');
 const { sendWelcomeEmail, sendPasswordReset, sendVerificationEmail } = require('../utils/emailService');
 const { isMailConfigured } = require('../config/email');
 const { runInBackground } = require('../utils/backgroundTask');
-const { recordLoginFailure, clearLoginFailures } = require('../middleware/loginThrottle');
+const {
+  issueDeviceToken,
+  forgetUnknownAccount,
+  recordLoginSuccess,
+  clearLoginAttempts,
+} = require('../middleware/loginThrottle');
 const {
   createSession,
   rotateRefreshToken,
@@ -151,7 +156,8 @@ const login = async (req, res, next) => {
       ? await user.matchPassword(password)
       : (await bcrypt.compare(password, await dummyHash()), false);
     if (!user || !isPasswordMatch) {
-      recordLoginFailure(email);
+      // The attempt was counted on arrival (loginThrottle); only real accounts keep it
+      if (!user) forgetUnknownAccount(email);
       res.status(401);
       throw new Error('Invalid email or password');
     }
@@ -176,7 +182,7 @@ const login = async (req, res, next) => {
       throw new Error('Invalid email or password');
     }
 
-    clearLoginFailures(email);
+    recordLoginSuccess(email, req);
     logger.info(`User logged in: ${user._id}`);
     res.status(200).json({
       success: true,
@@ -192,6 +198,8 @@ const login = async (req, res, next) => {
         },
         token: session.token,
         refreshToken: session.refreshToken,
+        // Sent back with the next login, it lets this device past the per-account login queue
+        deviceToken: issueDeviceToken(user.email),
       },
     });
   } catch (error) {
@@ -350,7 +358,7 @@ const resetPassword = async (req, res, next) => {
       user.verificationTokenExpires = undefined;
     }
     await user.save();
-    clearLoginFailures(user.email);
+    clearLoginAttempts(user.email);
 
     // Whoever knew the old password is signed out everywhere
     const ended = await revokeUserSessions(user._id, { reason: 'password-reset' });

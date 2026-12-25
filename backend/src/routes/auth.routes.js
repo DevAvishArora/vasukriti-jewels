@@ -63,6 +63,7 @@ const validateLogin = [
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
   body('password').isString().notEmpty().withMessage('Password is required'),
+  body('deviceToken').optional().isString().isLength({ max: 1000 }),
 ];
 
 const validateForgotPassword = [
@@ -91,7 +92,7 @@ const validateRefreshToken = [
 // Routes
 // The per-IP limiters for these routes run in app.js, before the body is parsed
 router.post('/register', validateRegister, validate, register);
-// Per-IP limits refuse; the per-account throttle only slows (it never locks the owner out)
+// Per-IP limits refuse; the per-account throttle queues and caps attempts, letting recognised devices through
 router.post('/login', validateLogin, validate, loginLimiter, throttleLogin, login);
 router.get('/me', protect, getMe);
 router.post('/refresh-token', refreshLimiter, validateRefreshToken, validate, refreshToken);

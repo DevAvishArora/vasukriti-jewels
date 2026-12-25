@@ -9,7 +9,7 @@ const { startTestApp, stopTestApp, resetDb, api, createUser } = require('./helpe
 
 const User = require('../src/models/User');
 const { passwordProblem } = require('../src/utils/passwordPolicy');
-const { loginDelayMs, FREE_FAILURES } = require('../src/middleware/loginThrottle');
+const { loginDelayMs, FREE_ATTEMPTS, MAX_PENDING } = require('../src/middleware/loginThrottle');
 const { hashToken } = require('../src/utils/tokenUtils');
 const Session = require('../src/models/Session');
 
@@ -117,6 +117,19 @@ describe('password hashing', () => {
   });
 });
 
+describe('admin email changes', () => {
+  it('a new email sent with isVerified: true still starts unverified', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const { user } = await createUser();
+    const res = await api(app, admin.token).put(`/api/users/${user._id}`).send({ email: 'other-inbox@example.com', isVerified: true });
+    assert.equal(res.status, 200);
+    assert.equal((await User.findById(user._id)).isVerified, false);
+    // Without an email change the admin can still set the flag
+    assert.equal((await api(app, admin.token).put(`/api/users/${user._id}`).send({ isVerified: true })).status, 200);
+    assert.equal((await User.findById(user._id)).isVerified, true);
+  });
+});
+
 describe('reset links', () => {
   it('a reset link sent before an email change cannot verify the new address', async () => {
     const { user, token } = await createUser({ isVerified: false });
@@ -186,9 +199,56 @@ describe('login limits', () => {
     assert.equal(loginDelayMs(user.email), 0, 'a successful login clears the count');
   });
 
+  it('runs parallel attempts on one account one at a time, and refuses more than MAX_PENDING waiting', async () => {
+    const { user } = await createUser();
+    let checks = 0;
+    const original = User.prototype.matchPassword;
+    User.prototype.matchPassword = function (entered) {
+      checks += 1;
+      return original.call(this, entered);
+    };
+    let results;
+    try {
+      results = await Promise.all(
+        Array.from({ length: 30 }, (_, i) =>
+          api(app).post('/api/auth/login').send({ email: user.email, password: `wrong-${i}-password` })
+        )
+      );
+    } finally {
+      User.prototype.matchPassword = original;
+    }
+    const statuses = results.map((r) => r.status);
+    assert.equal(statuses.filter((s) => s === 401).length, MAX_PENDING);
+    assert.equal(statuses.filter((s) => s === 429).length, 30 - MAX_PENDING);
+    assert.ok(checks <= MAX_PENDING, `${checks} password checks`);
+  });
+
+  it('lets the owner\'s recognised device and address past a full queue, but not another account\'s device', async () => {
+    const { user } = await createUser();
+    const other = await createUser();
+    const first = await api(app, undefined, '198.51.100.20').post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26' });
+    assert.equal(first.status, 200);
+    const { deviceToken } = first.body.data;
+    assert.ok(deviceToken);
+    const otherDevice = (await api(app).post('/api/auth/login').send({ email: other.user.email, password: 'Kesar-Jhumka-26' })).body.data.deviceToken;
+
+    const attack = Array.from({ length: 30 }, (_, i) =>
+      api(app).post('/api/auth/login').send({ email: user.email, password: `wrong-${i}-password` })
+    );
+    const [fromDevice, fromHomeAddress, withOtherDevice] = await Promise.all([
+      api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26', deviceToken }),
+      api(app, undefined, '198.51.100.20').post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26' }),
+      api(app).post('/api/auth/login').send({ email: user.email, password: 'wrong-again-pw', deviceToken: otherDevice }),
+      ...attack,
+    ]);
+    assert.equal(fromDevice.status, 200);
+    assert.equal(fromHomeAddress.status, 200);
+    assert.notEqual(withOtherDevice.status, 200);
+  });
+
   it('a password reset clears the account\'s failure count', async () => {
     const { user } = await createUser();
-    for (let i = 0; i < FREE_FAILURES + 3; i++) {
+    for (let i = 0; i < FREE_ATTEMPTS + 3; i++) {
       await api(app).post('/api/auth/login').send({ email: user.email, password: `wrong-${i}-password` });
     }
     assert.ok(loginDelayMs(user.email) > 0);
