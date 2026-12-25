@@ -65,14 +65,18 @@ export function lazyOverlay<T>(load: () => Promise<T>) {
   }
 
   /**
-   * What to draw for an overlay that is `open` (or closing): `mod` is the real overlay's module
+   * What to draw for an overlay that is `open` (or closing), `direct` when it was opened from the
+   * keyboard: `mod` is the real overlay's module
    * once it may be drawn, `shell` whether its shell stands in now, and `fromShell` whether the
    * shell stood in for this opening (the real overlay then carries on the shell's opening motion,
    * see useContinueEntry). `failed` is true when its code could not be downloaded.
    */
-  function useStage(open: boolean): { mod: T | null; shell: boolean; fromShell: boolean; failed: boolean } {
+  function useStage(open: boolean, direct = false): { mod: T | null; shell: boolean; fromShell: boolean; failed: boolean } {
     const { mod, failed } = useModule(open);
     const [mounted, setMounted] = useState(false);
+    // Opened from the keyboard (`direct`) with the code at hand: the real overlay at once, so the
+    // focus goes straight into it and a Tab can never fall between the shell and the overlay
+    if (open && direct && mod !== null && !mounted) setMounted(true);
     useEffect(() => {
       if (!open || mounted) return;
       // Rendered behind the shell, once the shell's first frame is painted: a transition started
@@ -94,7 +98,10 @@ export function lazyOverlay<T>(load: () => Promise<T>) {
     return { mod: ready ? mod : null, shell, fromShell, failed };
   }
 
-  return { preload, useModule, useStage };
+  /** Whether the code is here (for event handlers; render reads it through useModule). */
+  const isLoaded = () => loaded !== null;
+
+  return { preload, isLoaded, useModule, useStage };
 }
 
 /** When the last shell was drawn (performance.now()), for the real overlay to carry on from. */
@@ -108,18 +115,13 @@ export function markShellShown(): void {
 /**
  * Carries on the opening motion where the shell had got to, when the real overlay replaces it:
  * the overlay's CSS animations (the panel's, and its backdrop's just before it) are moved on by
- * the time the shell has been showing, so the slide never starts again; and keeps the focus in the
- * overlay as the shell that held it goes. Returns the ref for the
+ * the time the shell has been showing, so the slide never starts again. Returns the ref for the
  * overlay's panel (a callback ref: the panel is portalled, and appears a render after its parent).
  */
 export function useContinueEntry(fromShell: boolean): (el: HTMLElement | null) => void {
   return useCallback(
     (el: HTMLElement | null) => {
-      if (!el || !fromShell) return;
-      // The shell had focus and has just gone: focus the panel in the same commit, so a key
-      // pressed before the overlay's own focus handling starts never lands on the page behind
-      if (document.activeElement === document.body || document.activeElement === null) el.focus({ preventScroll: true });
-      if (shellShownAt === null) return;
+      if (!el || !fromShell || shellShownAt === null) return;
       const elapsed = performance.now() - shellShownAt;
       shellShownAt = null;
       const before = el.previousElementSibling;

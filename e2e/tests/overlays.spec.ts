@@ -204,6 +204,9 @@ test.describe('a tap before the code has arrived', () => {
     scripts.release();
     await expect(page.getByRole('dialog')).toContainText('Enamel Segmented Bangle');
     await expect(page.getByRole('searchbox', { name: 'Search for jewellery' })).toHaveValue('bang');
+    // Typing on adds to it (the dialog's focus used to select the text, so the next key replaced it)
+    await page.keyboard.type('le');
+    await expect(page.getByRole('searchbox', { name: 'Search for jewellery' })).toHaveValue('bangle');
   });
 
   test('Enter in the search shell opens the results page', async ({ page }) => {

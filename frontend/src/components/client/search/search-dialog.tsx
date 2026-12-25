@@ -134,8 +134,14 @@ export function SearchDialog({ open, onOpenChange, fromShell = false }: SearchDi
         overlayClassName={BACKDROP_MOTION}
         showCloseButton={false}
         // Opened from state, not a Radix trigger: remember what had focus and give it back on close
-        onOpenAutoFocus={() => {
+        onOpenAutoFocus={(event) => {
           returnFocusRef.current = returnFocusTarget(document.activeElement);
+          // Focus the field with the caret at the end: the dialog's own autofocus selects its text,
+          // so what was typed into the shell would be replaced by the next key
+          event.preventDefault();
+          const input = inputRef.current;
+          input?.focus();
+          input?.setSelectionRange(input.value.length, input.value.length);
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();

@@ -65,8 +65,20 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
   const cartDrawerUsed = useLatch(cartDrawerOpen);
   const searchUsed = useLatch(searchOpen);
   // The real overlay, or its shell while the real one's code arrives or first renders
-  const bag = cartDrawerCode.useStage(cartDrawerOpen);
-  const search = searchDialogCode.useStage(searchOpen);
+  // Whether the last opening came from the keyboard (a click with no pointer: event.detail 0)
+  const [openedByKey, setOpenedByKey] = useState(false);
+  const bag = cartDrawerCode.useStage(cartDrawerOpen, openedByKey);
+  const search = searchDialogCode.useStage(searchOpen, openedByKey);
+  // From the keyboard the overlay opens once its code is here (fetching began when the button
+  // took focus), never through a shell: focus then goes straight into the real overlay
+  const openFrom = (event: React.MouseEvent, code: { preload: () => Promise<unknown>; isLoaded: () => boolean }, open: () => void) => {
+    const byKey = event.detail === 0;
+    setOpenedByKey(byKey);
+    if (byKey && !code.isLoaded()) code.preload().catch(() => {}).finally(open);
+    else open();
+  };
+  const openBag = (event: React.MouseEvent) => openFrom(event, cartDrawerCode, () => setCartDrawerOpen(true));
+  const openSearch = (event: React.MouseEvent) => openFrom(event, searchDialogCode, () => setSearchOpen(true));
   const shopButtonRef = useRef<HTMLButtonElement>(null);
 
   // The header stays mounted across pages (it lives in the store layout), so whatever it had
@@ -135,13 +147,13 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
             <div className="flex justify-end items-center -mr-2">
               <button
                 {...preloadOn(searchDialogCode.preload)}
-                onClick={() => setSearchOpen(true)}
+                onClick={openSearch}
                 className="h-11 w-11 inline-flex items-center justify-center text-jade-800"
                 aria-label="Search"
               >
                 <Search className="h-[22px] w-[22px]" {...ICON} />
               </button>
-              <BagButton label={bagLabel} count={cartCount} onClick={() => setCartDrawerOpen(true)} />
+              <BagButton label={bagLabel} count={cartCount} onClick={openBag} />
             </div>
           </div>
 
@@ -150,7 +162,7 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
             <div>
               <button
                 {...preloadOn(searchDialogCode.preload)}
-                onClick={() => setSearchOpen(true)}
+                onClick={openSearch}
                 className="flex min-h-11 w-[300px] items-center gap-2.5 border border-rule bg-paper px-3.5 py-2.5 text-left text-sm text-ink-muted hover:border-[#cdbb97] transition-colors"
               >
                 <Search className="h-5 w-5 text-ink-muted" {...ICON} />
@@ -236,7 +248,7 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
                 {wishlistCount > 0 && <Count value={wishlistCount} />}
               </Link>
 
-              <BagButton label={bagLabel} count={cartCount} onClick={() => setCartDrawerOpen(true)} />
+              <BagButton label={bagLabel} count={cartCount} onClick={openBag} />
             </div>
           </div>
 
@@ -335,7 +347,7 @@ function Count({ value }: { readonly value: number }) {
   );
 }
 
-function BagButton({ label, count, onClick }: { readonly label: string; readonly count: number; readonly onClick: () => void }) {
+function BagButton({ label, count, onClick }: { readonly label: string; readonly count: number; readonly onClick: (event: React.MouseEvent) => void }) {
   return (
     <button
       {...preloadOn(cartDrawerCode.preload)}
