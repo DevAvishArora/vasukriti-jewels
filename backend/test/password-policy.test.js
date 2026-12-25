@@ -200,6 +200,56 @@ describe('reset of an unverified account', () => {
 });
 
 describe('reset links', () => {
+  const login = (email, password) => api(app).post('/api/auth/login').send({ email, password });
+  const captureMail = () => {
+    const transporter = require('../src/config/email');
+    const sent = [];
+    const stubbed = transporter.sendMail;
+    transporter.sendMail = async (mail) => {
+      sent.push(mail);
+      return { messageId: 'captured' };
+    };
+    return { sent, restore: () => (transporter.sendMail = stubbed) };
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+  it("asking again during a pause does not cancel the link already in the owner's inbox", async () => {
+    const { user } = await createUser();
+    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);
+    const mail = captureMail();
+    try {
+      await api(app).post('/api/auth/forgot-password').send({ email: user.email });
+      await settle();
+      const first = /token=([0-9a-f]{64})/.exec(mail.sent[0].html)[1];
+      const again = await api(app).post('/api/auth/forgot-password').send({ email: user.email });
+      await settle();
+      assert.equal(again.status, 200);
+      assert.equal(mail.sent.length, 1, 'no second link while the first is valid');
+      assert.equal((await api(app).post('/api/auth/reset-password').send({ token: first, newPassword: 'Mehendi-Green-77' })).status, 200);
+      assert.equal((await login(user.email, 'Mehendi-Green-77')).status, 200, 'the reset lifted the pause');
+    } finally {
+      mail.restore();
+    }
+  });
+
+  it('sends at most 3 reset emails an hour per email, with the usual answer', async () => {
+    const { user } = await createUser();
+    const mail = captureMail();
+    try {
+      const answers = [];
+      for (let i = 0; i < 5; i++) {
+        // An expired link each time, so only the per-email limit can stop a new one
+        await User.updateOne({ _id: user._id }, { resetPasswordExpires: new Date(Date.now() - 1000) });
+        answers.push((await api(app).post('/api/auth/forgot-password').send({ email: user.email })).body);
+        await settle();
+      }
+      assert.equal(mail.sent.length, 3);
+      for (const answer of answers) assert.deepEqual(answer, answers[0]);
+    } finally {
+      mail.restore();
+    }
+  });
+
   it('a reset link sent before an email change cannot verify the new address', async () => {
     const { user, token } = await createUser({ isVerified: false });
     const forgot = await api(app).post('/api/auth/forgot-password').send({ email: user.email });

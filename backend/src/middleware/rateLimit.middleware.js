@@ -15,7 +15,7 @@ const HOUR = 60 * MINUTE;
  * Every limiter answers 429 with the same JSON shape as the rest of the API.
  * The key is the client IP, which is only correct because app.js sets 'trust proxy'.
  */
-const limiter = ({ windowMs, limit, message, keyGenerator, skipSuccessfulRequests = false }) => {
+const limiter = ({ windowMs, limit, message, keyGenerator, skipSuccessfulRequests = false, onLimit }) => {
   const store = new MemoryStore();
   stores.push(store);
   return rateLimit({
@@ -27,7 +27,8 @@ const limiter = ({ windowMs, limit, message, keyGenerator, skipSuccessfulRequest
     skipSuccessfulRequests,
     ...(keyGenerator ? { keyGenerator } : {}),
     handler: (req, res, next, options) => {
-      res.status(options.statusCode).json({ success: false, message });
+      if (onLimit) return onLimit(req, res);
+      return res.status(options.statusCode).json({ success: false, message });
     },
   });
 };
@@ -103,6 +104,21 @@ const passwordResetLimiter = limiter({
 });
 
 /**
+ * Forgot-password, per email whatever the address: at most 3 an hour. Past it the request gets
+ * the usual answer (the same for every email, so the limit reveals nothing) and no email is sent.
+ */
+const forgotPasswordEmailLimiter = limiter({
+  windowMs: HOUR,
+  limit: 3,
+  keyGenerator: (req) => `forgot:${loginEmail(req)}`,
+  onLimit: (req, res) =>
+    res.status(200).json({
+      success: true,
+      message: 'If an account exists with that email, a password reset link has been sent.',
+    }),
+});
+
+/**
  * Verification emails, per user (after protect): one budget shared by resend-verification
  * and profile updates that change the email, so neither can be used to send mail in bulk.
  */
@@ -133,5 +149,6 @@ module.exports = {
   registerLimiter,
   passwordResetLimiter,
   verificationEmailLimiter,
+  forgotPasswordEmailLimiter,
   orderLimiter,
 };

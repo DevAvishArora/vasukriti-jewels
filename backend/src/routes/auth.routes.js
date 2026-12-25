@@ -19,6 +19,7 @@ const {
   loginLimiter,
   refreshLimiter,
   verificationEmailLimiter,
+  forgotPasswordEmailLimiter,
 } = require('../middleware/rateLimit.middleware');
 const { validate } = require('../middleware/validate.middleware');
 const { assertSafeName } = require('../utils/nameRules');
@@ -104,7 +105,7 @@ router.post(
   validate,
   googleLogin
 );
-router.post('/forgot-password', validateForgotPassword, validate, forgotPassword);
+router.post('/forgot-password', validateForgotPassword, validate, forgotPasswordEmailLimiter, forgotPassword);
 router.post('/reset-password', validateResetPassword, validate, resetPassword);
 router.get('/verify-email/:token', verifyEmail);
 router.post('/resend-verification', protect, verificationEmailLimiter, resendVerificationEmail);

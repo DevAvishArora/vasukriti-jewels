@@ -80,6 +80,7 @@ const shouldAutoVerifyEmail = () => {
   return true;
 };
 
+// Also answered by the per-email forgot-password limit (rateLimit.middleware.js)
 const PASSWORD_RESET_RESPONSE = {
   success: true,
   message: 'If an account exists with that email, a password reset link has been sent.',
@@ -451,16 +452,32 @@ const forgotPassword = async (req, res, next) => {
     // Same answer whether or not the account exists, and whether or not the mail goes out,
     // so the endpoint cannot be used to find out which emails have accounts
     if (user && user.isActive) {
+      // While a link already sent is still valid, no new one is made: someone asking again (an
+      // attacker who paused the account, say) must not cancel the link in the owner's inbox.
+      // One conditional write decides, so two requests at once cannot both issue a link.
+      const now = new Date();
       const resetToken = generateRandomToken();
-      user.resetPasswordToken = hashToken(resetToken);
-      user.resetPasswordExpires = Date.now() + 60 * 60 * 1000; // 1 hour
-      user.resetPasswordEmail = user.email;
-      await user.save();
-
-      const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
-      runInBackground('Password reset email', () =>
-        sendPasswordReset({ email: user.email, name: user.fullName }, resetToken, resetUrl)
+      const issued = await User.updateOne(
+        {
+          _id: user._id,
+          email: user.email,
+          $or: [{ resetPasswordExpires: null }, { resetPasswordExpires: { $lte: now } }],
+        },
+        {
+          $set: {
+            resetPasswordToken: hashToken(resetToken),
+            resetPasswordExpires: new Date(now.getTime() + 60 * 60 * 1000), // 1 hour
+            resetPasswordEmail: user.email,
+          },
+        }
       );
+
+      if (issued.modifiedCount === 1) {
+        const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
+        runInBackground('Password reset email', () =>
+          sendPasswordReset({ email: user.email, name: user.fullName }, resetToken, resetUrl)
+        );
+      }
     }
 
     res.status(200).json(PASSWORD_RESET_RESPONSE);
