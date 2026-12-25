@@ -149,15 +149,66 @@ describe('password reset', () => {
 describe('email verification', () => {
   it('verifies with a valid token once, and refuses unknown or expired tokens', async () => {
     const { user } = await createUser({ isVerified: false });
-    await User.updateOne({ _id: user._id }, { verificationToken: hashToken('verify-me'), verificationTokenExpires: Date.now() + 60000 });
+    await User.updateOne(
+      { _id: user._id },
+      { verificationToken: hashToken('verify-me'), verificationTokenExpires: Date.now() + 60000, verificationEmail: user.email }
+    );
     assert.equal((await api(app).get('/api/auth/verify-email/verify-me')).status, 200);
     assert.equal((await User.findById(user._id)).isVerified, true);
     assert.equal((await api(app).get('/api/auth/verify-email/verify-me')).status, 400);
 
     const late = await createUser({ isVerified: false });
-    await User.updateOne({ _id: late.user._id }, { verificationToken: hashToken('late'), verificationTokenExpires: Date.now() - 1 });
+    await User.updateOne(
+      { _id: late.user._id },
+      { verificationToken: hashToken('late'), verificationTokenExpires: Date.now() - 1, verificationEmail: late.user.email }
+    );
     assert.equal((await api(app).get('/api/auth/verify-email/late')).status, 400);
     assert.equal((await User.findById(late.user._id)).isVerified, false);
+  });
+
+  it('a token verifies only the address it was sent to', async () => {
+    const { user } = await createUser({ isVerified: false });
+    // Issued for an earlier address, or before tokens recorded their address
+    await User.updateOne(
+      { _id: user._id },
+      { verificationToken: hashToken('old-address'), verificationTokenExpires: Date.now() + 60000, verificationEmail: 'earlier@example.com' }
+    );
+    assert.equal((await api(app).get('/api/auth/verify-email/old-address')).status, 400);
+    await User.updateOne({ _id: user._id }, { verificationToken: hashToken('no-address'), $unset: { verificationEmail: 1 } });
+    assert.equal((await api(app).get('/api/auth/verify-email/no-address')).status, 400);
+    assert.equal((await User.findById(user._id)).isVerified, false);
+  });
+
+  it('a resent token records the current address, and is written only while the account is unverified', async () => {
+    const { user, token } = await createUser({ isVerified: false });
+    assert.equal((await api(app, token).post('/api/auth/resend-verification')).status, 200);
+    const stored = await User.findById(user._id).select('+verificationEmail +verificationToken');
+    assert.equal(stored.verificationEmail, user.email);
+    assert.ok(stored.verificationToken);
+
+    // Verified by another request between the read and the write: nothing is written or sent
+    const transporter = require('../src/config/email');
+    const sent = [];
+    const stubbed = transporter.sendMail;
+    transporter.sendMail = async (mail) => {
+      sent.push(mail);
+      return { messageId: 'captured' };
+    };
+    const original = User.updateOne.bind(User);
+    User.updateOne = async (...args) => {
+      User.updateOne = original;
+      await User.collection.updateOne({ _id: user._id }, { $set: { isVerified: true } });
+      return original(...args);
+    };
+    let res;
+    try {
+      res = await api(app, token).post('/api/auth/resend-verification');
+    } finally {
+      User.updateOne = original;
+      transporter.sendMail = stubbed;
+    }
+    assert.equal(res.status, 409);
+    assert.equal(sent.length, 0);
   });
 
   it('resends a verification email to an unverified user and refuses a verified one', async () => {

@@ -5,7 +5,6 @@ const {
   login,
   getMe,
   refreshToken,
-  requestLoginCode,
   googleLogin,
   logout,
   forgotPassword,
@@ -65,8 +64,6 @@ const validateLogin = [
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
   body('password').isString().notEmpty().withMessage('Password is required'),
-  // The emailed one-time code, needed only while password sign-in for the email is paused
-  body('code').optional().isString().isLength({ max: 12 }),
 ];
 
 const validateForgotPassword = [
@@ -100,8 +97,6 @@ router.post('/login', validateLogin, validate, loginLimiter, throttleLogin, logi
 router.get('/me', protect, getMe);
 router.post('/refresh-token', refreshLimiter, validateRefreshToken, validate, refreshToken);
 router.post('/logout', optionalAuth, logout);
-// Shares the forgot-password limit (app.js): it sends email
-router.post('/login-code', validateForgotPassword, validate, requestLoginCode);
 // The per-IP login limit for this route runs in app.js
 router.post(
   '/google',

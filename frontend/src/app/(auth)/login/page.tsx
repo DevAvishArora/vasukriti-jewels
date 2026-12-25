@@ -7,7 +7,6 @@ import { AuthCard } from '@/components/client/auth-card';
 import { useAuthStore } from '@/store/auth-store';
 import { Loader2, ArrowRight } from 'lucide-react';
 import axios from 'axios';
-import axiosInstance from '@/lib/axios';
 import { errorMessage } from '@/lib/api-error';
 import { GoogleSignInButton } from '@/components/client/google-sign-in';
 import { redirectTarget, useLocationSearch } from '@/lib/redirect';
@@ -23,10 +22,6 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   // Password sign-in for this email is paused after many failed attempts: offer the reset
   const [paused, setPaused] = useState(false);
-  // The one-time code emailed while sign-in is paused: sent, and what the person typed
-  const [codeSent, setCodeSent] = useState(false);
-  const [code, setCode] = useState('');
-  const [sendingCode, setSendingCode] = useState(false);
   const locationSearch = useLocationSearch();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -46,25 +41,12 @@ export default function LoginPage() {
     }
 
     try {
-      await login({ email: formData.email, password: formData.password, ...(codeSent && code.trim() ? { code: code.trim() } : {}) });
+      await login({ email: formData.email, password: formData.password });
       // Back to where the shopper was sent from (?redirect=/checkout), or home
       router.push(redirectTarget('/'));
     } catch (err) {
-      setPaused(codeSent || (axios.isAxiosError(err) && (err.response?.data as { code?: string } | undefined)?.code === 'LOGIN_PAUSED'));
+      setPaused(axios.isAxiosError(err) && (err.response?.data as { code?: string } | undefined)?.code === 'LOGIN_PAUSED');
       setError(errorMessage(err, 'Failed to login. Please try again.'));
-    }
-  };
-
-  const sendCode = async () => {
-    setSendingCode(true);
-    try {
-      const response = await axiosInstance.post('/auth/login-code', { email: formData.email });
-      setCodeSent(true);
-      setError(response.data?.message || 'If this email has an account, we have sent it a sign-in code.');
-    } catch (err) {
-      setError(errorMessage(err, 'The code could not be sent. Please try again.'));
-    } finally {
-      setSendingCode(false);
     }
   };
 
@@ -95,14 +77,9 @@ export default function LoginPage() {
               <div className="border border-ruby/30 bg-ruby/5 p-4">
                 <p className="text-sm text-ruby" role="alert">{error}</p>
                 {paused && (
-                  <div className="mt-2 flex flex-wrap gap-4 text-sm">
-                    <button type="button" onClick={sendCode} disabled={sendingCode} className="sf-hit underline underline-offset-2">
-                      {codeSent ? 'Send a new code' : 'Email me a sign-in code'}
-                    </button>
-                    <Link href="/forgot-password" className="sf-hit underline underline-offset-2">
-                      Reset your password
-                    </Link>
-                  </div>
+                  <Link href="/forgot-password" className="sf-hit mt-2 inline-block text-sm underline underline-offset-2">
+                    Reset your password
+                  </Link>
                 )}
               </div>
             )}
@@ -153,26 +130,6 @@ export default function LoginPage() {
                 required
               />
             </div>
-
-            {codeSent && (
-              <div className="space-y-2">
-                <label htmlFor="login-code" className="sf-label">
-                  Sign-in code
-                </label>
-                <input
-                  id="login-code"
-                  name="code"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  placeholder="6-digit code from your email"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                  disabled={isLoading}
-                  className="sf-field"
-                />
-              </div>
-            )}
 
             {/* Submit Button */}
             <button

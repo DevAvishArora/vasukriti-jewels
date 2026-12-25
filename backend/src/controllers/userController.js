@@ -217,6 +217,7 @@ exports.updateUser = async (req, res, next) => {
     user.isVerified = false;
     user.verificationToken = undefined;
     user.verificationTokenExpires = undefined;
+    user.verificationEmail = undefined;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
     user.resetPasswordEmail = undefined;
@@ -479,6 +480,7 @@ exports.updateProfile = async (req, res, next) => {
       update.isVerified = false;
       update.verificationToken = hashToken(verificationToken);
       update.verificationTokenExpires = Date.now() + 24 * 60 * 60 * 1000;
+      update.verificationEmail = email;
       // A reset link sent to the old address must not work on the new one
       // and a Google link made for the old address goes too
       update.$unset = { resetPasswordToken: 1, resetPasswordExpires: 1, resetPasswordEmail: 1, googleId: 1 };

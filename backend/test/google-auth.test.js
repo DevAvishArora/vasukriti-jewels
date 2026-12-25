@@ -184,17 +184,15 @@ describe('POST /auth/google', () => {
       {
         avatar: 'https://example.com/evil.png',
         addresses: [{ fullName: 'Squatter', phone: '9000000000', addressLine1: '1 Their Street', city: 'X', state: 'Y', pincode: '110001' }],
-        loginCodeHash: 'planted',
       }
     );
     const res = await google(credential({ sub: 'g-planted', email: 'planted@gmail.com', name: 'Real Owner' }));
     assert.equal(res.status, 200);
-    const stored = await User.findById(squatter.user._id).select('+loginCodeHash');
+    const stored = await User.findById(squatter.user._id);
     assert.equal(stored.addresses.length, 0);
     assert.equal(stored.wishlist.length, 0);
     assert.equal(stored.phone, undefined);
     assert.equal(stored.avatar, '');
-    assert.equal(stored.loginCodeHash, undefined);
     assert.equal(stored.fullName, 'Real Owner');
   });
 

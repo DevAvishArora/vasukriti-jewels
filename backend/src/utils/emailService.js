@@ -161,24 +161,7 @@ const sendVerificationEmail = async (user, verificationToken, verificationUrl) =
   }
 };
 
-/**
- * Send a one-time sign-in code (password sign-in for the account is paused after failed attempts)
- * @param {{ email: string, name: string }} user
- * @param {string} code six digits
- */
-const sendLoginCode = async (user, code) => {
-  const html = `<p>Your Vasukriti sign-in code is</p>
-<p style="font-size:28px;letter-spacing:6px;font-weight:bold">${code}</p>
-<p>Enter it with your password within 10 minutes. Sign-in with your password alone was paused because
-of many failed attempts. If you did not ask for this code, someone may be trying to guess your password:
-consider resetting it.</p>`;
-  const info = await send({ to: user.email, subject: 'Your Vasukriti sign-in code', html });
-  logger.info(`Login code email sent: ${info.messageId}`);
-  return info;
-};
-
 module.exports = {
-  sendLoginCode,
   sendOrderConfirmation,
   sendShippingUpdate,
   sendPasswordReset,

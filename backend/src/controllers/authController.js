@@ -4,7 +4,7 @@ const User = require('../models/User');
 const { generateRandomToken, hashToken } = require('../utils/tokenUtils');
 const logger = require('../utils/logger');
 const crypto = require('crypto');
-const { sendWelcomeEmail, sendPasswordReset, sendVerificationEmail, sendLoginCode } = require('../utils/emailService');
+const { sendWelcomeEmail, sendPasswordReset, sendVerificationEmail } = require('../utils/emailService');
 const { isMailConfigured } = require('../config/email');
 const { runInBackground } = require('../utils/backgroundTask');
 const { verifyGoogleIdToken, googleOwnsAddress } = require('../utils/googleAuth');
@@ -19,7 +19,7 @@ const accountEmailFor = (identity) => {
   const domain = identity.email.split('@')[1];
   return domain === 'gmail.com' || domain === 'googlemail.com' ? normalizeEmail(identity.email) : identity.email;
 };
-const { clearLoginFailures, registerWrongLoginCode, PAUSED_MESSAGE } = require('../middleware/loginThrottle');
+const { clearLoginFailures } = require('../middleware/loginThrottle');
 const {
   createSession,
   rotateRefreshToken,
@@ -80,109 +80,6 @@ const shouldAutoVerifyEmail = () => {
   return true;
 };
 
-const LOGIN_CODE_TTL_MS = 10 * 60 * 1000;
-const LOGIN_CODE_MAX_ATTEMPTS = 5;
-const LOGIN_CODE_RESEND_MS = 60 * 1000;
-
-const hashLoginCode = (userId, code) => hashToken(`${userId}:${String(code).trim()}`);
-
-/**
- * Spends one try of the account's emailed sign-in code and says whether `code` is it. Every
- * attempt during a pause spends a try, right password or not, and the try is counted atomically
- * before the comparison, so parallel guesses share the 5 tries. The code itself is used up only
- * by a complete sign-in (useLoginCode).
- * @returns {Promise<string|null>} the stored code hash when `code` matches it
- */
-const tryLoginCode = async (userId, code) => {
-  const tried = await User.findOneAndUpdate(
-    { _id: userId, loginCodeExpires: { $gt: new Date() }, loginCodeAttempts: { $lt: LOGIN_CODE_MAX_ATTEMPTS } },
-    { $inc: { loginCodeAttempts: 1 } },
-    { returnDocument: 'after', projection: { loginCodeHash: 1 } }
-  ).select('+loginCodeHash');
-  if (!tried?.loginCodeHash) return false;
-  const expected = Buffer.from(tried.loginCodeHash, 'hex');
-  const received = Buffer.from(hashLoginCode(userId, code), 'hex');
-  if (expected.length !== received.length || !crypto.timingSafeEqual(expected, received)) return null;
-  return tried.loginCodeHash;
-};
-
-/** True when `code` is the account's live emailed code (unexpired, tries left). Spends nothing. */
-const codeMatchesLive = async (userId, code) => {
-  const stored = await User.findOne({
-    _id: userId,
-    loginCodeExpires: { $gt: new Date() },
-    loginCodeAttempts: { $lt: LOGIN_CODE_MAX_ATTEMPTS },
-  })
-    .select('+loginCodeHash')
-    .lean();
-  if (!stored?.loginCodeHash) return false;
-  const expected = Buffer.from(stored.loginCodeHash, 'hex');
-  const received = Buffer.from(hashLoginCode(userId, code), 'hex');
-  return expected.length === received.length && crypto.timingSafeEqual(expected, received);
-};
-
-/**
- * The same database work as a code try, changing nothing: used when the password was wrong, so
- * timing does not tell whether it was right.
- */
-const mirrorCodeTry = async (userId) => {
-  await User.findOneAndUpdate(
-    { _id: userId ?? new mongoose.Types.ObjectId(), loginCodeExpires: { $gt: new Date() }, loginCodeAttempts: { $lt: LOGIN_CODE_MAX_ATTEMPTS } },
-    { $inc: { loginCodeAttempts: 0 } },
-    { returnDocument: 'after', projection: { loginCodeHash: 1 } }
-  ).select('+loginCodeHash');
-};
-
-/** Uses up a matched code: it works once, even for two requests at the same moment. */
-const useLoginCode = async (userId, codeHash) => {
-  const used = await User.updateOne(
-    { _id: userId, loginCodeHash: codeHash },
-    { $unset: { loginCodeHash: 1, loginCodeExpires: 1, loginCodeAttempts: 1 } }
-  );
-  return used.modifiedCount === 1;
-};
-
-const LOGIN_CODE_RESPONSE = {
-  success: true,
-  message: 'If this email has an account, we have sent it a sign-in code. It works for 10 minutes, with your password.',
-};
-
-// @desc    Email a one-time sign-in code (used while password sign-in is paused)
-// @route   POST /api/auth/login-code
-// @access  Public (rate limited with forgot-password)
-// Request:  { email }   Response: always 200 LOGIN_CODE_RESPONSE, so it reveals no account
-const requestLoginCode = async (req, res, next) => {
-  try {
-    const user = await User.findOne({ email: req.body.email }).select(
-      '+loginCodeSentAt +loginCodeExpires +loginCodeAttempts'
-    );
-    const now = Date.now();
-    const recentlySent = user?.loginCodeSentAt && now - user.loginCodeSentAt.getTime() < LOGIN_CODE_RESEND_MS;
-    // A code already emailed that is unexpired and has tries left stays the one to use: asking
-    // again (anyone can) must not cancel it
-    const liveCode =
-      user?.loginCodeExpires && user.loginCodeExpires.getTime() > now && (user.loginCodeAttempts ?? 0) < LOGIN_CODE_MAX_ATTEMPTS;
-    if (user && user.isActive && !recentlySent && !liveCode) {
-      const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-      await User.updateOne(
-        { _id: user._id },
-        {
-          $set: {
-            loginCodeHash: hashLoginCode(user._id, code),
-            loginCodeExpires: new Date(now + LOGIN_CODE_TTL_MS),
-            loginCodeAttempts: 0,
-            loginCodeSentAt: new Date(now),
-          },
-        }
-      );
-      runInBackground('Login code email', () => sendLoginCode({ email: user.email, name: user.fullName }, code));
-    }
-    res.status(200).json(LOGIN_CODE_RESPONSE);
-  } catch (error) {
-    next(error);
-  }
-};
-
 const PASSWORD_RESET_RESPONSE = {
   success: true,
   message: 'If an account exists with that email, a password reset link has been sent.',
@@ -218,6 +115,7 @@ const register = async (req, res, next) => {
         ? {
             verificationToken: hashToken(verificationToken),
             verificationTokenExpires: Date.now() + 24 * 60 * 60 * 1000, // 24 hours
+            verificationEmail: email,
           }
         : {}),
     });
@@ -269,27 +167,7 @@ const login = async (req, res, next) => {
       ? await user.matchPassword(password)
       : (await bcrypt.compare(password, await dummyHash()), false);
     // While password sign-in is paused, the emailed one-time code is needed as well
-    // During a pause the submitted code is checked first, without spending anything. A code that
-    // is not the live emailed one counts against the pause's cap of wrong codes (and past it gets
-    // the pause answer), so junk codes cannot use up the owner's tries. With the right code the
-    // password decides as usual; a try of the code is spent only when the password matched,
-    // otherwise a call of the same shape is made, so timing does not tell the password was right.
-    let codeOk = true;
-    if (req.loginCodeRequired) {
-      if (!user || !(await codeMatchesLive(user._id, req.body.code))) {
-        if (registerWrongLoginCode(email)) {
-          return res.status(429).json({ success: false, code: 'LOGIN_PAUSED', message: PAUSED_MESSAGE });
-        }
-        codeOk = false;
-      } else if (isPasswordMatch) {
-        const codeHash = await tryLoginCode(user._id, req.body.code);
-        codeOk = Boolean(codeHash) && (await useLoginCode(user._id, codeHash));
-      } else {
-        await mirrorCodeTry(user._id);
-        codeOk = false;
-      }
-    }
-    if (!user || !isPasswordMatch || !codeOk) {
+    if (!user || !isPasswordMatch) {
       // loginThrottle counts this 401 against the email, registered or not
       res.status(401);
       throw new Error('Invalid email or password');
@@ -315,8 +193,6 @@ const login = async (req, res, next) => {
       throw new Error('Invalid email or password');
     }
 
-    // A sign-in with the emailed code (during a pause) lifts the pause
-    if (req.loginCodeRequired) clearLoginFailures(email);
     logger.info(`User logged in: ${user._id}`);
     res.status(200).json({
       success: true,
@@ -353,10 +229,6 @@ const sessionUser = (user) => ({
 const PLANTED_DETAILS_UNSET = Object.freeze({
   phone: 1,
   avatar: 1,
-  loginCodeHash: 1,
-  loginCodeExpires: 1,
-  loginCodeAttempts: 1,
-  loginCodeSentAt: 1,
 });
 
 const googleRefusal = (code) =>
@@ -411,6 +283,7 @@ const userForGoogleIdentity = async (identity, retried = false) => {
             password: 1,
             verificationToken: 1,
             verificationTokenExpires: 1,
+            verificationEmail: 1,
             resetPasswordToken: 1,
             resetPasswordExpires: 1,
             resetPasswordEmail: 1,
@@ -633,6 +506,7 @@ const resetPassword = async (req, res, next) => {
       set.isVerified = true;
       unset.verificationToken = 1;
       unset.verificationTokenExpires = 1;
+      unset.verificationEmail = 1;
       if (!user.isVerified) {
         // The account was never verified: whoever made it may not be this inbox's owner, so what
         // they planted does not carry over to the owner who has just proved the address
@@ -683,18 +557,25 @@ const verifyEmail = async (req, res, next) => {
     const user = await User.findOne({
       verificationToken: hashedToken,
       verificationTokenExpires: { $gt: Date.now() },
-    });
+    }).select('+verificationEmail');
 
-    if (!user) {
+    // Each token is bound to the address it was sent to: it proves that inbox only while that is
+    // still the account's email
+    if (!user || !user.verificationEmail || user.verificationEmail !== user.email) {
       res.status(400);
       throw new Error('Invalid or expired verification token');
     }
 
-    // Conditional on the token and the address it was sent for: an email change in between
-    // (which issues a new token) leaves the account unverified
+    // Conditional on the token and the address: an email change in between leaves it unverified
     const verified = await User.updateOne(
-      { _id: user._id, email: user.email, verificationToken: hashedToken, verificationTokenExpires: { $gt: new Date() } },
-      { $set: { isVerified: true }, $unset: { verificationToken: 1, verificationTokenExpires: 1 } }
+      {
+        _id: user._id,
+        email: user.email,
+        verificationEmail: user.email,
+        verificationToken: hashedToken,
+        verificationTokenExpires: { $gt: new Date() },
+      },
+      { $set: { isVerified: true }, $unset: { verificationToken: 1, verificationTokenExpires: 1, verificationEmail: 1 } }
     );
     if (verified.modifiedCount !== 1) {
       res.status(400);
@@ -735,11 +616,23 @@ const resendVerificationEmail = async (req, res, next) => {
       throw new Error('Email is not available right now. Please try again later or contact us.');
     }
 
-    // Generate new verification token
+    // A new token for the address the account has now, written only if the account is still
+    // unverified at that address; the email goes out only if the write happened
     const verificationToken = generateRandomToken();
-    user.verificationToken = hashToken(verificationToken);
-    user.verificationTokenExpires = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
-    await user.save();
+    const written = await User.updateOne(
+      { _id: user._id, email: user.email, isVerified: false },
+      {
+        $set: {
+          verificationToken: hashToken(verificationToken),
+          verificationTokenExpires: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+          verificationEmail: user.email,
+        },
+      }
+    );
+    if (written.modifiedCount !== 1) {
+      res.status(409);
+      throw new Error('Your account changed meanwhile. Please reload and try again.');
+    }
 
     // Send verification email
     const verificationUrl = `${process.env.FRONTEND_URL}/verify-email?token=${verificationToken}`;
@@ -770,7 +663,6 @@ module.exports = {
   login,
   getMe,
   refreshToken,
-  requestLoginCode,
   googleLogin,
   logout,
   forgotPassword,

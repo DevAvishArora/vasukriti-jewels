@@ -98,15 +98,12 @@ const userSchema = new mongoose.Schema(
     // Token hashes never leave the server: select: false keeps them out of every response
     verificationToken: { type: String, select: false },
     verificationTokenExpires: { type: Date, select: false },
+    // The address the verification link was sent to: it verifies only while it is still the email
+    verificationEmail: { type: String, select: false },
     resetPasswordToken: { type: String, select: false },
     resetPasswordExpires: { type: Date, select: false },
     // The address the reset link was sent to: a reset proves that inbox only if it is still the account's
     resetPasswordEmail: { type: String, select: false },
-    // One-time sign-in code, emailed while password sign-in for the email is paused (loginThrottle)
-    loginCodeHash: { type: String, select: false },
-    loginCodeExpires: { type: Date, select: false },
-    loginCodeAttempts: { type: Number, select: false },
-    loginCodeSentAt: { type: Date, select: false },
     // Sessions started before this moment are no longer valid (utils/sessions.js), set in the
     // same write that hands an account to a new owner
     sessionsValidAfter: { type: Date, default: null },

@@ -9,7 +9,7 @@ const { startTestApp, stopTestApp, resetDb, api, createUser } = require('./helpe
 
 const User = require('../src/models/User');
 const { passwordProblem } = require('../src/utils/passwordPolicy');
-const { ACCOUNT_FAILURE_LIMIT, PAUSED_MESSAGE, PAUSED_CODE_ATTEMPT_LIMIT } = require('../src/middleware/loginThrottle');
+const { ACCOUNT_FAILURE_LIMIT, PAUSED_MESSAGE } = require('../src/middleware/loginThrottle');
 const { hashToken } = require('../src/utils/tokenUtils');
 const Session = require('../src/models/Session');
 
@@ -163,7 +163,10 @@ describe('reset and verification race an email change', () => {
 
   it('a verification link whose account changed email meanwhile verifies nothing', async () => {
     const { user } = await createUser({ isVerified: false });
-    await User.updateOne({ _id: user._id }, { verificationToken: hashToken('race-verify'), verificationTokenExpires: Date.now() + 60_000 });
+    await User.updateOne(
+      { _id: user._id },
+      { verificationToken: hashToken('race-verify'), verificationTokenExpires: Date.now() + 60_000, verificationEmail: user.email }
+    );
     const restore = emailChangesBeforeNextWrite(user._id);
     let res;
     try {
@@ -265,11 +268,12 @@ describe('login limits', () => {
     for (const email of [user.email, ghost]) {
       for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) assert.equal((await login(email, `wrong-${i}-password`)).status, 401);
     }
+    // Any bcrypt comparison (the account's hash or the dummy one for unknown emails) is counted
     let checks = 0;
-    const original = User.prototype.matchPassword;
-    User.prototype.matchPassword = function (entered) {
+    const originalCompare = bcrypt.compare;
+    bcrypt.compare = (...args) => {
       checks += 1;
-      return original.call(this, entered);
+      return originalCompare(...args);
     };
     let known;
     let unknown;
@@ -277,13 +281,13 @@ describe('login limits', () => {
       known = await login(user.email, 'Kesar-Jhumka-26');
       unknown = await login(ghost, 'Kesar-Jhumka-26');
     } finally {
-      User.prototype.matchPassword = original;
+      bcrypt.compare = originalCompare;
     }
     assert.equal(known.status, 429);
     assert.equal(unknown.status, 429);
     assert.deepEqual(known.body, unknown.body);
     assert.equal(known.body.message, PAUSED_MESSAGE);
-    assert.equal(checks, 0, 'answered before any lookup, so timing cannot tell the two apart');
+    assert.equal(checks, 0, 'no password comparison for either: the right password is refused too, and timing cannot tell them apart');
   });
 
   it('reserves attempts as they arrive: parallel guesses cannot pass the per-email limit', async () => {
@@ -304,102 +308,6 @@ describe('login limits', () => {
     }
     assert.ok(checks <= ACCOUNT_FAILURE_LIMIT, `${checks} password checks`);
     assert.equal(results.filter((r) => r.status === 429).length, results.length - checks);
-  });
-
-  it('during an attack the owner signs in with their password and an emailed one-time code', async () => {
-    const { user } = await createUser();
-    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);
-    assert.equal((await login(user.email, 'Kesar-Jhumka-26')).status, 429, 'the password alone is paused');
-
-    const transporter = require('../src/config/email');
-    const sent = [];
-    const stubbed = transporter.sendMail;
-    transporter.sendMail = async (mail) => {
-      sent.push(mail);
-      return { messageId: 'captured' };
-    };
-    try {
-      const asked = await api(app).post('/api/auth/login-code').send({ email: user.email });
-      const askedGhost = await api(app).post('/api/auth/login-code').send({ email: 'ghost-user@example.com' });
-      assert.equal(asked.status, 200);
-      assert.deepEqual(asked.body, askedGhost.body, 'the answer reveals no account');
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    } finally {
-      transporter.sendMail = stubbed;
-    }
-    assert.equal(sent.length, 1);
-    const code = /(\d{6})/.exec(sent[0].html)[1];
-
-    const withCode = (password, c) => api(app).post('/api/auth/login').send({ email: user.email, password, code: c });
-    assert.equal((await withCode('wrong-password-x', code)).status, 401, 'the code alone is not enough');
-    const ok = await withCode('Kesar-Jhumka-26', code);
-    assert.equal(ok.status, 200);
-    const stored = await User.findById(user._id).select('+loginCodeHash');
-    assert.equal(stored.loginCodeHash, undefined, 'a code works once');
-    // Signing in with the code lifted the pause
-    assert.equal((await login(user.email, 'Kesar-Jhumka-26')).status, 200);
-  });
-
-  it('a wrong password with the right code spends no try and answers like any failure', async () => {
-    const { user } = await createUser();
-    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);
-    await User.updateOne(
-      { _id: user._id },
-      { loginCodeHash: hashToken(`${user._id}:654321`), loginCodeExpires: new Date(Date.now() + 60_000), loginCodeAttempts: 0 }
-    );
-    const wrongPassword = await api(app).post('/api/auth/login').send({ email: user.email, password: 'not-my-password', code: '654321' });
-    const wrongCode = await api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26', code: '000000' });
-    assert.equal(wrongPassword.status, 401);
-    assert.deepEqual(wrongPassword.body, wrongCode.body);
-    assert.equal((await User.findById(user._id).select('+loginCodeAttempts')).loginCodeAttempts, 0, 'neither failure spent a try of the code');
-    assert.equal((await api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26', code: '654321' })).status, 200);
-  });
-
-  it('asking for a new code does not cancel an unexpired code with tries left', async () => {
-    const { user } = await createUser();
-    await User.updateOne(
-      { _id: user._id },
-      { loginCodeHash: hashToken(`${user._id}:111222`), loginCodeExpires: new Date(Date.now() + 60_000), loginCodeAttempts: 2 }
-    );
-    assert.equal((await api(app).post('/api/auth/login-code').send({ email: user.email })).status, 200);
-    const stored = await User.findById(user._id).select('+loginCodeHash +loginCodeAttempts');
-    assert.equal(stored.loginCodeHash, hashToken(`${user._id}:111222`));
-    assert.equal(stored.loginCodeAttempts, 2);
-  });
-
-  it("caps wrong codes during a pause without touching the owner's code: 20 junk attempts, then the owner signs in", async () => {
-    const { user } = await createUser();
-    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);
-    await User.updateOne(
-      { _id: user._id },
-      { loginCodeHash: hashToken(`${user._id}:777888`), loginCodeExpires: new Date(Date.now() + 60_000), loginCodeAttempts: 0 }
-    );
-    const junk = [];
-    for (let i = 0; i < 20; i++) {
-      junk.push((await api(app).post('/api/auth/login').send({ email: user.email, password: `guess-${i}-password`, code: `12312${i % 10}` })).status);
-    }
-    assert.deepEqual(junk.slice(0, PAUSED_CODE_ATTEMPT_LIMIT), Array(PAUSED_CODE_ATTEMPT_LIMIT).fill(401));
-    assert.ok(junk.slice(PAUSED_CODE_ATTEMPT_LIMIT).every((s) => s === 429), 'wrong codes past the cap get the pause answer');
-    assert.equal((await User.findById(user._id).select('+loginCodeAttempts')).loginCodeAttempts, 0, "no try of the owner's code was spent");
-    const owner = await api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26', code: '777888' });
-    assert.equal(owner.status, 200);
-  });
-
-  it('a code with its tries used up, or expired, no longer works', async () => {
-    const { user } = await createUser();
-    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);
-    const withCode = (overrides) =>
-      User.updateOne(
-        { _id: user._id },
-        { loginCodeHash: hashToken(`${user._id}:123456`), loginCodeExpires: new Date(Date.now() + 60_000), loginCodeAttempts: 0, ...overrides }
-      );
-    const attempt = () => api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26', code: '123456' });
-    await withCode({ loginCodeAttempts: 5 });
-    assert.equal((await attempt()).status, 401, 'tries used up');
-    await withCode({ loginCodeExpires: new Date(Date.now() - 1000) });
-    assert.equal((await attempt()).status, 401, 'expired');
-    await withCode({});
-    assert.equal((await attempt()).status, 200, 'a live code works');
   });
 
   it('the owner gets back in at once with a password reset, which lifts the pause', async () => {
