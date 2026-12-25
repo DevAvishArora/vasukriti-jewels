@@ -4,7 +4,6 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
 import { m, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
@@ -35,19 +34,13 @@ import { useRazorpay } from '@/hooks/useRazorpay';
 import { useRequireAuth } from '@/hooks/use-require-auth';
 import { useFreshCart } from '@/hooks/use-fresh-cart';
 import type { Address } from '@/types/user';
+import { AddressFields } from '@/components/client/forms/address-fields';
+import { addressFieldsSchema, addressForApi, EMPTY_ADDRESS, type AddressFieldsValues } from '@/lib/address-form';
+import { formatPhone } from '@/lib/phone';
 
-// Form validation schemas
-const shippingSchema = z.object({
-  fullName: z.string().min(2, 'Full name must be at least 2 characters'),
-  phone: z.string().regex(/^[6-9]\d{9}$/, 'Invalid Indian phone number'),
-  addressLine1: z.string().min(5, 'Address must be at least 5 characters'),
-  addressLine2: z.string().optional(),
-  city: z.string().min(2, 'City is required'),
-  state: z.string().min(2, 'State is required'),
-  pincode: z.string().regex(/^\d{6}$/, 'Pincode must be 6 digits'),
-});
-
-type ShippingFormData = z.infer<typeof shippingSchema>;
+// The new-address form checks what the server checks (lib/address-form.ts)
+const shippingSchema = addressFieldsSchema;
+type ShippingFormData = AddressFieldsValues;
 
 type CheckoutStep = 'shipping' | 'payment' | 'review';
 const STEP_ORDER: readonly CheckoutStep[] = ['shipping', 'payment', 'review'];
@@ -171,14 +164,17 @@ export default function CheckoutPage() {
   // Check if user is verified
   const isUserVerified = user?.isVerified ?? false;
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-    setValue,
-  } = useForm<ShippingFormData>({
+  const shippingForm = useForm<ShippingFormData>({
     resolver: zodResolver(shippingSchema),
+    // Checked when the shopper leaves a field, then as they correct it
+    mode: 'onTouched',
+    defaultValues: EMPTY_ADDRESS,
   });
+  const { handleSubmit, setValue } = shippingForm;
+  // A new address is kept in the account (ticked by default) so the next order is one tap
+  const [saveNewAddress, setSaveNewAddress] = useState(true);
+  // The address last kept in the account, so going back and continuing again does not keep it twice
+  const [savedAddressKey, setSavedAddressKey] = useState<string | null>(null);
 
   // Redirect if cart is empty (but not if order is being completed), once the stored cart is read
   useEffect(() => {
@@ -283,8 +279,31 @@ export default function CheckoutPage() {
   }, [shippingData, paymentMethod]);
 
   const onShippingSubmit = (data: ShippingFormData) => {
-    setShippingData(data);
+    setShippingData(addressForApi(data));
     goToStep('payment');
+  };
+
+  /** The new address form: continue, and keep the address in the account when asked. */
+  const onNewAddressSubmit = (data: ShippingFormData) => {
+    const address = addressForApi(data);
+    onShippingSubmit(address);
+    const key = JSON.stringify(address);
+    if (!saveNewAddress || savedAddressKey === key) return;
+    setSavedAddressKey(key);
+    axiosInstance
+      .post('/addresses', { ...address, label: 'home', isDefault: savedAddresses.length === 0 })
+      .then((response) => {
+        const saved = response.data?.data?.address as Address | undefined;
+        if (saved) {
+          setFetchedAddresses((list) => [...(list ?? []), saved]);
+          setSelectedAddressId(saved._id || '');
+        }
+      })
+      .catch(() => {
+        // The order goes ahead with the address; only keeping it failed
+        setSavedAddressKey(null);
+        toast.info('Your address could not be saved to your account, but your order can still be placed.');
+      });
   };
 
   const handleResendVerificationEmail = async () => {
@@ -592,7 +611,7 @@ export default function CheckoutPage() {
                               <p className="text-sm text-ink">
                                 {address.city}, {address.state} - {address.pincode}
                               </p>
-                              <p className="mt-1 text-sm text-ink-muted">Phone: {address.phone}</p>
+                              <p className="mt-1 text-sm text-ink-muted">Phone: {formatPhone(address.phone)}</p>
                             </div>
                             <span
                               aria-hidden="true"
@@ -604,50 +623,27 @@ export default function CheckoutPage() {
                         );
                       })}
                     </div>
-                    <button type="button" onClick={() => setShowNewAddressForm(!showNewAddressForm)} className="sf-btn sf-btn-line sf-btn-sm mt-4 w-full">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // A new address starts empty, not as a copy of the one chosen above
+                        if (!showNewAddressForm) shippingForm.reset(EMPTY_ADDRESS);
+                        setShowNewAddressForm(!showNewAddressForm);
+                      }}
+                      className="sf-btn sf-btn-line sf-btn-sm mt-4 w-full"
+                    >
                       {showNewAddressForm ? 'Cancel' : '+ Add New Address'}
                     </button>
                   </div>
                 )}
 
                 {addressesKnown && (showNewAddressForm || savedAddresses.length === 0) && (
-                  <form onSubmit={handleSubmit(onShippingSubmit)} className="mt-7 space-y-5" noValidate>
-                    <div>
-                      <label htmlFor="fullName" className="sf-label">Full Name *</label>
-                      <input id="fullName" {...register('fullName')} placeholder="Your full name" autoComplete="name" aria-invalid={!!errors.fullName} className="sf-field" />
-                      {errors.fullName && <p className={fieldError}>{errors.fullName.message}</p>}
-                    </div>
-                    <div>
-                      <label htmlFor="phone" className="sf-label">Phone Number *</label>
-                      <input id="phone" {...register('phone')} placeholder="10-digit mobile number" inputMode="numeric" autoComplete="tel-national" maxLength={10} aria-invalid={!!errors.phone} className="sf-field" />
-                      {errors.phone && <p className={fieldError}>{errors.phone.message}</p>}
-                    </div>
-                    <div>
-                      <label htmlFor="addressLine1" className="sf-label">Address Line 1 *</label>
-                      <input id="addressLine1" {...register('addressLine1')} placeholder="House No., Building Name, Street" autoComplete="address-line1" aria-invalid={!!errors.addressLine1} className="sf-field" />
-                      {errors.addressLine1 && <p className={fieldError}>{errors.addressLine1.message}</p>}
-                    </div>
-                    <div>
-                      <label htmlFor="addressLine2" className="sf-label">Address Line 2</label>
-                      <input id="addressLine2" {...register('addressLine2')} placeholder="Area, Landmark (Optional)" autoComplete="address-line2" className="sf-field" />
-                    </div>
-                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="city" className="sf-label">City *</label>
-                        <input id="city" {...register('city')} placeholder="City" autoComplete="address-level2" aria-invalid={!!errors.city} className="sf-field" />
-                        {errors.city && <p className={fieldError}>{errors.city.message}</p>}
-                      </div>
-                      <div>
-                        <label htmlFor="state" className="sf-label">State *</label>
-                        <input id="state" {...register('state')} placeholder="State" autoComplete="address-level1" aria-invalid={!!errors.state} className="sf-field" />
-                        {errors.state && <p className={fieldError}>{errors.state.message}</p>}
-                      </div>
-                    </div>
-                    <div>
-                      <label htmlFor="pincode" className="sf-label">Pincode *</label>
-                      <input id="pincode" {...register('pincode')} placeholder="6-digit pincode" inputMode="numeric" autoComplete="postal-code" maxLength={6} aria-invalid={!!errors.pincode} className="sf-field" />
-                      {errors.pincode && <p className={fieldError}>{errors.pincode.message}</p>}
-                    </div>
+                  <form onSubmit={handleSubmit(onNewAddressSubmit)} className="mt-7 space-y-5" noValidate>
+                    <AddressFields form={shippingForm} />
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-ink">
+                      <input type="checkbox" checked={saveNewAddress} onChange={(event) => setSaveNewAddress(event.target.checked)} className="h-5 w-5 accent-jade-800" />
+                      Save this address to my account
+                    </label>
                     <button type="submit" className="sf-btn sf-btn-jade w-full">
                       Continue to Payment
                     </button>
@@ -765,7 +761,7 @@ export default function CheckoutPage() {
                   {shippingData && (
                     <div className="space-y-0.5 text-sm text-ink">
                       <p className="font-display text-base text-jade-800">{shippingData.fullName}</p>
-                      <p>{shippingData.phone}</p>
+                      <p>{formatPhone(shippingData.phone)}</p>
                       <p>{shippingData.addressLine1}</p>
                       {shippingData.addressLine2 && <p>{shippingData.addressLine2}</p>}
                       <p>

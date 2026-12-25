@@ -9,9 +9,9 @@ import { Loader2, ArrowRight } from 'lucide-react';
 import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { redirectTarget, useLocationSearch } from '@/lib/redirect';
 
-// The server accepts Indian mobile numbers (validator's isMobilePhone 'en-IN'), after dropping
-// spaces, dashes and brackets: an optional +91, 91 or 0, then 10 digits starting 6 to 9
-const INDIAN_MOBILE = /^(\+?91|0)?[6-9]\d{9}$/;
+import { PhoneField } from '@/components/client/forms/phone-field';
+import { phoneValueProblem, phoneValueToE164 } from '@/lib/phone';
+import { emailProblem } from '@/lib/email';
 
 const FIELD_LABELS: Record<string, string> = {
   fullName: 'Full name',
@@ -46,8 +46,10 @@ export default function RegisterPage() {
       return;
     }
 
-    if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      setError('Please enter a valid email address');
+    // The server's own check (validator's isEmail), shown under the field
+    const badEmail = emailProblem(formData.email);
+    if (badEmail) {
+      setErrorsByField({ email: badEmail });
       return;
     }
 
@@ -66,8 +68,10 @@ export default function RegisterPage() {
       return;
     }
 
-    if (formData.phone && !INDIAN_MOBILE.test(formData.phone.replace(/[\s()-]/g, ''))) {
-      setErrorsByField({ phone: 'Please enter a valid 10-digit Indian mobile number' });
+    // Optional; a mobile number, sent as E.164 (lib/phone.ts, the server's rules)
+    const badPhone = phoneValueProblem(formData.phone, false);
+    if (badPhone) {
+      setErrorsByField({ phone: badPhone });
       return;
     }
 
@@ -76,7 +80,7 @@ export default function RegisterPage() {
         fullName: formData.fullName,
         email: formData.email,
         password: formData.password,
-        phone: formData.phone || undefined,
+        phone: phoneValueToE164(formData.phone) ?? undefined,
       });
       router.push(redirectTarget('/'));
     } catch (err) {
@@ -144,7 +148,15 @@ export default function RegisterPage() {
                 type="email"
                 placeholder="you@example.com"
                 value={formData.email}
-                onChange={handleChange}
+                onChange={(event) => {
+                  handleChange(event);
+                  // A shown error goes as soon as the address is right
+                  if (errorsByField.email && !emailProblem(event.target.value)) setErrorsByField(({ email: _gone, ...rest }) => rest);
+                }}
+                onBlur={() => {
+                  const problem = formData.email ? emailProblem(formData.email) : null;
+                  if (problem) setErrorsByField((current) => ({ ...current, email: problem }));
+                }}
                 disabled={isLoading}
                 className="sf-field"
                 required
@@ -155,28 +167,23 @@ export default function RegisterPage() {
             </div>
 
             {/* Phone Field */}
-            <div className="space-y-2">
-              <label htmlFor="phone" className="sf-label">
-                Phone Number
-              </label>
-              <input
-                id="phone"
-                name="phone"
-                autoComplete="tel-national"
-                inputMode="tel"
-                aria-invalid={!!errorsByField.phone}
-                type="tel"
-                placeholder="+91 98765 43210"
-                value={formData.phone}
-                onChange={handleChange}
-                disabled={isLoading}
-                className="sf-field"
-              />
-              {errorsByField.phone && (
-                <p className="text-xs text-ruby" role="alert">{errorsByField.phone}</p>
-              )}
-              <p className="text-xs text-ink-muted">Optional</p>
-            </div>
+            <PhoneField
+              id="phone"
+              name="phone"
+              label="Phone Number"
+              value={formData.phone}
+              onChange={(phone) => {
+                setFormData((current) => ({ ...current, phone }));
+                if (errorsByField.phone && !phoneValueProblem(phone, false)) setErrorsByField(({ phone: _gone, ...rest }) => rest);
+              }}
+              onBlur={() => {
+                const problem = phoneValueProblem(formData.phone, false);
+                if (problem) setErrorsByField((current) => ({ ...current, phone: problem }));
+              }}
+              disabled={isLoading}
+              error={errorsByField.phone}
+              hint="Optional. For delivery updates on your orders."
+            />
 
             {/* Password Field */}
             <div className="space-y-2">

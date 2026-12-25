@@ -39,7 +39,7 @@ describe('toE164', () => {
   });
 
   it('accepts mobile numbers of other countries', () => {
-    assert.equal(toE164('+44 7911 123456'), '+447911123456');
+    assert.equal(toE164('+44 7400 123456'), '+447400123456');
     assert.equal(toE164('+1 415 555 2671'), '+14155552671');
   });
 
@@ -56,10 +56,10 @@ describe('addresses', () => {
     const indian = await api(app, token).post('/api/addresses').send(address({ phone: '98765 43210' }));
     assert.equal(indian.status, 201, JSON.stringify(indian.body));
     assert.equal(indian.body.data.address.phone, '+919876543210');
-    const uk = await api(app, token).post('/api/addresses').send(address({ phone: '+447911123456' }));
+    const uk = await api(app, token).post('/api/addresses').send(address({ phone: '+447400123456' }));
     assert.equal(uk.status, 201);
     const stored = await User.findById(user._id);
-    assert.deepEqual(stored.addresses.map((a) => a.phone), ['+919876543210', '+447911123456']);
+    assert.deepEqual(stored.addresses.map((a) => a.phone), ['+919876543210', '+447400123456']);
   });
 
   it('refuses a landline, a short number and a bad PIN with the field named', async () => {
