@@ -156,14 +156,14 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
   const pageButton = 'min-w-11 h-11 px-3 inline-flex items-center justify-center border text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-10 sm:px-6 lg:px-16 lg:pt-14">
-      {/* Header */}
-      <header className="mb-10 text-center lg:mb-14">
+    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-6 sm:px-6 sm:pt-10 lg:px-16 lg:pt-14">
+      {/* Header: compact on a phone, so the first pieces show without scrolling */}
+      <header className="mb-6 text-center sm:mb-10 lg:mb-14">
         <h1 className="sf-page-title">Shop</h1>
-        <div className="sf-ornament mt-5" aria-hidden="true">
+        <div className="sf-ornament mt-3 sm:mt-5" aria-hidden="true">
           <i />
         </div>
-        <p className="mx-auto mt-5 max-w-xl text-ink-muted">
+        <p className="mx-auto mt-3 max-w-xl text-[0.95rem] leading-relaxed text-ink-muted sm:mt-5 sm:text-base">
           {urlCategory?.description || 'Handcrafted enamel and gold-tone jewellery, chosen for colour. Every price includes GST.'}
         </p>
       </header>
@@ -184,12 +184,13 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
 
         <div>
           {/* Toolbar */}
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-y border-rule py-3">
-            <div className="flex items-center gap-4">
+          {/* A phone: Filters and Sort side by side as two equal buttons, the count under them */}
+          <div className="mb-5 grid grid-cols-2 items-center gap-x-3 gap-y-2 border-y border-rule py-3 sm:mb-6 sm:flex sm:flex-wrap sm:justify-between">
+            <div className="contents sm:flex sm:items-center sm:gap-4">
               {/* Phone filters */}
               <Sheet>
                 <SheetTrigger asChild>
-                  <button type="button" className="sf-btn sf-btn-line sf-btn-sm lg:hidden">
+                  <button type="button" className="sf-btn sf-btn-line sf-btn-sm w-full sm:w-auto lg:hidden">
                     <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                     Filters
                     {hasActiveFilters && (
@@ -213,14 +214,14 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                 </SheetContent>
               </Sheet>
 
-              <span className="whitespace-nowrap font-label text-xs uppercase tracking-[0.18em] text-ink-muted" aria-live="polite">
+              <span className="order-last col-span-2 whitespace-nowrap font-label text-xs uppercase tracking-[0.18em] text-ink-muted sm:order-none" aria-live="polite">
                 {loading ? 'Loading…' : loadFailed ? '' : `${totalProducts} ${totalProducts === 1 ? 'product' : 'products'}`}
               </span>
             </div>
 
-            {/* On a phone the sort takes a row of its own: beside the filters it pushed the page
-                wider than the screen, and the phone zoomed the whole shop out */}
-            <div className="flex w-full items-center gap-3 sm:w-auto">
+            {/* min-w-0: the sort shares the row with Filters on a phone without widening the page
+                (it once pushed the shop wider than the screen, and the phone zoomed it out) */}
+            <div className="flex min-w-0 items-center gap-3 sm:w-auto">
               <div className="hidden items-center border border-rule md:flex" role="group" aria-label="Cards per row">
                 <button
                   type="button"
@@ -245,7 +246,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
               <Select value={sort} onValueChange={changeSort}>
                 <SelectTrigger
                   aria-label="Sort products"
-                  className="h-11! w-full sm:w-[190px] rounded-none border-rule bg-paper font-label text-xs uppercase tracking-[0.14em] text-jade-800 shadow-none focus-visible:ring-jade-800/20"
+                  className="h-11! w-full min-w-0 sm:w-[190px] rounded-none border-rule bg-paper font-label text-xs uppercase tracking-[0.1em] sm:tracking-[0.14em] text-jade-800 shadow-none focus-visible:ring-jade-800/20 [&>span]:truncate"
                 >
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>

@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { m, AnimatePresence, LazyMotion } from 'framer-motion';
 import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Tag, Heart, Loader2, Lock, Truck } from 'lucide-react';
 import { loaderFor } from '@/lib/image-loader';
-import { cartSubtotal, useCartStore } from '@/store/cart-store';
+import { cartCount, cartSubtotal, useCartStore } from '@/store/cart-store';
 import { useAuthStore } from '@/store/auth-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useStoreSettings } from '@/hooks/use-store-settings';
@@ -43,6 +43,7 @@ export default function CartPage() {
 
   // Derived from the items on every render, so it follows every change
   const subtotal = cartSubtotal(items);
+  const pieceCount = cartCount(items);
   // A sold-out piece, or more than the stock, cannot be ordered: say so before the checkout does
   const soldOut = items.find((item) => (item.product.stock ?? 0) <= 0);
   const overStock = items.find((item) => item.quantity > (item.product.stock ?? 0));
@@ -180,14 +181,15 @@ export default function CartPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-10 sm:px-6 lg:px-16 lg:pt-14">
-      <header className="mb-10 text-center lg:mb-14">
+    <div className="mx-auto max-w-[1440px] px-4 pb-28 pt-6 sm:px-6 sm:pt-10 lg:px-16 lg:pb-20 lg:pt-14">
+      <header className="mb-6 text-center sm:mb-10 lg:mb-14">
         <h1 className="sf-page-title">Your bag</h1>
-        <div className="sf-ornament mt-5" aria-hidden="true">
+        <div className="sf-ornament mt-3 sm:mt-5" aria-hidden="true">
           <i />
         </div>
-        <p className="mt-4 text-ink-muted">
-          {items.length} {items.length === 1 ? 'item' : 'items'}
+        {/* Pieces, as the header's bag count and the drawer say */}
+        <p className="mt-3 text-ink-muted sm:mt-4">
+          {pieceCount} {pieceCount === 1 ? 'piece' : 'pieces'}
         </p>
       </header>
 
@@ -236,7 +238,7 @@ export default function CartPage() {
                           >
                             {item.product.name}
                           </Link>
-                          <p className="mt-1 text-xs uppercase tracking-[0.14em] text-ink-muted">SKU: {item.product.sku}</p>
+                          <p className="mt-1 hidden text-xs uppercase tracking-[0.14em] text-ink-muted sm:block">SKU: {item.product.sku}</p>
                         </div>
                         <div className="text-right">
                           <p className="sf-price sm:text-lg">₹{(item.price * item.quantity).toLocaleString('en-IN')}</p>
@@ -385,7 +387,8 @@ export default function CartPage() {
                 {blocked}
               </p>
             )}
-            <button onClick={() => router.push('/checkout')} disabled={!!blocked} className="sf-btn sf-btn-jade w-full">
+            {/* On a phone the checkout button is in the bar at the foot of the screen (below) */}
+            <button onClick={() => router.push('/checkout')} disabled={!!blocked} className="sf-btn sf-btn-jade hidden w-full lg:inline-flex">
               Proceed to Checkout
               <ArrowRight className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
             </button>
@@ -404,6 +407,30 @@ export default function CartPage() {
             </ul>
           </div>
         </aside>
+      </div>
+
+      {/* Phones: the total and checkout, fixed at the foot of the screen in place of the bottom
+          navigation, so the next step never needs a scroll past the summary */}
+      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-gilt-500/60 bg-ivory/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-[6px] lg:hidden" data-testid="checkout-bar">
+        <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-4 sm:px-6">
+          <div className="min-w-0 flex-1">
+            <p className="flex items-baseline gap-2 leading-tight">
+              <span className="font-label text-xs uppercase tracking-[0.16em] text-ink-muted">Total</span>
+              <span className="sf-price text-lg">{formatRupees(total)}</span>
+            </p>
+            <p className="truncate text-xs text-ink-muted">{blocked ? 'See the note in your bag to check out' : shipping === 0 ? 'Free shipping · GST included' : 'Shipping and GST included'}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => router.push('/checkout')}
+            disabled={!!blocked}
+            aria-label="Proceed to Checkout"
+            className="sf-btn sf-btn-jade min-h-12 shrink-0 px-6"
+          >
+            Checkout
+            <ArrowRight className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </div>
   );

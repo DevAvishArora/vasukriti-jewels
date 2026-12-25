@@ -459,14 +459,14 @@ export default function CheckoutPage() {
     return null;
   }
 
-  const panel = 'sf-panel p-6 sm:p-8';
+  const panel = 'sf-panel p-4 sm:p-8';
   const stepTitle = 'font-display text-[1.75rem] leading-tight text-jade-800';
   const fieldError = 'mt-1.5 text-sm text-ruby';
   const summaryRow = 'flex justify-between items-baseline';
   const stepIndex = steps.findIndex((s) => s.id === currentStep);
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-8 sm:px-6 lg:px-16 lg:pt-12">
+    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-5 sm:px-6 sm:pt-8 lg:px-16 lg:pt-12">
       {!isUserVerified && (
         <div role="status" className="mb-8 border border-gilt-500 bg-gilt-100/60 p-5">
           <div className="flex items-start gap-3">
@@ -494,7 +494,7 @@ export default function CheckoutPage() {
         </div>
       )}
 
-      <div className="mb-8 flex items-center justify-between">
+      <div className="mb-4 flex items-center justify-between sm:mb-8">
         <button
           onClick={() => (currentStep === 'shipping' ? router.back() : backToStep(STEP_ORDER[STEP_ORDER.indexOf(currentStep) - 1]))}
           className="sf-link inline-flex items-center gap-2"
@@ -530,7 +530,7 @@ export default function CheckoutPage() {
       )}
 
       {/* Progress: three steps joined by a gold hairline */}
-      <ol className="mx-auto mb-12 mt-8 flex max-w-xl items-start" aria-label="Checkout steps">
+      <ol className="mx-auto mb-7 mt-5 flex max-w-xl items-start sm:mb-12 sm:mt-8" aria-label="Checkout steps">
         {steps.map((step, index) => {
           const StepIcon = step.icon;
           const isActive = step.id === currentStep;
@@ -539,7 +539,7 @@ export default function CheckoutPage() {
             <li key={step.id} className="flex flex-1 items-start" aria-current={isActive ? 'step' : undefined}>
               <div className="flex flex-1 flex-col items-center">
                 <span
-                  className={`flex h-12 w-12 items-center justify-center rounded-full border transition-colors ${
+                  className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors sm:h-12 sm:w-12 ${
                     isActive ? 'border-jade-800 bg-jade-800 text-gilt-300' : isCompleted ? 'border-gilt-500 bg-paper text-gilt-700' : 'border-rule bg-paper text-ink-muted'
                   }`}
                 >
@@ -550,7 +550,7 @@ export default function CheckoutPage() {
                 </span>
               </div>
               {index < steps.length - 1 && (
-                <span aria-hidden="true" className={`mt-6 h-px flex-1 transition-colors ${isCompleted ? 'bg-gilt-500' : 'bg-rule'}`} />
+                <span aria-hidden="true" className={`mt-5 h-px flex-1 transition-colors sm:mt-6 ${isCompleted ? 'bg-gilt-500' : 'bg-rule'}`} />
               )}
             </li>
           );

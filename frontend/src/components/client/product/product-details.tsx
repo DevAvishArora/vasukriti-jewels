@@ -18,6 +18,7 @@ import { categoryId, categoryName, colourwaysOf, remainingStock } from '@/lib/pr
 import { errorStatus } from '@/lib/api-error';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { freeShippingLine, priceDisplayOf } from '@/lib/pricing';
+import { deliveryRange } from '@/lib/delivery';
 import { productFrom, productPageFrom } from '@/lib/storefront-payloads';
 import { loaderFor } from '@/lib/image-loader';
 import { Ornament } from '@/components/emerald/section-heading';
@@ -59,7 +60,14 @@ const TABS: { id: Tab; label: string }[] = [
 export function ProductDetails({ slug, initialProduct, initialRelated }: ProductDetailsProps) {
   const addItem = useCartStore((state) => state.addItem);
   const cartItems = useCartStore((state) => state.items);
-  const { rules, codOffered, loading: settingsLoading } = useStoreSettings();
+  const { rules, codOffered, loading: settingsLoading, settings } = useStoreSettings();
+  // Delivery dates from the window in admin Settings, worked out in the browser (today's date)
+  const [today, setToday] = useState<Date | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the date is the browser's, after hydration
+    setToday(new Date());
+  }, []);
+  const deliveryBy = today ? deliveryRange(today, settings?.shipping?.estimatedDeliveryDays) : null;
   const { addItem: addToWishlist, removeItem: removeFromWishlist, isInWishlist } = useWishlistStore();
 
   const [product, setProduct] = useState<Product | null>(initialProduct ?? null);
@@ -136,7 +144,7 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
 
   const handleAddToCart = () => {
     if (!product) return;
-    announceAddToCart(product.name, addItem(product, quantity));
+    announceAddToCart(product, addItem(product, quantity));
     setQuantity(1);
   };
 
@@ -217,9 +225,10 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
   };
 
   return (
-    <div className="pb-20">
+    // On a phone the buy bar is fixed at the foot of the screen: the page ends clear of it
+    <div className="pb-28 lg:pb-20">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-16 pt-6 lg:px-8">
+      <nav aria-label="Breadcrumb" className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-16 pt-3 sm:pt-6 lg:px-8">
         <ol className="flex flex-wrap items-center gap-1.5 font-label text-xs uppercase tracking-[0.16em] text-ink-muted">
           <li>
             <Link href="/" className="sf-hit hover:text-jade-800">
@@ -249,8 +258,8 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
         </ol>
       </nav>
 
-      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-16 pt-8 lg:px-8 lg:pt-10">
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-16 pt-4 sm:pt-8 lg:px-8 lg:pt-10">
+        <div className="grid grid-cols-1 gap-6 sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16">
           {/* Gallery */}
           <div className="space-y-4">
             {viewMode === 'images' ? (
@@ -359,11 +368,11 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
               </div>
             </div>
 
-            <h1 className="mt-3 font-display text-[clamp(1.9rem,1.4rem+1.6vw,2.75rem)] font-normal leading-[1.1] text-jade-800">
+            <h1 className="mt-2 font-display text-[clamp(1.75rem,1.4rem+1.6vw,2.75rem)] font-normal leading-[1.1] text-jade-800 sm:mt-3">
               {product.name}
             </h1>
 
-            <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 sm:mt-5">
               <span className="sf-price text-[1.75rem]">{inr(finalPrice)}</span>
               {was !== null && (
                 <>
@@ -375,7 +384,7 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
             <p className="mt-1 text-sm text-ink-muted">Inclusive of GST</p>
 
             {product.description && (
-              <p className="mt-6 max-w-[56ch] leading-relaxed text-ink">
+              <p className="mt-5 max-w-[56ch] leading-relaxed text-ink sm:mt-6">
                 {product.description.length > 200 ? `${product.description.substring(0, 200)}…` : product.description}
               </p>
             )}
@@ -448,15 +457,26 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
                   </div>
                 </div>
               )}
-              <button onClick={handleAddToCart} disabled={isSoldOut || maxQuantity === 0} className="sf-btn sf-btn-jade h-12 min-w-[220px] flex-1">
+              {/* On a phone the button is in the buy bar at the foot of the screen (below) */}
+              <button onClick={handleAddToCart} disabled={isSoldOut || maxQuantity === 0} className="sf-btn sf-btn-jade hidden h-12 min-w-[220px] flex-1 lg:inline-flex">
                 <ShoppingBag className="h-4 w-4" {...ICON} />
                 {isSoldOut ? 'Currently sold out' : 'Add to bag'}
               </button>
             </div>
 
-            <ul className="mt-8 space-y-3 border-t border-rule pt-6 text-sm text-ink">
+            {/* Delivery and trust next to the button: most shoppers look for shipping before adding
+                (Baymard), and read a date as the promise */}
+            <ul className="mt-6 space-y-3 border-t border-rule pt-5 text-sm text-ink sm:mt-8 sm:pt-6" aria-label="Delivery and payment">
+              {deliveryBy && !isSoldOut && (
+                <li className="flex items-start gap-3" data-testid="delivery-estimate">
+                  <Truck className="mt-0.5 h-[18px] w-[18px] shrink-0 text-gilt-700" {...ICON} />
+                  <span>
+                    Order today, usually delivered <span className="text-jade-800">{deliveryBy}</span>
+                  </span>
+                </li>
+              )}
               <li className="flex items-center gap-3">
-                <Truck className="h-[18px] w-[18px] text-gilt-700" {...ICON} />
+                {deliveryBy && !isSoldOut ? <span className="w-[18px] shrink-0" aria-hidden="true" /> : <Truck className="h-[18px] w-[18px] text-gilt-700" {...ICON} />}
                 <span>{freeShippingLine(rules) ?? 'Shipping calculated at checkout'}</span>
               </li>
               <li className="flex items-center gap-3">
@@ -472,6 +492,32 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
                 <span>{!settingsLoading && codOffered ? 'Secure payment, or cash on delivery' : 'Secure payment'}</span>
               </li>
             </ul>
+          </div>
+        </div>
+
+        {/* Phones: the buy bar, fixed at the foot of the screen in place of the bottom navigation, so
+            the price and Add to bag are always within the thumb's reach. Not full width (Baymard:
+            a sticky button needs space around it). */}
+        <div className="fixed inset-x-0 bottom-0 z-50 border-t border-gilt-500/60 bg-ivory/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-[6px] lg:hidden" data-testid="buy-bar">
+          <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-4 sm:px-6">
+            <div className="min-w-0 flex-1">
+              <p className="flex items-baseline gap-2 leading-tight">
+                <span className="sf-price text-lg">{inr(finalPrice)}</span>
+                {was !== null && <span className="text-sm text-ink-muted line-through">{inr(was)}</span>}
+              </p>
+              <p className="truncate text-xs text-ink-muted">
+                {isSoldOut ? 'Sold out' : maxQuantity === 0 ? 'All available pieces are in your bag' : `incl. GST${quantity > 1 ? ` · ${quantity} pieces` : ''}`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={isSoldOut || maxQuantity === 0}
+              className="sf-btn sf-btn-jade min-h-12 shrink-0 px-6"
+            >
+              <ShoppingBag className="h-4 w-4" {...ICON} />
+              {isSoldOut ? 'Currently sold out' : 'Add to bag'}
+            </button>
           </div>
         </div>
 

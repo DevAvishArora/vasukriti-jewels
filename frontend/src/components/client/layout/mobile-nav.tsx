@@ -41,8 +41,9 @@ export function MobileNav({ isOpen, onClose, categories }: MobileNavProps) {
     []
   );
 
-  // Checkout keeps the whole screen for its form: no bar over its fields
-  const hideBar = pathname === '/checkout';
+  // Checkout keeps the whole screen for its form: no bar over its fields. A product page and the
+  // bag have their own bar there (Add to bag; the total and Checkout), in the bottom bar's place
+  const hideBar = pathname === '/checkout' || pathname === '/cart' || !!pathname?.startsWith('/products/');
   const active = (match: boolean) => (match ? 'text-jade-800' : 'text-ink-muted hover:text-jade-800');
 
   return (
