@@ -114,11 +114,13 @@ test.describe('cart', () => {
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Increase quantity of Silver Hoop Earring' })).toBeDisabled();
   });
 
-  test('a guest going to checkout is asked to log in and the cart is kept', async ({ page, context, api }) => {
+  test('a guest going to checkout may continue as a guest or sign in, and the cart is kept', async ({ page, context, api }) => {
     await fillCart(context, api, [{ slug: 'coral-beaded-bracelet', quantity: 1 }]);
     await page.goto('/cart');
     await page.getByRole('button', { name: /Proceed to Checkout/ }).click();
-    await expect(page).toHaveURL(/\/login\?redirect=%2Fcheckout/);
+    await expect(page).toHaveURL(/\/checkout$/);
+    await expect(page.getByRole('button', { name: 'Continue as guest' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'How would you like to check out?' }).getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute('href', '/login?redirect=%2Fcheckout');
     expect((await cartInStorage(page)).items).toHaveLength(1);
   });
 

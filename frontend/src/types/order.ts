@@ -4,7 +4,8 @@ import { Address } from './user';
 export interface Order {
   _id: string;
   orderNumber: string;
-  user: string;
+  /** The account; a guest order has none until it is linked (and its private view never shows it) */
+  user?: string;
   items: OrderItem[];
   shippingAddress: Address;
   paymentMethod: 'razorpay' | 'cod';

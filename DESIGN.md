@@ -300,6 +300,12 @@ The answer to every Add to bag: a paper panel with a gold border and the floatin
 ### Phone action bars
 Below 1024px the product page and the bag replace the bottom bar with an action bar: 64px, translucent ivory with a gold top hairline, the price (or total) in Playfair 600 with a muted line under it at the left, and one emerald button at the right, not full width. The page's own button for the same action is hidden at those widths, so there is one button and it is always within the thumb's reach.
 
+### Checkout start (signed out)
+Two square panels under "How would you like to check out?": the guest panel first (left on a desktop, on top on a phone) with the solid emerald "Continue as guest", a muted line saying no account is needed, and two thin-stroke reassurance lines; then "Shopped with us before?" with the emerald outline "Sign in", Google's button when it is set up, and a quiet "Create an account" link. Forcing an account is one of the most common reasons checkouts are abandoned (Baymard), so the guest action is never second.
+
+### Private order link (guest thank-you)
+Inside the thank-you emerald room: a gold-hairline box with the gilt-500 Cinzel label "Your private order link", one jade-200 line on keeping it private, the link in a small monospace box that wraps, and two buttons (gold "View your order", gold outline "Copy link"). Below the room, on ivory, a square panel offers "Create an account to track orders faster" (name and email filled in, password twice, Google when set up), and confirms in place once made.
+
 ### Photo viewer
 Full screen on jade-950 (a portal outside the page): the photo fits the screen with object-contain, the product name in Playfair at the top left with the count and a 44px round gold-outline Close, and round gold-outline buttons (previous, zoom out, zoom in, next) at the foot with a one-line hint in jade-200. The page behind does not scroll. Click, wheel, double-tap and pinch zoom up to 4x around the pointer; drag pans within the photo; swipe changes photo.
 

@@ -36,6 +36,8 @@ export interface PayOptions {
   orderId: string;
   orderNumber: string;
   prefill?: { name?: string; email?: string; contact?: string };
+  /** A guest order's private-link token: the guest payment routes need it with the order id. */
+  guestToken?: string;
 }
 
 const SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js';
@@ -61,9 +63,11 @@ function loadRazorpayScript(): Promise<void> {
 }
 
 /** Asks the server to verify a payment Razorpay reported as successful. */
-async function verifyPayment(orderId: string, response: RazorpaySuccessResponse): Promise<PaymentOutcome> {
+async function verifyPayment(orderId: string, response: RazorpaySuccessResponse, guestToken?: string): Promise<PaymentOutcome> {
   try {
-    const verify = await axiosInstance.post('/payment/verify', { ...response, orderId });
+    const verify = guestToken
+      ? await axiosInstance.post('/guest/payment/verify', { ...response, orderId, token: guestToken })
+      : await axiosInstance.post('/payment/verify', { ...response, orderId });
     if (verify.status === 202 || verify.data?.data?.paymentStatus === 'pending') {
       return {
         status: 'pending',
@@ -86,11 +90,13 @@ async function verifyPayment(orderId: string, response: RazorpaySuccessResponse)
 export function useRazorpay() {
   const [isPaying, setIsPaying] = useState(false);
 
-  const pay = useCallback(async ({ orderId, orderNumber, prefill }: PayOptions): Promise<PaymentOutcome> => {
+  const pay = useCallback(async ({ orderId, orderNumber, prefill, guestToken }: PayOptions): Promise<PaymentOutcome> => {
     setIsPaying(true);
     try {
       await loadRazorpayScript();
-      const { data } = await axiosInstance.post('/payment/create-order', { orderId });
+      const { data } = guestToken
+        ? await axiosInstance.post('/guest/payment/create-order', { orderId, token: guestToken })
+        : await axiosInstance.post('/payment/create-order', { orderId });
       const { id: razorpayOrderId, amount, currency } = data.data;
       const Razorpay = globalThis.window.Razorpay;
       if (!Razorpay) throw new Error('The payment gateway could not be loaded.');
@@ -109,7 +115,7 @@ export function useRazorpay() {
             ondismiss: () => resolve({ status: 'dismissed' }),
           },
           handler: (response: RazorpaySuccessResponse) => {
-            verifyPayment(orderId, response).then(resolve);
+            verifyPayment(orderId, response, guestToken).then(resolve);
           },
         });
         checkout.open();

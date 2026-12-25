@@ -72,7 +72,15 @@ in `frontend/test/`. A scenario with no automated test says why. The admin panel
 
 | Area | Scenario | Expected | Test |
 |---|---|---|---|
-| Checkout | Guest | Sent to login and back, bag kept | e2e: cart, auth |
+| Checkout | Signed out | A choice: Continue as guest (first) or Sign in (and Google when set up); the bag is kept; Sign in comes back to the checkout | e2e: cart, journey, guest-checkout |
+| Guest | Order with COD | Email checked as at registration, the address form with PIN and location help, review shows the email, the server's total; thank-you with the order number and a private link (kept on reload), and an email with it | e2e: guest-checkout, backend: guest-checkout |
+| Guest | Pay online | Create-order and verify send the order id and the link token, never an amount; every payment check as for accounts; the webhook pays a guest order | e2e: guest-checkout, backend: guest-checkout |
+| Guest | Limits | At most 3 open unpaid orders and 5 an hour per email and per phone, 10 an hour per address, counted again after the order exists; one plain message; the bag kept | e2e: guest-checkout, backend: guest-checkout |
+| Guest | Private link | /order-status#id.token opens the order (status, pieces, delivery estimate, Buy again); a made-up, expired or someone else's link opens nothing; the token is never in a URL a server sees or a log | e2e: guest-checkout, backend: guest-checkout |
+| Guest | Find my order | Email and order number: the same answer either way; when they match, a new link by email (5 an hour per email) | e2e: guest-checkout, backend: guest-checkout |
+| Guest | An account afterwards | Create an account (or Google) from the thank-you page; the order joins it only once the account's email is confirmed and equals the order's; registering alone links nothing | e2e: guest-checkout, backend: guest-checkout |
+| Guest | Coupons | Usable in the bag; once-per-customer counts the email and the phone, so changing one of them is refused | e2e: coupons, guest-checkout, backend: guest-checkout |
+| Guest | The shop's side | Orders list and detail say Guest with the email and phone; the link can be emailed again; an unpaid online guest order cannot ship | e2e: guest-checkout, backend: guest-checkout |
 | Checkout | Empty bag | Sent to the bag | e2e: checkout-cod |
 | Checkout | Address validation | Bad phone and pincode refused on the page; the server refuses them too | e2e: checkout-cod, backend: phone-fields |
 | Checkout | New address kept | "Save this address to my account" ticked by default; the address is in the account after Continue | e2e: journey |

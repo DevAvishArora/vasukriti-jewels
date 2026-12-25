@@ -52,16 +52,26 @@ export default function CartPage() {
     : overStock
       ? `Only ${overStock.product.stock} of ${overStock.product.name} left: lower the quantity to check out.`
       : null;
-  // A coupon counts only while it is the stored code, the shopper is logged in and the cart is not empty
-  const couponApplies = !!storedCouponCode && isAuthenticated && subtotal > 0;
+  // A coupon counts only while it is the stored code and the cart is not empty (a guest may use one:
+  // its once-per-customer limit is checked again for the guest's email and phone at checkout)
+  const couponApplies = !!storedCouponCode && subtotal > 0;
   const appliedCoupon = couponApplies && checkedCoupon?.code === storedCouponCode ? checkedCoupon : null;
   const discount = appliedCoupon?.discountAmount ?? 0;
   // The same rules the server prices the order with (GET /settings/public)
   const { shippingCharge: shipping, tax, totalAmount: total } = priceOrder({ subtotal, discount }, rules);
   const shippingLine = freeShippingLine(rules);
 
-  /** Asks the server whether the code applies to this subtotal (POST /coupons/validate). */
+  /**
+   * Asks the server whether the code applies to this subtotal: POST /coupons/validate when signed
+   * in, the guest quote (POST /guest/orders/quote, the bag priced with the code) otherwise.
+   */
   const checkCoupon = async (code: string, amount: number): Promise<AppliedCoupon> => {
+    if (!isAuthenticated) {
+      const lines = items.map((item) => ({ product: item.product._id, quantity: item.quantity }));
+      const response = await axiosInstance.post('/guest/orders/quote', { items: lines, couponCode: code });
+      const quote = response.data.data;
+      return { code: quote.couponCode ?? code, discountAmount: Number(quote.discount) || 0 };
+    }
     const response = await axiosInstance.post('/coupons/validate', { code, orderAmount: amount });
     const data = response.data.data;
     return { code: data.code, discountAmount: Number(data.discountAmount) || 0 };
@@ -85,7 +95,9 @@ export default function CartPage() {
     return () => {
       active = false;
     };
-  }, [storedCouponCode, subtotal, couponApplies]);
+    // checkCoupon reads the bag's lines, which the subtotal follows
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storedCouponCode, subtotal, couponApplies, isAuthenticated]);
 
   const handleQuantityChange = (productId: string, newQuantity: number) => {
     if (newQuantity >= 1) {
@@ -123,11 +135,6 @@ export default function CartPage() {
       setCouponError('Please enter a coupon code');
       return;
     }
-    if (!isAuthenticated) {
-      setCouponError('Please log in to use a coupon');
-      return;
-    }
-
     setIsCheckingCoupon(true);
     setCouponError(null);
     try {
@@ -333,14 +340,6 @@ export default function CartPage() {
               {couponError && (
                 <p className="text-sm text-ruby" role="alert">
                   {couponError}
-                  {!isAuthenticated && (
-                    <>
-                      {' '}
-                      <Link href="/login?redirect=/cart" className="underline">
-                        Log in
-                      </Link>
-                    </>
-                  )}
                 </p>
               )}
               {storedCouponCode && (

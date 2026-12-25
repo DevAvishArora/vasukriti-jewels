@@ -27,6 +27,8 @@ interface Order {
     fullName: string;
     email: string;
   } | null;
+  /** Set on an order placed without an account (guest checkout) */
+  guest?: { email: string; phone: string; name?: string };
   shippingAddress?: { fullName?: string };
   totalAmount: number;
   orderStatus: string;
@@ -107,8 +109,15 @@ export default function OrdersPage() {
       header: 'Customer',
       cell: (order) => (
         <div className="min-w-0 max-w-[240px]">
-          <p className="truncate">{order.user?.fullName || order.shippingAddress?.fullName || 'Guest'}</p>
-          {order.user?.email && <p className="truncate text-xs text-ink-muted">{order.user.email}</p>}
+          <p className="truncate">
+            {order.user?.fullName || order.shippingAddress?.fullName || 'Guest'}
+            {order.guest && !order.user && (
+              <span className="ml-2 border border-[var(--adm-line)] px-1.5 py-0.5 align-middle text-[0.7rem] font-bold uppercase tracking-wide text-ink-muted">Guest</span>
+            )}
+          </p>
+          {(order.user?.email || order.guest?.email) && (
+            <p className="truncate text-xs text-ink-muted">{order.user?.email || order.guest?.email}</p>
+          )}
         </div>
       ),
     },

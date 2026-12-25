@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -31,7 +31,10 @@ import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { formatRupees, gstIncludedLine, priceOrder, codRefusal } from '@/lib/pricing';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { useRazorpay } from '@/hooks/useRazorpay';
-import { useRequireAuth } from '@/hooks/use-require-auth';
+import { useHydrated } from '@/hooks/use-require-auth';
+import { CheckoutStart } from '@/components/client/checkout/checkout-start';
+import { emailProblem } from '@/lib/email';
+import { guestLinkPath, isGuestCheckout, rememberGuestOrder, setGuestCheckout, type GuestAccess } from '@/lib/guest-order';
 import { useFreshCart } from '@/hooks/use-fresh-cart';
 import type { Address } from '@/types/user';
 import { AddressFields } from '@/components/client/forms/address-fields';
@@ -64,7 +67,11 @@ interface Quote {
 interface UnpaidOrder {
   _id: string;
   orderNumber: string;
+  /** A guest order's private-link token: its payment needs it (lib/guest-order.ts). */
+  token?: string;
 }
+
+const noSubscription = () => () => {};
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -72,10 +79,20 @@ export default function CheckoutPage() {
   const clearCart = useCartStore((state) => state.clearCart);
   const couponCode = useCartStore((state) => state.couponCode);
   const setCouponCode = useCartStore((state) => state.setCouponCode);
-  const { user, isAuthenticated } = useAuthStore();
+  const { user, isAuthenticated, googleLogin } = useAuthStore();
   // Waits for the stored session before deciding: a logged-in shopper opening /checkout directly
-  // used to be sent to the login page. A guest goes to /login?redirect=/checkout.
-  const { ready: authReady } = useRequireAuth();
+  // used to be sent to the login page. A signed-out shopper chooses: continue as a guest, or sign in.
+  const hydrated = useHydrated();
+  const guestChosenEarlier = useSyncExternalStore(noSubscription, isGuestCheckout, () => false);
+  const [guestChosen, setGuestChosen] = useState(false);
+  const isGuest = hydrated && !isAuthenticated && (guestChosen || guestChosenEarlier);
+  // Nothing that needs the shopper (the quote, the steps) renders before this
+  const authReady = hydrated && (isAuthenticated || isGuest);
+  const choosing = hydrated && !isAuthenticated && !isGuest;
+  // A guest's email, as typed, and as confirmed with the address (it then prices the coupon)
+  const [guestEmail, setGuestEmail] = useState('');
+  const [guestEmailError, setGuestEmailError] = useState<string | null>(null);
+  const [guestContact, setGuestContact] = useState<string | null>(null);
   const { rules, codOffered } = useStoreSettings();
   const { pay } = useRazorpay();
   const [currentStep, setCurrentStep] = useState<CheckoutStep>('shipping');
@@ -83,6 +100,7 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [shippingData, setShippingData] = useState<ShippingFormData | null>(null);
+  const shippingPhone = shippingData?.phone;
   const [orderCompleted, setOrderCompleted] = useState(false);
   // The bag's lines at today's prices and stock (the totals come from the server quote)
   useFreshCart(!isProcessing && !orderCompleted);
@@ -93,7 +111,8 @@ export default function CheckoutPage() {
   // Undefined until known; the stored copy stands in only if the read fails.
   const [fetchedAddresses, setFetchedAddresses] = useState<Address[] | undefined>(undefined);
   const savedAddresses: Address[] = useMemo(() => fetchedAddresses ?? [], [fetchedAddresses]);
-  const addressesKnown = fetchedAddresses !== undefined;
+  // A guest has no saved addresses: the form is there at once
+  const addressesKnown = isGuest || fetchedAddresses !== undefined;
   const prefilledAddress = useRef(false);
   const [isResendingEmail, setIsResendingEmail] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -127,11 +146,20 @@ export default function CheckoutPage() {
   // Ask the server what this cart will be charged whenever the cart or the coupon changes
   const itemsKey = items.map((item) => `${item.product._id}:${item.quantity}`).join(',');
   useEffect(() => {
-    if (!isAuthenticated || items.length === 0 || orderCompleted) return;
+    if (!(isAuthenticated || isGuest) || items.length === 0 || orderCompleted) return;
     let active = true;
     const lines = items.map((item) => ({ product: item.product._id, quantity: item.quantity }));
-    axiosInstance
-      .post('/orders/quote', { items: lines, couponCode: couponCode || undefined })
+    // A guest's quote uses the guest route; with the email and phone once given, so a coupon's
+    // once-per-customer limit is checked for them before the order
+    const request = isGuest
+      ? axiosInstance.post('/guest/orders/quote', {
+          items: lines,
+          couponCode: couponCode || undefined,
+          email: guestContact || undefined,
+          phone: guestContact ? shippingPhone : undefined,
+        })
+      : axiosInstance.post('/orders/quote', { items: lines, couponCode: couponCode || undefined });
+    request
       .then((response) => {
         if (!active) return;
         setQuote(response.data.data as Quote);
@@ -155,7 +183,7 @@ export default function CheckoutPage() {
     };
     // itemsKey stands for items: the effect re-runs when a product or quantity changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemsKey, couponCode, isAuthenticated, orderCompleted, quoteAttempt]);
+  }, [itemsKey, couponCode, isAuthenticated, isGuest, guestContact, shippingPhone, orderCompleted, quoteAttempt]);
 
   // A coupon the server will not take is dropped, after telling the shopper why
   const removeCoupon = () => {
@@ -163,8 +191,8 @@ export default function CheckoutPage() {
     setCouponProblem(null);
   };
 
-  // Check if user is verified
-  const isUserVerified = user?.isVerified ?? false;
+  // A signed-in shopper must have verified their email to order; a guest has no account to verify
+  const isUserVerified = isGuest || (user?.isVerified ?? false);
 
   const shippingForm = useForm<ShippingFormData>({
     resolver: zodResolver(shippingSchema),
@@ -180,11 +208,35 @@ export default function CheckoutPage() {
 
   // Redirect if cart is empty (but not if order is being completed), once the stored cart is read
   useEffect(() => {
-    if (authReady && items.length === 0 && !isProcessing && !orderCompleted) {
+    if (hydrated && items.length === 0 && !isProcessing && !orderCompleted) {
       toast.error('Your cart is empty');
       router.push('/cart');
     }
-  }, [authReady, items.length, router, isProcessing, orderCompleted]);
+  }, [hydrated, items.length, router, isProcessing, orderCompleted]);
+
+  /** "Continue as guest": remembered for this tab, so a reload stays a guest checkout. */
+  const chooseGuest = () => {
+    setGuestCheckout(true);
+    setGuestChosen(true);
+  };
+
+  /** Google from the checkout start: signed in, the checkout carries on with the account. */
+  const handleGoogle = async (credential: string) => {
+    try {
+      await googleLogin(credential);
+      setGuestCheckout(false);
+    } catch (error) {
+      toast.error(errorMessage(error, 'Google sign-in failed. Please try again.'));
+    }
+  };
+
+  /** The guest's email, checked as registration checks it; the message shows under the field. */
+  const checkGuestEmail = (): string | null => {
+    const problem = emailProblem(guestEmail);
+    setGuestEmailError(problem);
+    if (problem) globalThis.document?.getElementById('guest-email')?.focus();
+    return problem ? null : guestEmail.trim();
+  };
 
   useEffect(() => {
     if (!authReady || !isAuthenticated) return;
@@ -288,6 +340,13 @@ export default function CheckoutPage() {
   /** The new address form: continue, and keep the address in the account when asked. */
   const onNewAddressSubmit = (data: ShippingFormData) => {
     const address = addressForApi(data);
+    if (isGuest) {
+      const email = checkGuestEmail();
+      if (!email) return;
+      setGuestContact(email);
+      onShippingSubmit(address);
+      return;
+    }
     onShippingSubmit(address);
     const key = JSON.stringify(address);
     if (!saveNewAddress || savedAddressKey === key) return;
@@ -327,8 +386,12 @@ export default function CheckoutPage() {
   const goToThankYou = (order: UnpaidOrder, extra = '') => {
     clearCart();
     setOrderCompleted(true);
+    // The guest checkout is done: the next checkout in this tab starts at the choice again
+    setGuestCheckout(false);
+    // A guest's private link rides after '#', which no server ever receives (lib/guest-order.ts)
+    const guestPart = order.token ? `&guest=1#${order._id}.${order.token}` : '';
     router.push(
-      `/thank-you?orderId=${encodeURIComponent(order._id)}&orderNumber=${encodeURIComponent(order.orderNumber)}${extra}`
+      `/thank-you?orderId=${encodeURIComponent(order._id)}&orderNumber=${encodeURIComponent(order.orderNumber)}${extra}${guestPart}`
     );
   };
 
@@ -339,9 +402,10 @@ export default function CheckoutPage() {
       orderNumber: order.orderNumber,
       prefill: {
         name: user?.fullName || shippingData?.fullName,
-        email: user?.email || '',
+        email: user?.email || guestContact || '',
         contact: shippingData?.phone,
       },
+      guestToken: order.token,
     });
 
     switch (outcome.status) {
@@ -357,8 +421,9 @@ export default function CheckoutPage() {
         setUnpaidOrder(null);
         clearCart();
         setOrderCompleted(true);
+        setGuestCheckout(false);
         toast.error(outcome.message, { duration: 10000 });
-        router.push(`/orders/${encodeURIComponent(order._id)}`);
+        router.push(order.token ? guestLinkPath({ orderId: order._id, token: order.token }) : `/orders/${encodeURIComponent(order._id)}`);
         return;
       case 'dismissed':
         setOrderError(
@@ -394,6 +459,11 @@ export default function CheckoutPage() {
     if (!paymentMethod) {
       toast.error('Please choose how you want to pay');
       backToStep('payment');
+      return;
+    }
+    if (isGuest && !guestContact) {
+      toast.error('Please add your email');
+      backToStep('shipping');
       return;
     }
     if (paymentMethod === 'cod' && codUnavailableReason) {
@@ -438,9 +508,25 @@ export default function CheckoutPage() {
         couponCode: couponCode || undefined,
       };
 
-      const response = await axiosInstance.post('/orders', orderData);
+      let order: UnpaidOrder;
+      if (isGuest) {
+        const response = await axiosInstance.post('/guest/orders', { ...orderData, email: guestContact });
+        const placed = response.data.data.order as UnpaidOrder;
+        const access = response.data.data.access as GuestAccess;
+        order = { ...placed, token: access.token };
+        // The thank-you page shows the link even after a reload
+        rememberGuestOrder({
+          orderId: access.orderId,
+          token: access.token,
+          orderNumber: placed.orderNumber,
+          email: guestContact ?? '',
+          name: shippingData.fullName,
+        });
+      } else {
+        const response = await axiosInstance.post('/orders', orderData);
+        order = response.data.data.order as UnpaidOrder;
+      }
       clearTimeout(slowTimer);
-      const order = response.data.data.order as UnpaidOrder;
 
       if (paymentMethod === 'razorpay') {
         setUnpaidOrder(order);
@@ -457,7 +543,7 @@ export default function CheckoutPage() {
     }
   };
 
-  if (!authReady || items.length === 0) {
+  if (!hydrated || items.length === 0) {
     return null;
   }
 
@@ -469,7 +555,7 @@ export default function CheckoutPage() {
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-5 sm:px-6 sm:pt-8 lg:px-16 lg:pt-12">
-      {!isUserVerified && (
+      {authReady && !isUserVerified && (
         <div role="status" className="mb-8 border border-gilt-500 bg-gilt-100/60 p-5">
           <div className="flex items-start gap-3">
             <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-gilt-800" strokeWidth={1.4} aria-hidden="true" />
@@ -512,6 +598,10 @@ export default function CheckoutPage() {
 
       <h1 className="sf-page-title text-center">Checkout</h1>
 
+      {choosing && <CheckoutStart onGuest={chooseGuest} onGoogle={handleGoogle} onGoogleError={(message) => toast.error(message)} />}
+
+      {authReady && (
+      <>
       {soldOut.length > 0 && (
         <div role="alert" className="mx-auto mt-8 max-w-3xl border border-ruby/40 bg-ruby/5 p-5">
           <p className="font-display text-lg text-ruby">
@@ -579,7 +669,36 @@ export default function CheckoutPage() {
                 transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
                 className={panel}
               >
-                <h2 className={stepTitle}>Shipping Address</h2>
+                <h2 className={stepTitle}>{isGuest ? 'Contact and Delivery' : 'Shipping Address'}</h2>
+
+                {isGuest && (
+                  <div className="mt-7">
+                    <label htmlFor="guest-email" className="sf-label">
+                      Email *
+                    </label>
+                    <input
+                      id="guest-email"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      value={guestEmail}
+                      onChange={(event) => {
+                        setGuestEmail(event.target.value);
+                        if (guestEmailError) setGuestEmailError(emailProblem(event.target.value));
+                      }}
+                      onBlur={() => {
+                        if (guestEmail.trim()) setGuestEmailError(emailProblem(guestEmail));
+                      }}
+                      placeholder="name@example.com"
+                      aria-invalid={!!guestEmailError}
+                      aria-describedby="guest-email-note"
+                      className="sf-field"
+                    />
+                    <p id="guest-email-note" className={guestEmailError ? fieldError : 'mt-1.5 text-sm text-ink-muted'}>
+                      {guestEmailError ?? 'For your order confirmation and a private link to follow your order.'}
+                    </p>
+                  </div>
+                )}
 
                 {!addressesKnown && <div className="sf-skeleton mt-7 h-28" aria-busy="true" aria-label="Loading your saved addresses" />}
 
@@ -648,12 +767,22 @@ export default function CheckoutPage() {
                 )}
 
                 {addressesKnown && (showNewAddressForm || savedAddresses.length === 0) && (
-                  <form onSubmit={handleSubmit(onNewAddressSubmit)} className="mt-7 space-y-5" noValidate>
+                  <form
+                    onSubmit={(event) => {
+                      // A guest's email is checked with the address, so both messages show at once
+                      if (isGuest) checkGuestEmail();
+                      return handleSubmit(onNewAddressSubmit)(event);
+                    }}
+                    className="mt-7 space-y-5"
+                    noValidate
+                  >
                     <AddressFields form={shippingForm} />
-                    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-ink">
-                      <input type="checkbox" checked={saveNewAddress} onChange={(event) => setSaveNewAddress(event.target.checked)} className="h-5 w-5 accent-jade-800" />
-                      Save this address to my account
-                    </label>
+                    {!isGuest && (
+                      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-ink">
+                        <input type="checkbox" checked={saveNewAddress} onChange={(event) => setSaveNewAddress(event.target.checked)} className="h-5 w-5 accent-jade-800" />
+                        Save this address to my account
+                      </label>
+                    )}
                     <button type="submit" className="sf-btn sf-btn-jade w-full">
                       Continue to Payment
                     </button>
@@ -771,6 +900,7 @@ export default function CheckoutPage() {
                   {shippingData && (
                     <div className="space-y-0.5 text-sm text-ink">
                       <p className="font-display text-base text-jade-800">{shippingData.fullName}</p>
+                      {isGuest && guestContact && <p data-testid="review-email">{guestContact}</p>}
                       <p>{formatPhone(shippingData.phone)}</p>
                       <p>{shippingData.addressLine1}</p>
                       {shippingData.addressLine2 && <p>{shippingData.addressLine2}</p>}
@@ -935,6 +1065,8 @@ export default function CheckoutPage() {
           </div>
         </aside>
       </div>
+      </>
+      )}
     </div>
   );
 }

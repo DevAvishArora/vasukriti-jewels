@@ -61,6 +61,8 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
 - The seed (`stack/seed.js`) is read-only for tests: specs count on its 15 products, 5
   categories, coupons and settings. A test that orders, changes stock or edits a product creates
   its own with `createProduct()`; those go into the "Gift Sets" category.
+- Guest orders are limited per email and per phone (3 open, 5 an hour), across tests: give each guest
+  order its own `uniqueEmail()` and phone (`uniquePhone()` in `guest-checkout.spec.ts`).
 - Sign in with `signIn(context, await registerCustomer(api))` (or `adminLogin`/`staffLogin`), and
   fill the cart with `fillCart()`, instead of clicking through login and product pages.
 - No retries: a flaky test is fixed, not retried. The suite runs with reduced motion.
@@ -75,10 +77,11 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
 | `shop` | listing, pagination, single and multi-category filters, sort, price, empty and error states |
 | `product` | gallery, quantity and stock caps, stock 1, sold out, related, reviews, tabs, share, title and Open Graph tags, not found, wishlist as guest and signed in, discounted and compare-at prices |
 | `cart` | add, update, remove, stock caps, persistence, drawer totals, GST included, shipping threshold; the bag following later price, discount and stock changes, sold-out and retired pieces, and an unreachable shop |
-| `coupons` | valid, wrong case, follows the cart, removed, unknown, expired, used up, below minimum, guest |
+| `coupons` | valid, wrong case, follows the cart, removed, unknown, expired, used up, below minimum, a guest's coupon |
 | `auth` | register (plus-address, validation), login, wrong password, redirect back, open-redirect, logout, token refresh, a refresh that fails with 503, 429 or no network (never a logout), server faults, the guest bag after signing in, rate limit, forgot and reset password, verify email |
 | `account` | profile, email change with password, password change, addresses CRUD, default, IDOR |
 | `checkout-cod` | totals equal the server quote, order, thank-you, history, stock taken, last piece refused, saved address by keyboard; back button through the steps, reload, double tap, unreachable shop, server fault, slow order, quote retry, unverified email |
+| `guest-checkout` | the checkout start (Continue as guest first, Sign in, the bag kept), a guest COD order (email checked, review, thank-you with the private link, kept on reload, the email with it, the order page with Buy again), a guest online payment (create-order and verify send the order id and link token only), the order limit message, a reload staying a guest checkout and Sign in returning signed in, creating an account from the thank-you page (the order joins on the next sign-in), Find my order (same answer either way, the emailed link works), a broken link, a guest coupon, the admin Guest view and resend |
 | `checkout-online` | create-order body is only `orderId`, verify 200 / 202 / 409, dismissed window, failure |
 | `orders` | detail, list, another customer's order, unknown ids, awaiting payment, cancelled, delivered |
 | `reviews` | guest login link, moderation, duplicates, validation, helpful |

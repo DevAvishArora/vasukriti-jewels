@@ -11,12 +11,19 @@ const couponMessage = (page: Page) => page.locator('p[role="alert"]');
 const totalRow = (page: Page) => page.locator('div.flex.justify-between').filter({ has: page.getByText('Total', { exact: true }) }).last();
 
 test.describe('coupons in the cart', () => {
-  test('a guest is asked to log in first', async ({ page, context, api }) => {
-    await fillCart(context, api, [{ slug: 'charm-link-bracelet', quantity: 1 }]);
+  test('a guest can use a coupon too (its once-per-customer limit is checked at checkout)', async ({ page, context, api }) => {
+    await fillCart(context, api, [{ slug: 'charm-link-bracelet', quantity: 1 }]); // 750
     await page.goto('/cart');
     await applyCoupon(page, 'WELCOME10');
-    await expect(couponMessage(page)).toContainText('Please log in to use a coupon');
-    await expect(couponMessage(page).getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login?redirect=/cart');
+    await expect(discountRow(page)).toContainText('-₹75');
+    await expect(totalRow(page)).toContainText('₹754');
+  });
+
+  test('a guest is told why a coupon cannot be used', async ({ page, context, api }) => {
+    await fillCart(context, api, [{ slug: 'charm-link-bracelet', quantity: 1 }]);
+    await page.goto('/cart');
+    await applyCoupon(page, 'NOSUCHCODE');
+    await expect(couponMessage(page)).toContainText('Invalid coupon code');
   });
 
   test.describe('logged in', () => {

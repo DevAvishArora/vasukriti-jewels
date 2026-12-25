@@ -93,7 +93,8 @@ export function Footer({ categories = [] }: { readonly categories?: Category[] }
                 </Link>
               </li>
               <li>
-                <Link href="/account/orders" className={link}>
+                {/* Guests and signed-in shoppers alike: the page offers both ways to an order */}
+                <Link href="/find-order" className={link}>
                   Track order
                 </Link>
               </li>

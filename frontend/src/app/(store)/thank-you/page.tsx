@@ -1,12 +1,17 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle2, Package, Home, FileText, Truck, Lock } from 'lucide-react';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { freeShippingLine } from '@/lib/pricing';
 import { deliveryRange } from '@/lib/delivery';
+import { parseGuestLink, recallGuestOrder, subscribeToHash } from '@/lib/guest-order';
+import { GuestAccountOffer, GuestLinkBox } from '@/components/client/checkout/guest-order-panels';
+
+const noSubscription = () => () => {};
+const readHash = () => globalThis.window.location.hash;
 
 function ThankYouContent() {
   const searchParams = useSearchParams();
@@ -21,6 +26,17 @@ function ThankYouContent() {
   const orderId = searchParams.get('orderId') ?? '';
   const orderNumber = searchParams.get('orderNumber') ?? '';
   const paymentPending = searchParams.get('payment') === 'pending';
+  // A guest order: its private link is after '#' (never sent to a server), or kept for this tab
+  const isGuestOrder = searchParams.get('guest') === '1';
+  const hash = useSyncExternalStore(subscribeToHash, readHash, () => '');
+  const remembered = useSyncExternalStore(
+    noSubscription,
+    () => globalThis.window.sessionStorage.getItem('vk-guest-order') ?? '',
+    () => ''
+  );
+  const fromHash = parseGuestLink(hash);
+  const rememberedOrder = remembered ? recallGuestOrder(orderId) : null;
+  const guestAccess = isGuestOrder ? (fromHash?.orderId === orderId ? fromHash : rememberedOrder) : null;
   const shippingLine = freeShippingLine(rules);
 
   // Reached without an order (a bookmark, a typed URL): do not claim an order was placed
@@ -71,15 +87,32 @@ function ThankYouContent() {
           </p>
         )}
 
-        <p className="mx-auto mt-8 max-w-md text-sm leading-relaxed text-jade-200">
-          We&apos;ve sent an order confirmation email with details of your order. You can track your order status in your account.
-        </p>
+        {isGuestOrder ? (
+          <>
+            <p className="mx-auto mt-8 max-w-md text-sm leading-relaxed text-jade-200">
+              We&apos;re emailing your order details{rememberedOrder?.email ? ` to ${rememberedOrder.email}` : ''}, with a private link to follow your order.
+            </p>
+            {guestAccess ? (
+              <GuestLinkBox access={guestAccess} />
+            ) : (
+              <p className="mx-auto mt-6 max-w-md text-sm text-jade-200">
+                Lost the link? <Link href="/find-order" className="sf-link">Find my order</Link>
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="mx-auto mt-8 max-w-md text-sm leading-relaxed text-jade-200">
+            We&apos;ve sent an order confirmation email with details of your order. You can track your order status in your account.
+          </p>
+        )}
 
         <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
-          <Link href={`/orders/${orderId}`} className="sf-btn sf-btn-gilt">
-            <FileText className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
-            View Order Details
-          </Link>
+          {!isGuestOrder && (
+            <Link href={`/orders/${orderId}`} className="sf-btn sf-btn-gilt">
+              <FileText className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
+              View Order Details
+            </Link>
+          )}
           <Link href="/shop" className="sf-btn sf-btn-line-gilt">
             <Package className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
             Continue Shopping
@@ -90,6 +123,14 @@ function ThankYouContent() {
           Go to Home
         </Link>
       </section>
+
+      {/* The offer hides itself for a signed-in shopper, but stays to confirm an account it made */}
+      {isGuestOrder && (
+        <div className="px-2">
+          {/* Keyed: the details kept for this tab are read after hydration, and fill the form then */}
+          <GuestAccountOffer key={rememberedOrder ? 'known' : 'unknown'} email={rememberedOrder?.email ?? ''} name={rememberedOrder?.name ?? ''} />
+        </div>
+      )}
 
       <ul className="mx-auto mt-10 grid max-w-3xl gap-6 text-center sm:grid-cols-2">
         {shippingLine && (

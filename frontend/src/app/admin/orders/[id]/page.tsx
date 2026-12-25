@@ -41,6 +41,9 @@ interface Order {
     email: string;
     phone: string;
   } | null;
+  /** Set on an order placed without an account (guest checkout), kept once it is linked to one */
+  guest?: { email: string; phone: string; name?: string };
+  guestLinkedAt?: string;
   items: OrderItem[];
   shippingAddress: {
     fullName: string;
@@ -141,6 +144,20 @@ export default function OrderDetailsPage() {
       if (errorStatus(err) === 409) await fetchOrder();
     } finally {
       setUpdating(false);
+    }
+  };
+
+  /** Emails the guest a new private link to the order (the link itself never reaches this page). */
+  const [resendingLink, setResendingLink] = useState(false);
+  const resendGuestLink = async () => {
+    setResendingLink(true);
+    try {
+      await axiosInstance.post(`/orders/${params.id}/guest-link`);
+      toast.success('The order link was emailed to the customer');
+    } catch (err) {
+      toast.error(errorMessage(err, 'The link could not be sent'), { duration: 8000 });
+    } finally {
+      setResendingLink(false);
     }
   };
 
@@ -386,7 +403,32 @@ export default function OrderDetailsPage() {
                   {order.user.phone}
                 </a>
               )}
-              {!order.user && <p className="adm-help">The customer&apos;s account no longer exists.</p>}
+              {order.guest && (
+                <>
+                  <p className="adm-help" data-testid="guest-order-note">
+                    {order.user
+                      ? 'Placed as a guest, then joined the account above when its email was confirmed.'
+                      : 'Guest: ordered without an account. They follow the order with a private link sent to their email.'}
+                  </p>
+                  {!order.user && (
+                    <>
+                      <a href={`mailto:${order.guest.email}`} className="flex items-center gap-2 break-all text-jade-800 hover:underline">
+                        <Mail className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                        {order.guest.email}
+                      </a>
+                      <a href={`tel:${order.guest.phone}`} className="flex items-center gap-2 text-jade-800 hover:underline">
+                        <Phone className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                        {order.guest.phone}
+                      </a>
+                    </>
+                  )}
+                  <Button type="button" variant="outline" size="sm" onClick={resendGuestLink} disabled={resendingLink} className="mt-1 w-fit">
+                    {resendingLink && <Loader2 className="animate-spin" aria-hidden="true" />}
+                    Email the order link again
+                  </Button>
+                </>
+              )}
+              {!order.user && !order.guest && <p className="adm-help">The customer&apos;s account no longer exists.</p>}
             </div>
           </Panel>
 

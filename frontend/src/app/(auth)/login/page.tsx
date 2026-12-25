@@ -174,6 +174,12 @@ export default function LoginPage() {
                 Create one now
               </Link>
             </p>
+            <p className="mt-3 text-sm text-ink-muted">
+              Ordered without an account?{' '}
+              <Link href="/find-order" className="underline underline-offset-2 hover:opacity-60 transition-opacity">
+                Find your order
+              </Link>
+            </p>
           </div>
     </AuthCard>
   );

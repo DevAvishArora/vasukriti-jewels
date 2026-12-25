@@ -50,11 +50,12 @@ test.describe('added to your bag', () => {
     expect((await cartInStorage(page)).items[0].quantity).toBe(2);
   });
 
-  test('Checkout goes straight to checkout (a guest signs in first and comes back)', async ({ page }) => {
+  test('Checkout goes straight to checkout (a guest may carry on as a guest or sign in)', async ({ page }) => {
     await page.goto('/products/coral-beaded-bracelet');
     await page.getByRole('button', { name: 'Add to bag', exact: true }).click();
     await panel(page).getByRole('link', { name: 'Checkout' }).click();
-    await expect(page).toHaveURL(/\/login\?redirect=%2Fcheckout|\/login\?redirect=\/checkout/);
+    await expect(page).toHaveURL(/\/checkout$/);
+    await expect(page.getByRole('button', { name: 'Continue as guest' })).toBeVisible();
   });
 
   test('adding from a card in the shop confirms the same way, and moving on closes it', async ({ page }) => {

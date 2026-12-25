@@ -30,6 +30,8 @@ test.describe('axe-core: no WCAG 2.1 A/AA violations', () => {
     ['about', '/about'],
     ['404', '/no-such-page'],
     ['empty cart', '/cart'],
+    ['find my order', '/find-order'],
+    ['a broken order link', '/order-status'],
   ] as const) {
     test(name, async ({ page }) => {
       await page.goto(path);
@@ -48,6 +50,18 @@ test.describe('axe-core: no WCAG 2.1 A/AA violations', () => {
     // Colours are only final once the slide-in has finished
     await page.getByRole('dialog').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
     await expectNoViolations(page, '[role="dialog"]');
+  });
+
+  test('guest checkout: the start, and the contact and delivery step', async ({ page, context, api }) => {
+    await fillCart(context, api, [{ slug: 'charm-link-bracelet', quantity: 1 }]);
+    await page.goto('/checkout');
+    await expect(page.getByRole('button', { name: 'Continue as guest' })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await expectNoViolations(page);
+    await page.getByRole('button', { name: 'Continue as guest' }).click();
+    await expect(page.getByLabel('Email *')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await expectNoViolations(page);
   });
 
   test('account pages', async ({ page, context, api }) => {
