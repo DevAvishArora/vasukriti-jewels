@@ -118,17 +118,24 @@ const verifyAccessToken = (token) => {
   return { userId: payload.id, sessionId: payload.sid };
 };
 
-/** True while the session exists, belongs to the user, is not revoked and has not expired. */
-const isSessionActive = async (sessionId, userId) => {
+/**
+ * The session while it exists, belongs to the user, is not revoked and has not expired, else null.
+ * The caller also checks it against the user's sessionsValidAfter (sessionValidForUser).
+ */
+const findActiveSession = async (sessionId, userId) => {
   try {
-    return Boolean(
-      await Session.exists({ _id: sessionId, user: userId, revokedAt: null, expiresAt: { $gt: new Date() } })
-    );
+    return await Session.findOne({ _id: sessionId, user: userId, revokedAt: null, expiresAt: { $gt: new Date() } })
+      .select('createdAt')
+      .lean();
   } catch (error) {
-    if (error.name === 'CastError') return false;
+    if (error.name === 'CastError') return null;
     throw error;
   }
 };
+
+/** False when the session began before the user's sessionsValidAfter (the account changed hands). */
+const sessionValidForUser = (sessionCreatedAt, user) =>
+  !user?.sessionsValidAfter || new Date(sessionCreatedAt) >= new Date(user.sessionsValidAfter);
 
 const readRefreshToken = (refreshToken, { ignoreExpiration = false } = {}) => {
   let payload;
@@ -199,6 +206,7 @@ const rotateRefreshToken = async (refreshToken) => {
     refreshToken: signRefreshToken(session, currentJti),
     userId: String(session.user),
     sessionId: String(session._id),
+    sessionCreatedAt: session.createdAt,
   };
 };
 
@@ -249,7 +257,8 @@ module.exports = {
   durationSeconds,
   createSession,
   verifyAccessToken,
-  isSessionActive,
+  findActiveSession,
+  sessionValidForUser,
   rotateRefreshToken,
   revokeByRefreshToken,
   revokeSession,

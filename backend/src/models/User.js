@@ -62,7 +62,8 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [true, 'Please provide a password'],
+      // Not required: an account made with Google has no password until its owner sets one with
+      // "Forgot password". Every route that sets a password requires and checks it.
       minlength: 8,
       select: false,
     },
@@ -106,6 +107,9 @@ const userSchema = new mongoose.Schema(
     loginCodeExpires: { type: Date, select: false },
     loginCodeAttempts: { type: Number, select: false },
     loginCodeSentAt: { type: Date, select: false },
+    // Sessions started before this moment are no longer valid (utils/sessions.js), set in the
+    // same write that hands an account to a new owner
+    sessionsValidAfter: { type: Date, default: null },
     // Set when the account has signed in with Google (the Google account's stable id, "sub")
     googleId: { type: String, select: false },
   },

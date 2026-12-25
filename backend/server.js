@@ -4,6 +4,13 @@ const connectDB = require('./src/config/database');
 const logger = require('./src/utils/logger');
 const { expireUnpaidOrders } = require('./src/controllers/orderController');
 const { assertAuthSecrets } = require('./src/config/authSecrets');
+const { dropStaffGoogleLinks } = require('./src/utils/googleAuth');
+
+// Staff and admin accounts never sign in with Google: remove any link left from before
+const unlinkStaffFromGoogle = () =>
+  dropStaffGoogleLinks()
+    .then((count) => count > 0 && logger.warn(`Removed Google sign-in from ${count} staff or admin account(s)`))
+    .catch((error) => logger.error(`Could not remove Google sign-in from staff accounts: ${error.message}`));
 
 const PORT = process.env.PORT || 5000;
 const isProduction = process.env.NODE_ENV === 'production';
@@ -52,6 +59,7 @@ const startServer = async () => {
       await connectDB();
       isDBConnected = true;
       startUnpaidOrderExpiry();
+      unlinkStaffFromGoogle();
       console.log('🎉 Server is ready to accept requests');
     } catch (error) {
       logger.error(`Initial database connection failed: ${error.message}`);
@@ -66,6 +74,7 @@ const startServer = async () => {
     await connectDB();
     isDBConnected = true;
     startUnpaidOrderExpiry();
+    unlinkStaffFromGoogle();
   } catch (error) {
     console.error('❌ Exiting: cannot start development server without database:', error.message);
     process.exit(1);
@@ -91,6 +100,7 @@ const retryConnectionInBackground = () => {
       await connectDB(1, 5000);
       isDBConnected = true;
       startUnpaidOrderExpiry();
+      unlinkStaffFromGoogle();
       console.log('✅ Database connected successfully in background!');
       logger.info(`Database reconnected after ${attempt} background attempt(s)`);
     } catch (error) {

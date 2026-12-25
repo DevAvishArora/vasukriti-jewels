@@ -1,5 +1,5 @@
 const User = require('../models/User');
-const { verifyAccessToken, isSessionActive, SESSION_ENDED } = require('../utils/sessions');
+const { verifyAccessToken, findActiveSession, sessionValidForUser, SESSION_ENDED } = require('../utils/sessions');
 
 const unauthorized = (res, message) => res.status(401).json({ success: false, message });
 
@@ -17,18 +17,18 @@ const authenticate = async (header) => {
     return { error: error.name === 'TokenExpiredError' ? 'Token expired' : 'Not authorized, token failed' };
   }
   let user;
-  let live;
+  let session;
   try {
-    [user, live] = await Promise.all([
+    [user, session] = await Promise.all([
       User.findById(claims.userId).select('-password'),
-      isSessionActive(claims.sessionId, claims.userId),
+      findActiveSession(claims.sessionId, claims.userId),
     ]);
   } catch (error) {
     if (error.name === 'CastError') return { error: 'Not authorized, token failed' };
     throw error;
   }
   if (!user) return { error: 'User not found' };
-  if (!live) return { error: SESSION_ENDED };
+  if (!session || !sessionValidForUser(session.createdAt, user)) return { error: SESSION_ENDED };
   if (!user.isActive) return { error: 'User account is deactivated' };
   return { user, sessionId: claims.sessionId };
 };

@@ -99,4 +99,18 @@ const googleOwnsAddress = (identity) => {
   return GOOGLE_MAILBOX_DOMAINS.has(domain) || (identity.hd !== '' && identity.hd === domain);
 };
 
-module.exports = { googleOwnsAddress, GoogleAuthError, verifyGoogleIdToken, setGoogleVerifier, isGoogleSignInConfigured };
+/**
+ * Unlinks Google from every staff and admin account: they never sign in with Google. Run at
+ * startup (server.js), so links made before this rule, or written by hand, do not survive.
+ * @returns {Promise<number>} how many accounts were unlinked
+ */
+const dropStaffGoogleLinks = async () => {
+  const User = require('../models/User');
+  const result = await User.updateMany(
+    { role: { $in: ['staff', 'admin'] }, googleId: { $exists: true } },
+    { $unset: { googleId: 1 } }
+  );
+  return result.modifiedCount;
+};
+
+module.exports = { dropStaffGoogleLinks, googleOwnsAddress, GoogleAuthError, verifyGoogleIdToken, setGoogleVerifier, isGoogleSignInConfigured };

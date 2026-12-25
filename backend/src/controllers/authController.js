@@ -25,6 +25,7 @@ const {
   revokeByRefreshToken,
   revokeSession,
   revokeUserSessions,
+  sessionValidForUser,
 } = require('../utils/sessions');
 
 let dummyHashPromise = null;
@@ -124,10 +125,16 @@ const LOGIN_CODE_RESPONSE = {
 // Request:  { email }   Response: always 200 LOGIN_CODE_RESPONSE, so it reveals no account
 const requestLoginCode = async (req, res, next) => {
   try {
-    const user = await User.findOne({ email: req.body.email }).select('+loginCodeSentAt');
+    const user = await User.findOne({ email: req.body.email }).select(
+      '+loginCodeSentAt +loginCodeExpires +loginCodeAttempts'
+    );
     const now = Date.now();
     const recentlySent = user?.loginCodeSentAt && now - user.loginCodeSentAt.getTime() < LOGIN_CODE_RESEND_MS;
-    if (user && user.isActive && !recentlySent) {
+    // A code already emailed that is unexpired and has tries left stays the one to use: asking
+    // again (anyone can) must not cancel it
+    const liveCode =
+      user?.loginCodeExpires && user.loginCodeExpires.getTime() > now && (user.loginCodeAttempts ?? 0) < LOGIN_CODE_MAX_ATTEMPTS;
+    if (user && user.isActive && !recentlySent && !liveCode) {
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
       await User.updateOne(
         { _id: user._id },
@@ -230,14 +237,21 @@ const login = async (req, res, next) => {
 
     const user = await User.findOne({ email }).select('+password');
     // The same work and the same answer whether the email is unknown or the password is wrong
-    const isPasswordMatch = user
+    const isPasswordMatch = user?.password
       ? await user.matchPassword(password)
       : (await bcrypt.compare(password, await dummyHash()), false);
     // While password sign-in is paused, the emailed one-time code is needed as well
+    // A try of the code is spent only when the password matched; otherwise a read of the same
+    // size is made, so neither the answer nor its timing tells whether the password was right
     let codeOk = true;
     if (req.loginCodeRequired) {
-      const codeHash = user ? await tryLoginCode(user._id, req.body.code) : null;
-      codeOk = Boolean(codeHash) && isPasswordMatch && (await useLoginCode(user._id, codeHash));
+      if (user && isPasswordMatch) {
+        const codeHash = await tryLoginCode(user._id, req.body.code);
+        codeOk = Boolean(codeHash) && (await useLoginCode(user._id, codeHash));
+      } else {
+        await User.findById(user?._id ?? null).select('+loginCodeHash').lean();
+        codeOk = false;
+      }
     }
     if (!user || !isPasswordMatch || !codeOk) {
       // loginThrottle counts this 401 against the email, registered or not
@@ -299,92 +313,70 @@ const sessionUser = (user) => ({
   avatar: user.avatar,
 });
 
-const googleRefusal = (message, code) => Object.assign(new Error(message), { status: 409, code });
+const googleRefusal = (code) =>
+  Object.assign(new Error('Please sign in with your email and password.'), { status: 409, code });
 
 /**
- * Finds or creates the account for a verified Google identity. The policy is strict:
- *   - An account already linked to this Google id: that one, unless it is unverified and its
- *     email is no longer the Google address (a stale link is never honoured).
- *   - Else an account whose email is exactly the Google address (lower-cased; for Gmail only,
- *     the same mailbox written with dots, a +tag or googlemail.com). It is linked only when Google is the authority for the address (Gmail, or a
- *     Workspace account of the address's own domain) and the account is a customer's: staff and
- *     admin accounts, and other addresses, sign in with their password instead. If that account
- *     was never verified, someone may have signed up with the address before its owner (account
- *     pre-hijacking): the link takes it over with one conditional write (verified, new random
- *     password), and only then are its sessions ended.
- *   - Else a new customer account, verified, with a random password (they can set one with
- *     "Forgot password").
+ * Finds or creates the customer account for a verified Google identity. Policy:
+ *   - Only customer accounts, and only addresses Google is the authority for (Gmail, or a
+ *     Workspace account whose hd is the address's domain). Anything else: sign in with email and
+ *     password. Staff and admin accounts never sign in with Google.
+ *   - An account linked to this Google id must still have the Google address as its email.
+ *   - An account with exactly that email: linked if verified. If unverified (someone may have
+ *     signed up with the address before its owner), it is taken over in one conditional write:
+ *     linked, verified, its password removed and every earlier session invalidated
+ *     (sessionsValidAfter, which every token check enforces).
+ *   - No account: a new one, verified, with no password ("Forgot password" sets one).
  * @returns {Promise<object>} the user
  */
 const userForGoogleIdentity = async (identity, retried = false) => {
+  if (!googleOwnsAddress(identity)) throw googleRefusal('GOOGLE_NOT_AUTHORITATIVE');
   const retry = () => {
-    if (retried) throw googleRefusal('Google sign-in failed. Please try again.', 'GOOGLE_RETRY');
+    if (retried) throw googleRefusal('GOOGLE_RETRY');
     return userForGoogleIdentity(identity, true);
   };
-
   const email = accountEmailFor(identity);
+
   const linked = await User.findOne({ googleId: identity.sub });
   if (linked) {
-    if (!linked.isVerified && linked.email !== email) {
-      throw googleRefusal('This Google account cannot sign in to that account. Please sign in with your email.', 'GOOGLE_LINK_STALE');
-    }
+    if (linked.role !== 'customer' || linked.email !== email) throw googleRefusal('GOOGLE_LINK_REFUSED');
     return linked;
   }
 
   const existing = await User.findOne({ email }).select('+googleId');
   if (existing) {
-    if (existing.googleId && existing.googleId !== identity.sub) {
-      throw googleRefusal('This email is linked to a different Google account.', 'GOOGLE_LINKED_ELSEWHERE');
+    if (existing.role !== 'customer' || (existing.googleId && existing.googleId !== identity.sub)) {
+      throw googleRefusal('GOOGLE_LINK_REFUSED');
     }
-    if (existing.role !== 'customer' || !googleOwnsAddress(identity)) {
-      throw googleRefusal(
-        'An account with this email already exists. Please sign in with your email and password.',
-        'GOOGLE_LINK_NEEDS_PASSWORD'
-      );
-    }
-
-    if (existing.isVerified) {
-      const result = await User.updateOne(
-        { _id: existing._id, email, isVerified: true, googleId: { $exists: false } },
-        { $set: { googleId: identity.sub } }
-      );
-      if (result.modifiedCount !== 1) return retry();
-      return User.findById(existing._id);
-    }
-
-    // Take the unverified account back: write first, conditional on nothing having changed
+    const update = existing.isVerified
+      ? { $set: { googleId: identity.sub } }
+      : {
+          $set: { googleId: identity.sub, isVerified: true, sessionsValidAfter: new Date() },
+          $unset: {
+            password: 1,
+            verificationToken: 1,
+            verificationTokenExpires: 1,
+            resetPasswordToken: 1,
+            resetPasswordExpires: 1,
+            resetPasswordEmail: 1,
+          },
+        };
     const result = await User.updateOne(
-      { _id: existing._id, email, isVerified: false, googleId: { $exists: false } },
-      {
-        $set: {
-          googleId: identity.sub,
-          isVerified: true,
-          password: await bcrypt.hash(generateRandomToken(), User.bcryptRounds()),
-        },
-        $unset: {
-          verificationToken: 1,
-          verificationTokenExpires: 1,
-          resetPasswordToken: 1,
-          resetPasswordExpires: 1,
-          resetPasswordEmail: 1,
-        },
-      }
+      { _id: existing._id, email, role: 'customer', isVerified: existing.isVerified, googleId: { $exists: false } },
+      update
     );
     if (result.modifiedCount !== 1) return retry();
-    await revokeUserSessions(existing._id, { reason: 'google-took-over-unverified-account' });
-    logger.warn(`Unverified account ${existing._id} claimed by its Google owner; old password and sessions ended`);
+    if (!existing.isVerified) {
+      // Already invalid through sessionsValidAfter; revoked too so they disappear from the list
+      await revokeUserSessions(existing._id, { reason: 'google-took-over-unverified-account' });
+      logger.warn(`Unverified account ${existing._id} claimed by its Google owner; password removed, sessions ended`);
+    }
     return User.findById(existing._id);
   }
 
   const fullName = nameProblem(identity.name) === null ? identity.name.trim() : 'Vasukriti Customer';
   try {
-    const created = await User.create({
-      fullName,
-      email,
-      password: generateRandomToken(),
-      isVerified: true,
-      googleId: identity.sub,
-    });
+    const created = await User.create({ fullName, email, isVerified: true, googleId: identity.sub });
     logger.info(`New user registered with Google: ${created._id}`);
     runInBackground('Welcome email', () => sendWelcomeEmail({ email: created.email, name: created.fullName }));
     return created;
@@ -481,6 +473,12 @@ const refreshToken = async (req, res, next) => {
       throw new Error('Account is deactivated');
     }
 
+    if (!sessionValidForUser(rotated.sessionCreatedAt, user)) {
+      await revokeSession(rotated.sessionId, 'account-changed-hands');
+      res.status(401);
+      throw new Error('Your session has ended. Please log in again.');
+    }
+
     res.status(200).json({
       success: true,
       data: {
@@ -574,8 +572,9 @@ const resetPassword = async (req, res, next) => {
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
     user.resetPasswordEmail = undefined;
-    // An unverified account's Google link (if any) predates proof of the address: drop it
-    if (!user.isVerified) user.googleId = undefined;
+    // A Google link stays only for an address Google is the authority for (Gmail); for any
+    // other address the reset, not Google, is what proves the owner now
+    if (!googleOwnsAddress({ email: user.email, hd: '' })) user.googleId = undefined;
     if (linkReachedCurrentEmail) {
       user.isVerified = true;
       user.verificationToken = undefined;

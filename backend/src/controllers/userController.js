@@ -224,6 +224,8 @@ exports.updateUser = async (req, res, next) => {
   }
   if (phone) user.phone = phone;
   if (role) user.role = role;
+  // Staff and admin accounts never sign in with Google
+  if (user.role !== 'customer') user.googleId = undefined;
   if (isActive !== undefined) user.isActive = isActive;
   // A new address starts unverified; the form's verified flag (sent with every save) cannot vouch for it
   if (isVerified !== undefined && !emailChanged) user.isVerified = isVerified;

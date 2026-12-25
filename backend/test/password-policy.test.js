@@ -272,6 +272,33 @@ describe('login limits', () => {
     assert.equal((await login(user.email, 'Kesar-Jhumka-26')).status, 200);
   });
 
+  it('a wrong password with the right code spends no try and answers like any failure', async () => {
+    const { user } = await createUser();
+    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);
+    await User.updateOne(
+      { _id: user._id },
+      { loginCodeHash: hashToken(`${user._id}:654321`), loginCodeExpires: new Date(Date.now() + 60_000), loginCodeAttempts: 0 }
+    );
+    const wrongPassword = await api(app).post('/api/auth/login').send({ email: user.email, password: 'not-my-password', code: '654321' });
+    const wrongCode = await api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26', code: '000000' });
+    assert.equal(wrongPassword.status, 401);
+    assert.deepEqual(wrongPassword.body, wrongCode.body);
+    assert.equal((await User.findById(user._id).select('+loginCodeAttempts')).loginCodeAttempts, 1, 'only the attempt with the right password spent a try');
+    assert.equal((await api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26', code: '654321' })).status, 200);
+  });
+
+  it('asking for a new code does not cancel an unexpired code with tries left', async () => {
+    const { user } = await createUser();
+    await User.updateOne(
+      { _id: user._id },
+      { loginCodeHash: hashToken(`${user._id}:111222`), loginCodeExpires: new Date(Date.now() + 60_000), loginCodeAttempts: 2 }
+    );
+    assert.equal((await api(app).post('/api/auth/login-code').send({ email: user.email })).status, 200);
+    const stored = await User.findById(user._id).select('+loginCodeHash +loginCodeAttempts');
+    assert.equal(stored.loginCodeHash, hashToken(`${user._id}:111222`));
+    assert.equal(stored.loginCodeAttempts, 2);
+  });
+
   it('an emailed code allows 5 tries', async () => {
     const { user } = await createUser();
     for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);
