@@ -139,6 +139,7 @@ exports.createCoupon = async (req, res, next) => {
       validFrom: validFrom || new Date(),
       validUntil,
       usageLimit: usageLimit || null,
+      usageLimitPerUser: usageLimitPerUser || null,
       isActive: isActive === false ? false : true,
     });
 
@@ -175,6 +176,7 @@ exports.updateCoupon = async (req, res, next) => {
       validFrom,
       validUntil,
       usageLimit,
+      usageLimitPerUser,
       isActive,
     } = req.body;
 
@@ -209,6 +211,7 @@ exports.updateCoupon = async (req, res, next) => {
     if (validFrom) coupon.validFrom = validFrom;
     if (validUntil) coupon.validUntil = validUntil;
     if (usageLimit !== undefined) coupon.usageLimit = usageLimit;
+    if (usageLimitPerUser !== undefined) coupon.usageLimitPerUser = usageLimitPerUser;
     if (isActive !== undefined) coupon.isActive = isActive;
 
     await coupon.save();
@@ -289,7 +292,7 @@ exports.validateCoupon = async (req, res, next) => {
     const { code, orderAmount } = req.body;
 
     // A CouponError carries its HTTP status (404 unknown code, 400 otherwise) to the error handler
-    const { coupon, discountAmount } = await evaluateCoupon(code, orderAmount);
+    const { coupon, discountAmount } = await evaluateCoupon(code, orderAmount, new Date(), { userId: req.user._id });
 
     const finalAmount = Math.max(0, orderAmount - discountAmount);
 

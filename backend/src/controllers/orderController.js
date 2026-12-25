@@ -33,6 +33,22 @@ const ORDER_TRANSITIONS = Object.freeze({
 
 const canTransition = (from, to) => (ORDER_TRANSITIONS[from] || []).includes(to);
 
+/** Statuses that commit to sending the order; an online order must be paid first. */
+const FULFILMENT_STATUSES = new Set(['confirmed', 'processing', 'shipped', 'delivered']);
+
+/**
+ * Why an order may not move to `status` yet, or null. An online (Razorpay) order is sent only
+ * once its payment is confirmed: otherwise a shopper who closed the payment window would get the
+ * piece for nothing.
+ */
+const fulfilmentRefusal = (order, status) =>
+  FULFILMENT_STATUSES.has(status) && order.paymentMethod === 'razorpay' && order.paymentStatus !== 'completed'
+    ? 'This order is paid online and its payment is not confirmed yet. Confirm the payment before sending it.'
+    : null;
+
+/** How many unpaid orders still awaiting the shop (status 'pending') one customer may hold. */
+const MAX_OPEN_ORDERS_PER_USER = 5;
+
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
 /**
@@ -116,7 +132,7 @@ const releaseCancelledOrder = async (order) => {
     { $set: { couponReleased: true } }
   );
   if (claimed.modifiedCount === 1) {
-    await releaseCoupon(order.coupon).catch((error) =>
+    await releaseCoupon(order.coupon, order.user).catch((error) =>
       logger.error(`Coupon use for order ${order.orderNumber} could not be released: ${error.message}`)
     );
   }
@@ -290,7 +306,7 @@ const getOrder = async (req, res, next) => {
  * use it, so the checkout can show the amount the order will be charged.
  * Throws an error with a `status` (400 or 404) and, for a coupon problem, `field: 'couponCode'`.
  */
-const priceCart = async ({ items, couponCode }) => {
+const priceCart = async ({ items, couponCode, userId }) => {
   // One line per product, so two lines of the same piece cannot each pass the stock check
   const lines = mergeOrderLines(items);
 
@@ -335,7 +351,7 @@ const priceCart = async ({ items, couponCode }) => {
   let discount = 0;
   if (couponCode !== undefined && couponCode !== null && couponCode !== '') {
     try {
-      const result = await evaluateCoupon(couponCode, subtotal);
+      const result = await evaluateCoupon(couponCode, subtotal, new Date(), { userId });
       coupon = result.coupon;
       discount = result.discountAmount;
     } catch (error) {
@@ -416,8 +432,21 @@ const createOrder = async (req, res, next) => {
       });
     }
 
+    // Every pending order holds stock: a cap stops one account tying up the shop's pieces
+    const openOrders = await Order.countDocuments({
+      user: req.user._id,
+      orderStatus: 'pending',
+      paymentStatus: 'pending',
+    });
+    if (openOrders >= MAX_OPEN_ORDERS_PER_USER) {
+      return res.status(429).json({
+        success: false,
+        message: `You have ${openOrders} orders waiting to be confirmed or paid. Please complete or wait for those before placing another.`,
+      });
+    }
+
     const { lines, orderItems, subtotal, coupon, discount, rules, shippingCharge, tax, totalAmount } =
-      await priceCart({ items, couponCode });
+      await priceCart({ items, couponCode, userId: req.user._id });
 
     if (paymentMethod === 'cod') {
       const refusal = codRefusal(totalAmount, rules);
@@ -432,9 +461,9 @@ const createOrder = async (req, res, next) => {
     let order;
     try {
       if (coupon) {
-        couponRedeemed = await redeemCoupon(coupon._id);
+        couponRedeemed = await redeemCoupon(coupon, req.user._id);
         if (!couponRedeemed) {
-          throw httpError(400, 'This coupon has reached its usage limit');
+          throw httpError(400, 'This coupon can no longer be used');
         }
       }
 
@@ -456,7 +485,7 @@ const createOrder = async (req, res, next) => {
     } catch (error) {
       await restoreStock(reserved);
       if (couponRedeemed) {
-        await releaseCoupon(coupon._id).catch((releaseError) =>
+        await releaseCoupon(coupon._id, req.user._id).catch((releaseError) =>
           logger.error(`Coupon ${coupon.code} use could not be released: ${releaseError.message}`)
         );
       }
@@ -503,7 +532,7 @@ const quoteOrder = async (req, res, next) => {
   try {
     const { items, couponCode } = req.body;
     const { orderItems, subtotal, coupon, discount, rules, shippingCharge, tax, totalAmount } =
-      await priceCart({ items, couponCode });
+      await priceCart({ items, couponCode, userId: req.user._id });
     const refusal = codRefusal(totalAmount, rules);
 
     res.status(200).json({
@@ -569,6 +598,10 @@ const updateOrderStatus = async (req, res, next) => {
             : `Cannot change an order from ${from} to ${status}`,
       });
     }
+    const unpaid = fulfilmentRefusal(order, status);
+    if (unpaid) {
+      return res.status(409).json({ success: false, message: unpaid });
+    }
 
     const now = new Date();
     const set = { orderStatus: status };
@@ -583,8 +616,9 @@ const updateOrderStatus = async (req, res, next) => {
 
     // Conditional on the status read above: of two concurrent requests only one moves the order,
     // so a double-clicked cancel restores the stock once
+    // Also conditional on the payment status read above, so the paid check cannot go stale
     const updated = await Order.findOneAndUpdate(
-      { _id: order._id, orderStatus: from },
+      { _id: order._id, orderStatus: from, paymentStatus: order.paymentStatus },
       {
         $set: set,
         $push: {
@@ -647,14 +681,42 @@ const updatePaymentStatus = async (req, res, next) => {
       });
     }
 
-    order.paymentStatus = paymentStatus;
+    // An online payment's status comes from Razorpay. Overriding it by hand (a payment seen in
+    // the Razorpay dashboard that never reached the shop) is for an admin, and is recorded
+    if (order.paymentMethod === 'razorpay' && req.user.role !== 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only an admin can change the payment status of an online payment',
+      });
+    }
 
-    await order.save();
+    const from = order.paymentStatus;
+    const now = new Date();
+    const updated = await Order.findOneAndUpdate(
+      { _id: order._id, paymentStatus: from },
+      {
+        $set: { paymentStatus, ...(paymentStatus === 'completed' && !order.paidAt ? { paidAt: now } : {}) },
+        $push: {
+          statusHistory: {
+            status: order.orderStatus,
+            timestamp: now,
+            note: `Payment marked ${paymentStatus} by hand (was ${from}) by ${req.user.role} ${req.user._id}`,
+          },
+        },
+      },
+      { returnDocument: 'after' }
+    );
+    if (!updated) {
+      return res.status(409).json({
+        success: false,
+        message: 'The order was changed by someone else. Reload it and try again.',
+      });
+    }
 
     res.status(200).json({
       success: true,
       message: 'Payment status updated successfully',
-      data: { order },
+      data: { order: updated },
     });
   } catch (error) {
     logger.error('Error updating payment status:', error);
@@ -685,6 +747,10 @@ const addTrackingInfo = async (req, res, next) => {
         message: `Cannot ship an order that is ${order.orderStatus}`,
       });
     }
+    const unpaid = fulfilmentRefusal(order, 'shipped');
+    if (unpaid) {
+      return res.status(409).json({ success: false, message: unpaid });
+    }
 
     const from = order.orderStatus;
     const set = { trackingNumber, courier, orderStatus: 'shipped' };
@@ -696,7 +762,7 @@ const addTrackingInfo = async (req, res, next) => {
 
     // Conditional on the status read above, like updateOrderStatus: an order cancelled in the
     // meantime (its stock already given back) is never shipped
-    const updated = await Order.findOneAndUpdate({ _id: order._id, orderStatus: from }, update, {
+    const updated = await Order.findOneAndUpdate({ _id: order._id, orderStatus: from, paymentStatus: order.paymentStatus }, update, {
       returnDocument: 'after',
       runValidators: true,
     });

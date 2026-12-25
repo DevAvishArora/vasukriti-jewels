@@ -39,7 +39,12 @@
  *   Response: 200 { success, data: { paymentStatus, paymentMethod, razorpayOrderId, razorpayPaymentId, paidAt } }
  *
  * POST /api/payment/webhook  (Razorpay; X-Razorpay-Signature over the raw body)
- *   payment.captured and order.paid mark the matching order paid, once, if the amount matches.
+ *   Configure in the Razorpay dashboard with the secret in RAZORPAY_WEBHOOK_SECRET and the events
+ *   payment.captured, order.paid, payment.failed and refund.processed.
+ *   payment.captured and order.paid mark the matching order paid, once, if the amount matches and
+ *   the currency is INR. payment.failed records the reason on the order (it stays payable).
+ *   refund.processed records each refund once; refunds adding up to the payment mark it refunded.
+ *   Every correctly signed event answers 200; a replayed event changes nothing.
  */
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
@@ -148,6 +153,35 @@ const applyConfirmedPayment = async (order, razorpayOrderId, details) => {
     return 'refund';
   }
   return null;
+};
+
+/**
+ * Records a refund Razorpay processed, once per refund id, on the order whose payment it refunds.
+ * When the refunds add up to the whole payment, the order's payment status becomes 'refunded'.
+ */
+const applyRefund = async (refund, payment) => {
+  const paymentId = refund?.payment_id || payment?.id;
+  if (!refund?.id || !paymentId || !Number.isInteger(refund.amount) || refund.amount <= 0) {
+    logger.warn('Razorpay refund.processed webhook without refund id, payment id or amount; ignored');
+    return;
+  }
+  const recorded = await Order.findOneAndUpdate(
+    { 'paymentDetails.razorpayPaymentId': paymentId, 'refunds.refundId': { $ne: refund.id } },
+    {
+      $push: { refunds: { refundId: refund.id, amount: refund.amount, processedAt: new Date() } },
+      $inc: { refundedAmount: refund.amount },
+    },
+    { returnDocument: 'after' }
+  );
+  if (!recorded) {
+    logger.info(`Razorpay refund ${refund.id}: already recorded, or no order has payment ${paymentId}`);
+    return;
+  }
+  const paid = recorded.paymentDetails?.razorpayAmount;
+  if (Number.isInteger(paid) && recorded.refundedAmount >= paid) {
+    await Order.updateOne({ _id: recorded._id }, { $set: { paymentStatus: 'refunded', refundRequired: false } });
+  }
+  logger.info(`Razorpay refund ${refund.id} of ${refund.amount} paise recorded on order ${recorded.orderNumber}`);
 };
 
 /** Finds the order a create-order request names, by orderId, or by receipt (an _id or orderNumber). */
@@ -414,9 +448,9 @@ exports.handleWebhook = async (req, res, next) => {
           logger.warn(`Razorpay ${event.event} for unknown Razorpay order ${razorpayOrderId}`);
           break;
         }
-        if (payment.amount !== order.paymentDetails.razorpayAmount) {
+        if (payment.amount !== order.paymentDetails.razorpayAmount || payment.currency !== 'INR') {
           logger.error(
-            `Razorpay ${event.event} amount ${payment.amount} does not match order ${order.orderNumber} (${order.paymentDetails.razorpayAmount}); not marked paid`
+            `Razorpay ${event.event} amount ${payment.amount} ${payment.currency} does not match order ${order.orderNumber} (${order.paymentDetails.razorpayAmount} INR); not marked paid`
           );
           break;
         }
@@ -432,8 +466,21 @@ exports.handleWebhook = async (req, res, next) => {
         break;
       }
 
-      case 'payment.failed':
-        logger.info(`Razorpay payment failed for Razorpay order ${payment?.order_id}`);
+      case 'payment.failed': {
+        // The order stays payable (the shopper may try again); the reason helps support
+        const reason = String(payment?.error_description || payment?.error_code || 'unknown').slice(0, 200);
+        if (payment?.order_id) {
+          await Order.updateOne(
+            { 'paymentDetails.razorpayOrderId': payment.order_id, paymentStatus: 'pending' },
+            { $set: { 'paymentDetails.lastFailureReason': reason } }
+          );
+        }
+        logger.info(`Razorpay payment failed for Razorpay order ${payment?.order_id}: ${reason}`);
+        break;
+      }
+
+      case 'refund.processed':
+        await applyRefund(event.payload?.refund?.entity, payment);
         break;
 
       default:

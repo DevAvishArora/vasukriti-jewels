@@ -1,4 +1,5 @@
 const Coupon = require('../models/Coupon');
+const CouponRedemption = require('../models/CouponRedemption');
 const { roundMoney } = require('./money');
 
 /** A coupon the request cannot use; `status` is the HTTP status to answer with. */
@@ -26,13 +27,13 @@ const computeDiscount = (coupon, orderAmount) => {
 
 /**
  * Looks up a coupon code and checks it can be used on an order of `orderAmount`
- * (active, inside its dates, under its usage limit, minimum order met).
+ * (active, inside its dates, under its usage limit and the customer's own limit, minimum order met).
  * The same rules serve POST /coupons/validate and order creation.
  * Usage is only checked here; redeemCoupon counts it atomically when an order is placed.
  * @returns {Promise<{ coupon: object, discountAmount: number }>}
  * @throws {CouponError}
  */
-const evaluateCoupon = async (code, orderAmount, now = new Date()) => {
+const evaluateCoupon = async (code, orderAmount, now = new Date(), { userId } = {}) => {
   if (typeof code !== 'string' || !code.trim()) {
     throw new CouponError('Coupon code must be a non-empty string');
   }
@@ -52,6 +53,16 @@ const evaluateCoupon = async (code, orderAmount, now = new Date()) => {
   if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) {
     throw new CouponError('This coupon has reached its usage limit');
   }
+  if (coupon.usageLimitPerUser && userId) {
+    const used = await CouponRedemption.findOne({ coupon: coupon._id, user: userId }).select('count').lean();
+    if (used && used.count >= coupon.usageLimitPerUser) {
+      throw new CouponError(
+        coupon.usageLimitPerUser === 1
+          ? 'You have already used this coupon'
+          : `You have already used this coupon ${coupon.usageLimitPerUser} times`
+      );
+    }
+  }
   if (orderAmount < (coupon.minimumOrderValue || 0)) {
     throw new CouponError(`Minimum order amount of ₹${coupon.minimumOrderValue} required`);
   }
@@ -59,25 +70,47 @@ const evaluateCoupon = async (code, orderAmount, now = new Date()) => {
 };
 
 /**
- * Counts one use of a coupon, only if it is still active and under its usage limit.
- * The check and the increment are one database operation, so two orders cannot both take the last use.
+ * Counts one use of a coupon by a customer, only if it is still active, under its usage limit and
+ * under the customer's own limit. Each check and its increment are one database operation, so two
+ * orders (from anyone, or from the same customer in two tabs) cannot both take the last use.
+ * @param {object} coupon the coupon document evaluateCoupon returned
+ * @param {unknown} userId
  * @returns {Promise<boolean>} false when the coupon can no longer be used
  */
-const redeemCoupon = async (couponId) => {
+const redeemCoupon = async (coupon, userId) => {
   const updated = await Coupon.findOneAndUpdate(
     {
-      _id: couponId,
+      _id: coupon._id,
       isActive: true,
       $or: [{ usageLimit: null }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }],
     },
     { $inc: { usedCount: 1 } },
     { returnDocument: 'after' }
   );
-  return Boolean(updated);
+  if (!updated) return false;
+  if (!updated.usageLimitPerUser) return true;
+
+  try {
+    // Matches only while under the limit; otherwise the upsert's insert hits the unique index
+    await CouponRedemption.findOneAndUpdate(
+      { coupon: coupon._id, user: userId, count: { $lt: updated.usageLimitPerUser } },
+      { $inc: { count: 1 } },
+      { upsert: true, returnDocument: 'after' }
+    );
+    return true;
+  } catch (error) {
+    await Coupon.updateOne({ _id: coupon._id, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
+    if (error?.code === 11000) return false;
+    throw error;
+  }
 };
 
-/** Gives back one use of a coupon, after an order that redeemed it failed to save. */
-const releaseCoupon = (couponId) =>
-  Coupon.updateOne({ _id: couponId, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
+/** Gives back one use of a coupon: after an order that redeemed it failed to save, or was cancelled. */
+const releaseCoupon = async (couponId, userId) => {
+  await Coupon.updateOne({ _id: couponId, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
+  if (userId) {
+    await CouponRedemption.updateOne({ coupon: couponId, user: userId, count: { $gt: 0 } }, { $inc: { count: -1 } });
+  }
+};
 
 module.exports = { CouponError, computeDiscount, evaluateCoupon, redeemCoupon, releaseCoupon };

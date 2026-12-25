@@ -57,10 +57,10 @@ const couponFields = ({ create }) => {
       .isFloat({ min: 0 })
       .withMessage('Amounts must be zero or more')
       .toFloat(),
-    body('usageLimit')
+    body(['usageLimit', 'usageLimitPerUser'])
       .optional({ values: 'null' })
       .isInt({ min: 1 })
-      .withMessage('Usage limit must be a whole number of at least 1')
+      .withMessage('Usage limits must be whole numbers of at least 1')
       .toInt(),
     body('validFrom').optional({ values: 'falsy' }).isISO8601().withMessage('Valid from must be a date'),
     required(body('validUntil')).isISO8601().withMessage('Valid until must be a date'),

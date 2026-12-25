@@ -106,7 +106,19 @@ const orderSchema = new mongoose.Schema(
       razorpaySignature: String,
       // How the payment was confirmed: 'checkout' (client verify call) or 'webhook'
       confirmedBy: String,
+      // The last failure Razorpay reported for an attempt (payment.failed), for support
+      lastFailureReason: String,
     },
+    // Refunds Razorpay processed for this order's payment (refund.processed webhook), once each
+    refunds: [
+      {
+        _id: false,
+        refundId: { type: String, required: true },
+        amount: { type: Number, required: true }, // paise
+        processedAt: { type: Date, default: Date.now },
+      },
+    ],
+    refundedAmount: { type: Number, default: 0 }, // paise
     paidAt: Date,
     // A payment that arrived after the order was cancelled: recorded, not applied, for an admin to refund
     refundRequired: {

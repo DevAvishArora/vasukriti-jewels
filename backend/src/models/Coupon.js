@@ -40,6 +40,11 @@ const couponSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    // How many orders one customer may use it on; empty means no per-customer limit
+    usageLimitPerUser: {
+      type: Number,
+      min: 1,
+    },
     validFrom: {
       type: Date,
       default: Date.now,
