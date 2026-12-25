@@ -186,7 +186,7 @@ exports.updateUser = async (req, res, next) => {
   // The admin UI sends isEmailVerified; the schema field is isVerified
   const isVerified = req.body.isVerified ?? req.body.isEmailVerified;
 
-  const user = await User.findById(req.params.id);
+  const user = await User.findById(req.params.id).select('+googleId');
 
   if (!user) {
     res.status(404);
@@ -219,6 +219,8 @@ exports.updateUser = async (req, res, next) => {
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
     user.resetPasswordEmail = undefined;
+    // A Google link was made for the old address
+    user.googleId = undefined;
   }
   if (phone) user.phone = phone;
   if (role) user.role = role;
@@ -231,6 +233,7 @@ exports.updateUser = async (req, res, next) => {
 
   const userResponse = user.toObject();
   delete userResponse.password;
+  delete userResponse.googleId;
 
   res.status(200).json({
     success: true,
@@ -465,7 +468,8 @@ exports.updateProfile = async (req, res, next) => {
       update.verificationToken = hashToken(verificationToken);
       update.verificationTokenExpires = Date.now() + 24 * 60 * 60 * 1000;
       // A reset link sent to the old address must not work on the new one
-      update.$unset = { resetPasswordToken: 1, resetPasswordExpires: 1, resetPasswordEmail: 1 };
+      // and a Google link made for the old address goes too
+      update.$unset = { resetPasswordToken: 1, resetPasswordExpires: 1, resetPasswordEmail: 1, googleId: 1 };
     }
 
     const user = await User.findByIdAndUpdate(req.user._id, update, {

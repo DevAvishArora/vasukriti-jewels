@@ -81,7 +81,22 @@ const verifyGoogleIdToken = async (idToken) => {
     email: payload.email.trim().toLowerCase(),
     name: typeof payload.name === 'string' ? payload.name : '',
     picture: typeof payload.picture === 'string' ? payload.picture : '',
+    // The Google Workspace domain the account belongs to, when it is one
+    hd: typeof payload.hd === 'string' ? payload.hd.toLowerCase() : '',
   };
 };
 
-module.exports = { GoogleAuthError, verifyGoogleIdToken, setGoogleVerifier, isGoogleSignInConfigured };
+const GOOGLE_MAILBOX_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
+
+/**
+ * True when Google is the authority for this address, so its say-so may attach the Google
+ * identity to an existing account with that email: a Gmail address, or a Workspace account whose
+ * domain (hd) is the address's own domain. For any other address Google only knows it was
+ * verified once, which is not proof the person still owns the mailbox.
+ */
+const googleOwnsAddress = (identity) => {
+  const domain = identity.email.split('@')[1] || '';
+  return GOOGLE_MAILBOX_DOMAINS.has(domain) || (identity.hd !== '' && identity.hd === domain);
+};
+
+module.exports = { googleOwnsAddress, GoogleAuthError, verifyGoogleIdToken, setGoogleVerifier, isGoogleSignInConfigured };

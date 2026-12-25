@@ -48,7 +48,7 @@ app.use(cors({
 app.use('/api', apiLimiter);
 app.post('/api/auth/register', registerLimiter);
 app.post(['/api/auth/login', '/api/auth/google'], loginIpLimiter);
-app.post(['/api/auth/forgot-password', '/api/auth/reset-password'], passwordResetLimiter);
+app.post(['/api/auth/forgot-password', '/api/auth/reset-password', '/api/auth/login-code'], passwordResetLimiter);
 
 // Razorpay signs the exact bytes it sends, so the webhook keeps its raw body.
 // express.json() below then skips this request because its body is already read.

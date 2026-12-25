@@ -101,6 +101,11 @@ const userSchema = new mongoose.Schema(
     resetPasswordExpires: { type: Date, select: false },
     // The address the reset link was sent to: a reset proves that inbox only if it is still the account's
     resetPasswordEmail: { type: String, select: false },
+    // One-time sign-in code, emailed while password sign-in for the email is paused (loginThrottle)
+    loginCodeHash: { type: String, select: false },
+    loginCodeExpires: { type: Date, select: false },
+    loginCodeAttempts: { type: Number, select: false },
+    loginCodeSentAt: { type: Date, select: false },
     // Set when the account has signed in with Google (the Google account's stable id, "sub")
     googleId: { type: String, select: false },
   },

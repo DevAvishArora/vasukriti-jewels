@@ -1,22 +1,25 @@
 /**
- * Password-guessing limits for POST /auth/login, kept deliberately simple:
+ * Password-guessing limits for POST /auth/login:
  *
  *   (a) Per address (rateLimit.middleware.js): at most 10 failed logins per 15 minutes for one
  *       address and email, and 50 failed logins per 15 minutes from one address overall.
- *   (b) Per account (here): failed logins for an email are counted from every address, the same
- *       way whether or not the email has an account, so the count reveals nothing.
- *   (c) Past ACCOUNT_FAILURE_LIMIT (20) failures in 15 minutes (more than one address may make for
- *       one email under (a), so a single attacking address can never cause it), password logins
- *       for that email are paused: every attempt, right or wrong, registered email or not, gets
- *       the same answer at once, before any database lookup, asking the person to reset their
- *       password. An attacker cannot pass that step; the owner can, from their inbox. A successful
- *       reset or Google sign-in works at once and clears the count, as does a successful login
- *       before the pause.
+ *   (b) Per email (here), registered or not and counted the same way, so the count reveals
+ *       nothing: failed logins from every address, plus attempts still in flight. Each attempt is
+ *       reserved synchronously when it arrives, so parallel requests cannot all slip past the
+ *       limit; the reservation becomes a failure on a 401 and is released otherwise.
+ *   (c) Once failures + attempts in flight reach ACCOUNT_FAILURE_LIMIT (20, more than one
+ *       address may make for one email under (a)), password sign-in for that email is paused for
+ *       the rest of the 15 minutes. Every attempt then gets the same answer at once, before any
+ *       lookup, unless it carries a one-time code: the owner asks for one (POST
+ *       /auth/login-code), we email it, and the correct password together with the code signs
+ *       them in (authController). An attacker without the inbox cannot pass; each code expires in
+ *       10 minutes and allows 5 tries. A successful login, password reset or Google sign-in
+ *       clears the count.
  *
- * There are no queues, pending caps or device tokens to fill, steal or outlive a password change.
- * Memory is bounded: when the table is full, accounts not paused are dropped first (oldest
- * first), so spraying other emails cannot lift a pause. State is per server process (Render runs
- * one), so a restart lifts pauses: the per-address limits still apply.
+ * No queues, no device tokens. Memory is bounded: when the table is full, entries that are idle
+ * and not paused are dropped first (oldest first), so spraying other emails cannot lift a pause.
+ * State is per server process (Render runs one); a restart lifts pauses, the per-address limits
+ * still apply.
  */
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -24,68 +27,89 @@ const ACCOUNT_FAILURE_LIMIT = 20;
 const MAX_TRACKED_ACCOUNTS = 10000;
 
 const PAUSED_MESSAGE =
-  'For your security, password sign-in for this email is paused for 15 minutes after too many failed attempts. ' +
-  'Reset your password to sign in now.';
+  'For your security, password sign-in for this email is paused after too many failed attempts. ' +
+  'We can email you a one-time code to sign in now, or you can reset your password.';
 
-/** @type {Map<string, { failures: number, firstAt: number }>} */
+/** @type {Map<string, { failures: number, inflight: number, firstAt: number }>} */
 const accounts = new Map();
 
 const accountKey = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
 
-const liveEntry = (key, now = Date.now()) => {
-  const entry = accounts.get(key);
+const isIdleAndUnpaused = (entry, now) =>
+  entry.inflight === 0 && (now - entry.firstAt > WINDOW_MS || entry.failures < ACCOUNT_FAILURE_LIMIT);
+
+/** Makes room for one entry: drops the oldest idle, unpaused entry, else the oldest idle one. */
+const makeRoom = () => {
+  const now = Date.now();
+  let oldestIdle = null;
+  for (const [key, entry] of accounts) {
+    if (isIdleAndUnpaused(entry, now)) {
+      accounts.delete(key);
+      return;
+    }
+    if (oldestIdle === null && entry.inflight === 0) oldestIdle = key;
+  }
+  if (oldestIdle !== null) accounts.delete(oldestIdle);
+};
+
+const entryFor = (key) => {
+  const now = Date.now();
+  let entry = accounts.get(key);
   if (entry && now - entry.firstAt > WINDOW_MS) {
-    accounts.delete(key);
-    return undefined;
+    // The window is over: failures are forgotten, attempts in flight still count
+    entry.failures = 0;
+    entry.firstAt = now;
+  }
+  if (!entry) {
+    if (accounts.size >= MAX_TRACKED_ACCOUNTS) makeRoom();
+    entry = { failures: 0, inflight: 0, firstAt: now };
+    accounts.set(key, entry);
   }
   return entry;
 };
 
-const isPaused = (key) => (liveEntry(key)?.failures ?? 0) >= ACCOUNT_FAILURE_LIMIT;
-
-/** Makes room for one entry: drops the oldest entry that is not paused (or the oldest at all). */
-const makeRoom = () => {
-  const now = Date.now();
-  let oldest = null;
-  for (const [key, entry] of accounts) {
-    if (now - entry.firstAt > WINDOW_MS || entry.failures < ACCOUNT_FAILURE_LIMIT) {
-      accounts.delete(key);
-      return;
-    }
-    if (oldest === null) oldest = key;
-  }
-  if (oldest !== null) accounts.delete(oldest);
-};
-
-const recordFailure = (key) => {
-  const entry = liveEntry(key);
-  if (entry) {
-    entry.failures += 1;
-    return;
-  }
-  if (accounts.size >= MAX_TRACKED_ACCOUNTS) makeRoom();
-  accounts.set(key, { failures: 1, firstAt: Date.now() });
-};
-
-/** Clears an email's count: after a successful login, password reset or Google sign-in. */
+/** Clears an email's failures: after a successful login, password reset or Google sign-in. */
 const clearLoginFailures = (email) => {
-  accounts.delete(accountKey(email));
+  const key = accountKey(email);
+  const entry = accounts.get(key);
+  if (!entry) return;
+  entry.failures = 0;
+  entry.firstAt = Date.now();
+  if (entry.inflight === 0) accounts.delete(key);
 };
+
+const hasCode = (body) => typeof body?.code === 'string' && body.code.trim() !== '';
 
 /**
- * Express middleware for POST /auth/login, after the body is validated: refuses a paused email
- * at once, and counts the attempt's outcome when the response ends (401 counts as a failure).
+ * Express middleware for POST /auth/login, after the body is validated. Reserves the attempt,
+ * or, while the email is paused, lets through only attempts that carry a one-time code (marked
+ * req.loginCodeRequired for the controller).
  */
 const throttleLogin = (req, res, next) => {
   const key = accountKey(req.body?.email);
   if (!key) return next();
-  if (isPaused(key)) {
-    return res.status(429).json({ success: false, code: 'LOGIN_PAUSED', message: PAUSED_MESSAGE });
+  const entry = entryFor(key);
+
+  if (entry.failures + entry.inflight >= ACCOUNT_FAILURE_LIMIT) {
+    if (!hasCode(req.body)) {
+      return res.status(429).json({ success: false, code: 'LOGIN_PAUSED', message: PAUSED_MESSAGE });
+    }
+    // The emailed code, with its own attempt limit, is what guards these
+    req.loginCodeRequired = true;
+    return next();
   }
-  res.once('finish', () => {
-    if (res.statusCode === 401) recordFailure(key);
-    else if (res.statusCode === 200) clearLoginFailures(key);
-  });
+
+  entry.inflight += 1;
+  let settled = false;
+  const settle = (status) => {
+    if (settled) return;
+    settled = true;
+    entry.inflight -= 1;
+    if (status === 401) entry.failures += 1;
+    else if (status === 200) clearLoginFailures(key);
+  };
+  res.once('finish', () => settle(res.statusCode));
+  res.once('close', () => settle(res.writableFinished ? res.statusCode : 0));
   return next();
 };
 

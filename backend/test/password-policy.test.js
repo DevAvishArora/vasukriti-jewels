@@ -218,6 +218,74 @@ describe('login limits', () => {
     assert.equal(checks, 0, 'answered before any lookup, so timing cannot tell the two apart');
   });
 
+  it('reserves attempts as they arrive: parallel guesses cannot pass the per-email limit', async () => {
+    const { user } = await createUser();
+    let checks = 0;
+    const original = User.prototype.matchPassword;
+    User.prototype.matchPassword = function (entered) {
+      checks += 1;
+      return original.call(this, entered);
+    };
+    let results;
+    try {
+      results = await Promise.all(
+        Array.from({ length: ACCOUNT_FAILURE_LIMIT + 15 }, (_, i) => login(user.email, `wrong-${i}-password`))
+      );
+    } finally {
+      User.prototype.matchPassword = original;
+    }
+    assert.ok(checks <= ACCOUNT_FAILURE_LIMIT, `${checks} password checks`);
+    assert.equal(results.filter((r) => r.status === 429).length, results.length - checks);
+  });
+
+  it('during an attack the owner signs in with their password and an emailed one-time code', async () => {
+    const { user } = await createUser();
+    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);
+    assert.equal((await login(user.email, 'Kesar-Jhumka-26')).status, 429, 'the password alone is paused');
+
+    const transporter = require('../src/config/email');
+    const sent = [];
+    const stubbed = transporter.sendMail;
+    transporter.sendMail = async (mail) => {
+      sent.push(mail);
+      return { messageId: 'captured' };
+    };
+    try {
+      const asked = await api(app).post('/api/auth/login-code').send({ email: user.email });
+      const askedGhost = await api(app).post('/api/auth/login-code').send({ email: 'ghost-user@example.com' });
+      assert.equal(asked.status, 200);
+      assert.deepEqual(asked.body, askedGhost.body, 'the answer reveals no account');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      transporter.sendMail = stubbed;
+    }
+    assert.equal(sent.length, 1);
+    const code = /(\d{6})/.exec(sent[0].html)[1];
+
+    const withCode = (password, c) => api(app).post('/api/auth/login').send({ email: user.email, password, code: c });
+    assert.equal((await withCode('wrong-password-x', code)).status, 401, 'the code alone is not enough');
+    const ok = await withCode('Kesar-Jhumka-26', code);
+    assert.equal(ok.status, 200);
+    const stored = await User.findById(user._id).select('+loginCodeHash');
+    assert.equal(stored.loginCodeHash, undefined, 'a code works once');
+    // Signing in with the code lifted the pause
+    assert.equal((await login(user.email, 'Kesar-Jhumka-26')).status, 200);
+  });
+
+  it('an emailed code allows 5 tries', async () => {
+    const { user } = await createUser();
+    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);
+    await User.updateOne(
+      { _id: user._id },
+      { loginCodeHash: hashToken(`${user._id}:123456`), loginCodeExpires: new Date(Date.now() + 60_000), loginCodeAttempts: 0 }
+    );
+    for (let i = 0; i < 5; i++) {
+      assert.equal((await api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26', code: `00000${i}` })).status, 401);
+    }
+    const right = await api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26', code: '123456' });
+    assert.equal(right.status, 401, 'the tries are used up');
+  });
+
   it('the owner gets back in at once with a password reset, which lifts the pause', async () => {
     const { user } = await createUser();
     for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);

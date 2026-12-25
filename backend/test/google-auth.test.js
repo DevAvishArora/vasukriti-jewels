@@ -69,11 +69,11 @@ describe('POST /auth/google', () => {
 
   it('takes an unverified account back from whoever signed up with the address first', async () => {
     // Someone registered the victim's address with their own password and never verified it
-    const squatter = await createUser({ email: 'victim@example.com', isVerified: false });
-    const res = await google(credential({ sub: 'g-3', email: 'victim@example.com', name: 'Real Owner' }));
+    const squatter = await createUser({ email: 'victim@gmail.com', isVerified: false });
+    const res = await google(credential({ sub: 'g-3', email: 'victim@gmail.com', name: 'Real Owner' }));
     assert.equal(res.status, 200);
     assert.equal(res.body.data.user.isVerified, true);
-    const oldPassword = await api(app).post('/api/auth/login').send({ email: 'victim@example.com', password: 'Kesar-Jhumka-26' });
+    const oldPassword = await api(app).post('/api/auth/login').send({ email: 'victim@gmail.com', password: 'Kesar-Jhumka-26' });
     assert.equal(oldPassword.status, 401, "the squatter's password no longer works");
     assert.equal((await api(app, squatter.token).get('/api/auth/me')).status, 401, 'their session is over');
   });
@@ -89,11 +89,82 @@ describe('POST /auth/google', () => {
   });
 
   it('refuses a deactivated account and an email linked to another Google account', async () => {
-    await createUser({ email: 'off@example.com', isActive: false });
-    assert.equal((await google(credential({ sub: 'g-8', email: 'off@example.com' }))).status, 403);
+    await createUser({ email: 'off@gmail.com', isActive: false });
+    assert.equal((await google(credential({ sub: 'g-8', email: 'off@gmail.com' }))).status, 403);
     const linked = await createUser({ email: 'linked@example.com' });
     await User.updateOne({ _id: linked.user._id }, { googleId: 'g-original' });
     assert.equal((await google(credential({ sub: 'g-other', email: 'linked@example.com' }))).status, 409);
+  });
+
+  it('links an existing account only when Google is the authority for the address', async () => {
+    await createUser({ email: 'meera@outlook.com' });
+    const outlook = await google(credential({ sub: 'g-10', email: 'meera@outlook.com' }));
+    assert.equal(outlook.status, 409);
+    assert.equal(outlook.body.message, 'An account with this email already exists. Please sign in with your email and password.');
+    const { user } = await createUser({ email: 'owner@atelier.in' });
+    const workspace = await google(credential({ sub: 'g-11', email: 'owner@atelier.in', hd: 'atelier.in' }));
+    assert.equal(workspace.status, 200);
+    assert.equal(String(workspace.body.data.user.id), String(user._id));
+    const otherHd = await createUser({ email: 'x@shop.in' });
+    assert.ok(otherHd);
+    assert.equal((await google(credential({ sub: 'g-12', email: 'x@shop.in', hd: 'elsewhere.in' }))).status, 409);
+  });
+
+  it('never links a staff or admin account', async () => {
+    await createUser({ email: 'boss@gmail.com', role: 'admin' });
+    await createUser({ email: 'helper@gmail.com', role: 'staff' });
+    assert.equal((await google(credential({ sub: 'g-13', email: 'boss@gmail.com' }))).status, 409);
+    assert.equal((await google(credential({ sub: 'g-14', email: 'helper@gmail.com' }))).status, 409);
+  });
+
+  it('matches only the exact address outside Gmail, never a lossy equivalent', async () => {
+    const { user } = await createUser({ email: 'a.b@atelier.in' });
+    const res = await google(credential({ sub: 'g-15', email: 'ab@atelier.in', hd: 'atelier.in' }));
+    assert.equal(res.status, 200);
+    assert.notEqual(String(res.body.data.user.id), String(user._id), 'a different mailbox gets its own account');
+  });
+
+  it('a Google link does not survive an email change: after the real owner resets, the old Google account is refused', async () => {
+    // The attacker links their Google account, then moves the account to the victim's address
+    const attacker = await google(credential({ sub: 'g-attacker', email: 'attacker@gmail.com' }));
+    const accountId = attacker.body.data.user.id;
+    await User.updateOne({ _id: accountId }, { password: await require('bcrypt').hash('Kesar-Jhumka-26', 10) });
+    const moved = await api(app, attacker.body.data.token)
+      .put('/api/users/profile')
+      .send({ email: 'victim@example.com', currentPassword: 'Kesar-Jhumka-26' });
+    assert.equal(moved.status, 200);
+    assert.equal((await User.findById(accountId).select('+googleId')).googleId, undefined);
+    // The victim, who owns the inbox, resets the password and so owns the account
+    await User.updateOne(
+      { _id: accountId },
+      { resetPasswordToken: require('../src/utils/tokenUtils').hashToken('victim-reset'), resetPasswordExpires: Date.now() + 60_000, resetPasswordEmail: 'victim@example.com' }
+    );
+    assert.equal((await api(app).post('/api/auth/reset-password').send({ token: 'victim-reset', newPassword: 'Mehendi-Green-77' })).status, 200);
+    // The attacker's Google sign-in no longer reaches it
+    const again = await google(credential({ sub: 'g-attacker', email: 'attacker@gmail.com' }));
+    assert.notEqual(String(again.body.data?.user?.id), String(accountId));
+  });
+
+  it('refuses a stale link to an unverified account whose email is no longer the Google address', async () => {
+    const { user } = await createUser({ email: 'moved@example.com', isVerified: false });
+    await User.updateOne({ _id: user._id }, { googleId: 'g-stale' });
+    assert.equal((await google(credential({ sub: 'g-stale', email: 'original@gmail.com' }))).status, 409);
+  });
+
+  it('decides again from scratch when the address is registered during a first sign-in', async () => {
+    const original = User.create.bind(User);
+    User.create = async (doc) => {
+      User.create = original;
+      // Meanwhile a staff account takes the address
+      await original({ fullName: 'Staff Member', email: doc.email, password: 'Kesar-Jhumka-26', role: 'staff', isVerified: true });
+      return original(doc);
+    };
+    try {
+      const res = await google(credential({ sub: 'g-race', email: 'race@gmail.com' }));
+      assert.equal(res.status, 409, 'the staff account is not handed to the Google identity');
+    } finally {
+      User.create = original;
+    }
   });
 
   it('answers 503 when Google sign-in is not configured', async () => {
