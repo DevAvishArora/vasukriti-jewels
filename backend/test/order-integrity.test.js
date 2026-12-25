@@ -128,6 +128,15 @@ describe('per-customer coupon limits', () => {
     assert.equal((await place(alice, [line(product)], { couponCode: 'ONCEEACH' })).status, 201);
   });
 
+  it('counts uses made before a per-customer limit was set', async () => {
+    await coupon({ usageLimitPerUser: undefined });
+    const alice = await createUser();
+    const product = await createProduct({ price: 1000, stock: 10 });
+    assert.equal((await place(alice, [line(product)], { couponCode: 'ONCEEACH' })).status, 201);
+    await Coupon.updateOne({ code: 'ONCEEACH' }, { usageLimitPerUser: 1 });
+    assert.equal((await place(alice, [line(product)], { couponCode: 'ONCEEACH' })).status, 400);
+  });
+
   it('is set and cleared from the admin coupon form', async () => {
     const admin = await createUser({ role: 'admin' });
     const created = await api(app, admin.token).post('/api/coupons').send({
@@ -204,6 +213,17 @@ describe('order volume limits', () => {
     const sixth = await place(buyer, [line(product)]);
     assert.equal(sixth.status, 429);
     assert.equal((await Product.findById(product._id)).stock, 45);
+  });
+
+  it('holds the cap when many orders arrive at the same moment', async () => {
+    const buyer = await createUser();
+    const product = await createProduct({ stock: 50 });
+    const results = await Promise.all(Array.from({ length: 8 }, () => place(buyer, [line(product)])));
+    const created = results.filter((r) => r.status === 201).length;
+    assert.ok(created <= 5, `${created} orders created`);
+    assert.equal(results.filter((r) => r.status === 429).length, 8 - created);
+    assert.equal(await Order.countDocuments({ user: buyer.user._id }), created);
+    assert.equal((await Product.findById(product._id)).stock, 50 - created, 'refused orders gave their stock back');
   });
 
   it('takes at most 10 orders an hour from one customer', async () => {
@@ -288,6 +308,57 @@ describe('Razorpay webhook: currency, failures and refunds', () => {
     stored = await Order.findById(order._id);
     assert.equal(stored.refundedAmount, amount);
     assert.equal(stored.paymentStatus, 'refunded');
+  });
+
+  it('matches a refund that arrives before its payment by the Razorpay order id, and then never marks the order paid', async () => {
+    const { order, razorpayOrderId, amount } = await startedPayment();
+    const res = await send({
+      event: 'refund.processed',
+      payload: {
+        refund: { entity: { id: 'rfnd_early', payment_id: 'pay_late', amount, status: 'processed' } },
+        payment: { entity: { id: 'pay_late', order_id: razorpayOrderId, amount, currency: 'INR' } },
+      },
+    });
+    assert.equal(res.status, 200);
+    let stored = await Order.findById(order._id);
+    assert.equal(stored.refunds.length, 1);
+    assert.equal(stored.paymentStatus, 'refunded', 'the whole payment came back');
+    await send({
+      event: 'payment.captured',
+      payload: { payment: { entity: { id: 'pay_late', order_id: razorpayOrderId, amount, currency: 'INR', status: 'captured' } } },
+    });
+    stored = await Order.findById(order._id);
+    assert.equal(stored.paymentStatus, 'refunded', 'a refunded payment does not make the order paid');
+  });
+
+  it('answers 503 to a refund that matches no order yet, so Razorpay delivers it again', async () => {
+    const res = await send({
+      event: 'refund.processed',
+      payload: { refund: { entity: { id: 'rfnd_x', payment_id: 'pay_unknown', amount: 100, status: 'processed' } } },
+    });
+    assert.equal(res.status, 503);
+  });
+
+  it('a replayed refund event puts back a status a crash left out', async () => {
+    const { order, razorpayOrderId, amount } = await startedPayment();
+    await Order.updateOne(
+      { _id: order._id },
+      {
+        paymentStatus: 'completed',
+        'paymentDetails.razorpayPaymentId': 'pay_c',
+        refunds: [{ refundId: 'rfnd_c', amount }],
+        refundedAmount: amount,
+      }
+    );
+    assert.ok(razorpayOrderId);
+    const res = await send({
+      event: 'refund.processed',
+      payload: { refund: { entity: { id: 'rfnd_c', payment_id: 'pay_c', amount, status: 'processed' } } },
+    });
+    assert.equal(res.status, 200);
+    const stored = await Order.findById(order._id);
+    assert.equal(stored.paymentStatus, 'refunded');
+    assert.equal(stored.refunds.length, 1);
   });
 
   it('ignores a refund event with a forged signature', async () => {

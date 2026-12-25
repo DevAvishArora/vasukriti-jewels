@@ -88,19 +88,22 @@ const redeemCoupon = async (coupon, userId) => {
     { returnDocument: 'after' }
   );
   if (!updated) return false;
-  if (!updated.usageLimitPerUser) return true;
 
+  // Every use is counted per customer, limit or not, so a limit set later and the uses given back
+  // on cancel always agree with what the customer really used
+  const limit = updated.usageLimitPerUser;
   try {
-    // Matches only while under the limit; otherwise the upsert's insert hits the unique index
+    // With a limit this matches only while under it; otherwise the upsert's insert hits the
+    // unique (coupon, user) index and the use is refused
     await CouponRedemption.findOneAndUpdate(
-      { coupon: coupon._id, user: userId, count: { $lt: updated.usageLimitPerUser } },
+      { coupon: coupon._id, user: userId, ...(limit ? { count: { $lt: limit } } : {}) },
       { $inc: { count: 1 } },
       { upsert: true, returnDocument: 'after' }
     );
     return true;
   } catch (error) {
     await Coupon.updateOne({ _id: coupon._id, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
-    if (error?.code === 11000) return false;
+    if (error?.code === 11000 && limit) return false;
     throw error;
   }
 };

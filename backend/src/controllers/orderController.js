@@ -482,6 +482,20 @@ const createOrder = async (req, res, next) => {
         paymentStatus: 'pending',
         orderStatus: 'pending',
       });
+
+      // The cap was checked before; parallel requests may all have passed it. Count again now
+      // that this order exists: if it is beyond the cap among this customer's open orders (in
+      // creation order), it is removed and its stock and coupon given back below.
+      const openBefore = await Order.countDocuments({
+        user: req.user._id,
+        orderStatus: 'pending',
+        paymentStatus: 'pending',
+        _id: { $lte: order._id },
+      });
+      if (openBefore > MAX_OPEN_ORDERS_PER_USER) {
+        await Order.deleteOne({ _id: order._id });
+        throw httpError(429, 'You have several orders waiting to be confirmed or paid. Please complete or wait for those before placing another.');
+      }
     } catch (error) {
       await restoreStock(reserved);
       if (couponRedeemed) {

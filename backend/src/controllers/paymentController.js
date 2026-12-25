@@ -94,9 +94,11 @@ const markOrderPaid = (orderId, razorpayOrderId, { paymentId, signature, confirm
     {
       _id: orderId,
       'paymentDetails.razorpayOrderId': razorpayOrderId,
-      // Only an unpaid, live order becomes paid: never a refunded or a cancelled one
+      // Only an unpaid, live order becomes paid: never a refunded or a cancelled one, nor one with
+      // a refund already recorded (a refund event that arrived before the capture)
       paymentStatus: 'pending',
       orderStatus: { $ne: 'cancelled' },
+      refundedAmount: { $not: { $gt: 0 } },
     },
     {
       $set: {
@@ -155,33 +157,71 @@ const applyConfirmedPayment = async (order, razorpayOrderId, details) => {
   return null;
 };
 
+/** True (in an update pipeline) once the order's refunds add up to its whole payment. */
+const REFUNDED_IN_FULL = {
+  $and: [
+    { $gt: ['$paymentDetails.razorpayAmount', 0] },
+    { $gte: [{ $ifNull: ['$refundedAmount', 0] }, '$paymentDetails.razorpayAmount'] },
+  ],
+};
+
+/** Pipeline stage: 'refunded' when refunded in full, otherwise the payment status unchanged. */
+const SET_REFUND_STATUS = {
+  $set: {
+    paymentStatus: { $cond: [REFUNDED_IN_FULL, 'refunded', '$paymentStatus'] },
+    refundRequired: { $cond: [REFUNDED_IN_FULL, false, '$refundRequired'] },
+  },
+};
+
 /**
- * Records a refund Razorpay processed, once per refund id, on the order whose payment it refunds.
- * When the refunds add up to the whole payment, the order's payment status becomes 'refunded'.
+ * Records a refund Razorpay processed, once per refund id, on the order whose payment it refunds
+ * (found by payment id, or by the Razorpay order id when the refund arrives before the payment
+ * was recorded). Adding the refund and setting 'refunded' (when the refunds add up to the whole
+ * payment) are one atomic write; a replayed event re-applies the status, so nothing is left half
+ * done.
+ * @returns {Promise<'recorded'|'already-recorded'|'unmatched'|'ignored'>}
  */
 const applyRefund = async (refund, payment) => {
   const paymentId = refund?.payment_id || payment?.id;
-  if (!refund?.id || !paymentId || !Number.isInteger(refund.amount) || refund.amount <= 0) {
+  if (typeof refund?.id !== 'string' || !refund.id || !paymentId || !Number.isInteger(refund.amount) || refund.amount <= 0) {
     logger.warn('Razorpay refund.processed webhook without refund id, payment id or amount; ignored');
-    return;
+    return 'ignored';
   }
+  const byPayment = [{ 'paymentDetails.razorpayPaymentId': paymentId }];
+  if (typeof payment?.order_id === 'string' && payment.order_id) {
+    byPayment.push({ 'paymentDetails.razorpayOrderId': payment.order_id });
+  }
+  const order = await Order.findOne({ $or: byPayment }).select('_id orderNumber');
+  if (!order) {
+    logger.error(`Razorpay refund ${refund.id} for payment ${paymentId} matches no order; Razorpay will retry`);
+    return 'unmatched';
+  }
+
   const recorded = await Order.findOneAndUpdate(
-    { 'paymentDetails.razorpayPaymentId': paymentId, 'refunds.refundId': { $ne: refund.id } },
-    {
-      $push: { refunds: { refundId: refund.id, amount: refund.amount, processedAt: new Date() } },
-      $inc: { refundedAmount: refund.amount },
-    },
-    { returnDocument: 'after' }
+    { _id: order._id, 'refunds.refundId': { $ne: refund.id } },
+    [
+      {
+        $set: {
+          refunds: {
+            $concatArrays: [
+              { $ifNull: ['$refunds', []] },
+              [{ refundId: { $literal: refund.id }, amount: refund.amount, processedAt: '$$NOW' }],
+            ],
+          },
+          refundedAmount: { $add: [{ $ifNull: ['$refundedAmount', 0] }, refund.amount] },
+        },
+      },
+      SET_REFUND_STATUS,
+    ],
+    { returnDocument: 'after', updatePipeline: true }
   );
   if (!recorded) {
-    logger.info(`Razorpay refund ${refund.id}: already recorded, or no order has payment ${paymentId}`);
-    return;
-  }
-  const paid = recorded.paymentDetails?.razorpayAmount;
-  if (Number.isInteger(paid) && recorded.refundedAmount >= paid) {
-    await Order.updateOne({ _id: recorded._id }, { $set: { paymentStatus: 'refunded', refundRequired: false } });
+    // Already recorded: make sure the status it implies is there
+    await Order.updateOne({ _id: order._id }, [SET_REFUND_STATUS], { updatePipeline: true });
+    return 'already-recorded';
   }
   logger.info(`Razorpay refund ${refund.id} of ${refund.amount} paise recorded on order ${recorded.orderNumber}`);
+  return 'recorded';
 };
 
 /** Finds the order a create-order request names, by orderId, or by receipt (an _id or orderNumber). */
@@ -479,9 +519,12 @@ exports.handleWebhook = async (req, res, next) => {
         break;
       }
 
-      case 'refund.processed':
-        await applyRefund(event.payload?.refund?.entity, payment);
+      case 'refund.processed': {
+        const outcome = await applyRefund(event.payload?.refund?.entity, payment);
+        // Not 2xx, so Razorpay delivers it again later (its order or payment may not be recorded yet)
+        if (outcome === 'unmatched') return fail(res, 503, 'Refund does not match an order yet');
         break;
+      }
 
       default:
         logger.info(`Unhandled Razorpay webhook event: ${event.event}`);

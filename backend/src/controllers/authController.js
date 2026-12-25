@@ -5,12 +5,10 @@ const logger = require('../utils/logger');
 const { sendWelcomeEmail, sendPasswordReset, sendVerificationEmail } = require('../utils/emailService');
 const { isMailConfigured } = require('../config/email');
 const { runInBackground } = require('../utils/backgroundTask');
-const {
-  issueDeviceToken,
-  forgetUnknownAccount,
-  recordLoginSuccess,
-  clearLoginAttempts,
-} = require('../middleware/loginThrottle');
+const normalizeEmail = require('validator/lib/normalizeEmail');
+const { verifyGoogleIdToken } = require('../utils/googleAuth');
+const { nameProblem } = require('../utils/nameRules');
+const { clearLoginFailures } = require('../middleware/loginThrottle');
 const {
   createSession,
   rotateRefreshToken,
@@ -156,8 +154,7 @@ const login = async (req, res, next) => {
       ? await user.matchPassword(password)
       : (await bcrypt.compare(password, await dummyHash()), false);
     if (!user || !isPasswordMatch) {
-      // The attempt was counted on arrival (loginThrottle); only real accounts keep it
-      if (!user) forgetUnknownAccount(email);
+      // loginThrottle counts this 401 against the email, registered or not
       res.status(401);
       throw new Error('Invalid email or password');
     }
@@ -182,7 +179,6 @@ const login = async (req, res, next) => {
       throw new Error('Invalid email or password');
     }
 
-    recordLoginSuccess(email, req);
     logger.info(`User logged in: ${user._id}`);
     res.status(200).json({
       success: true,
@@ -198,9 +194,110 @@ const login = async (req, res, next) => {
         },
         token: session.token,
         refreshToken: session.refreshToken,
-        // Sent back with the next login, it lets this device past the per-account login queue
-        deviceToken: issueDeviceToken(user.email),
       },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** The user fields a sign-in answer carries. */
+const sessionUser = (user) => ({
+  id: user._id,
+  fullName: user.fullName,
+  email: user.email,
+  role: user.role,
+  isVerified: user.isVerified,
+  avatar: user.avatar,
+});
+
+/**
+ * Finds or creates the account for a verified Google identity.
+ *   - An account already linked to this Google id: that one.
+ *   - Else an account with the same email: linked. If it was never verified, someone may have
+ *     signed up with this address before its owner (account pre-hijacking), so its password is
+ *     replaced with a random one and its sessions are ended: only the Google owner gets in.
+ *   - Else a new customer account, verified, with a random password (they can set one with
+ *     "Forgot password").
+ * @returns {Promise<object|null>} the user
+ */
+const userForGoogleIdentity = async (identity) => {
+  const linked = await User.findOne({ googleId: identity.sub });
+  if (linked) return linked;
+
+  // Signup stores addresses normalised (Gmail dots removed): look the address up the same way
+  const email = normalizeEmail(identity.email) || identity.email;
+  const existing = await User.findOne({ email }).select('+googleId');
+  if (existing) {
+    if (existing.googleId && existing.googleId !== identity.sub) {
+      throw Object.assign(new Error('This email is linked to a different Google account.'), { status: 409 });
+    }
+    const set = { googleId: identity.sub };
+    const unset = {};
+    if (!existing.isVerified) {
+      set.isVerified = true;
+      set.password = await bcrypt.hash(generateRandomToken(), User.bcryptRounds());
+      Object.assign(unset, {
+        verificationToken: 1,
+        verificationTokenExpires: 1,
+        resetPasswordToken: 1,
+        resetPasswordExpires: 1,
+        resetPasswordEmail: 1,
+      });
+      await revokeUserSessions(existing._id, { reason: 'google-took-over-unverified-account' });
+      logger.warn(`Unverified account ${existing._id} claimed by its Google owner; old password and sessions ended`);
+    }
+    await User.updateOne({ _id: existing._id }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) });
+    return User.findById(existing._id);
+  }
+
+  const fullName = nameProblem(identity.name) === null ? identity.name.trim() : 'Vasukriti Customer';
+  try {
+    const created = await User.create({
+      fullName,
+      email,
+      password: generateRandomToken(),
+      isVerified: true,
+      googleId: identity.sub,
+    });
+    logger.info(`New user registered with Google: ${created._id}`);
+    runInBackground('Welcome email', () => sendWelcomeEmail({ email: created.email, name: created.fullName }));
+    return created;
+  } catch (error) {
+    // Two first sign-ins at once: the other request created the account
+    if (error?.code === 11000) return User.findOne({ email });
+    throw error;
+  }
+};
+
+// @desc    Sign in or sign up with a Google ID token
+// @route   POST /api/auth/google
+// @access  Public
+// Request:  { credential: "<Google ID token>" }
+// Response: 200 { success, data: { user, token, refreshToken } }
+// Errors:   401 (token refused), 403 (deactivated), 409 (email linked to another Google account),
+//           503 (GOOGLE_CLIENT_ID not configured)
+const googleLogin = async (req, res, next) => {
+  try {
+    const identity = await verifyGoogleIdToken(req.body?.credential);
+    const user = await userForGoogleIdentity(identity);
+    if (!user) {
+      res.status(401);
+      throw new Error('Google sign-in failed. Please try again.');
+    }
+    if (!user.isActive) {
+      res.status(403);
+      throw new Error('Your account has been deactivated. Please contact support.');
+    }
+
+    const session = await createSession(user, { method: 'google' });
+    // Google proved the owner: a password-sign-in pause on this email no longer applies
+    clearLoginFailures(user.email);
+    logger.info(`User signed in with Google: ${user._id}`);
+    res.status(200).json({
+      success: true,
+      message: 'Login successful',
+      data: { user: sessionUser(user), token: session.token, refreshToken: session.refreshToken },
     });
   } catch (error) {
     next(error);
@@ -358,7 +455,7 @@ const resetPassword = async (req, res, next) => {
       user.verificationTokenExpires = undefined;
     }
     await user.save();
-    clearLoginAttempts(user.email);
+    clearLoginFailures(user.email);
 
     // Whoever knew the old password is signed out everywhere
     const ended = await revokeUserSessions(user._id, { reason: 'password-reset' });
@@ -465,6 +562,7 @@ module.exports = {
   login,
   getMe,
   refreshToken,
+  googleLogin,
   logout,
   forgotPassword,
   resetPassword,

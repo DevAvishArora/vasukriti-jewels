@@ -5,6 +5,7 @@ const {
   login,
   getMe,
   refreshToken,
+  googleLogin,
   logout,
   forgotPassword,
   resetPassword,
@@ -63,7 +64,6 @@ const validateLogin = [
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
   body('password').isString().notEmpty().withMessage('Password is required'),
-  body('deviceToken').optional().isString().isLength({ max: 1000 }),
 ];
 
 const validateForgotPassword = [
@@ -92,11 +92,18 @@ const validateRefreshToken = [
 // Routes
 // The per-IP limiters for these routes run in app.js, before the body is parsed
 router.post('/register', validateRegister, validate, register);
-// Per-IP limits refuse; the per-account throttle queues and caps attempts, letting recognised devices through
+// Per-address limits refuse; the per-account limit pauses password sign-in until a reset (loginThrottle.js)
 router.post('/login', validateLogin, validate, loginLimiter, throttleLogin, login);
 router.get('/me', protect, getMe);
 router.post('/refresh-token', refreshLimiter, validateRefreshToken, validate, refreshToken);
 router.post('/logout', optionalAuth, logout);
+// The per-IP login limit for this route runs in app.js
+router.post(
+  '/google',
+  [body('credential').isString().withMessage('Google credential is required').isLength({ min: 20, max: 4096 })],
+  validate,
+  googleLogin
+);
 router.post('/forgot-password', validateForgotPassword, validate, forgotPassword);
 router.post('/reset-password', validateResetPassword, validate, resetPassword);
 router.get('/verify-email/:token', verifyEmail);

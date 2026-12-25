@@ -32,6 +32,9 @@ const limiter = ({ windowMs, limit, message, keyGenerator, skipSuccessfulRequest
   });
 };
 
+/** The email a login names, lower-cased; '' when the body has none. */
+const loginEmail = (req) => (typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '');
+
 // General API rate limiter
 const apiLimiter = limiter({
   windowMs: 15 * MINUTE,
@@ -39,23 +42,22 @@ const apiLimiter = limiter({
   message: 'Too many requests, please try again later.',
 });
 
-// Login, per IP before the body is read: stops one address spraying many accounts
+// Failed logins, per IP before the body is read: stops one address spraying many accounts
 const loginIpLimiter = limiter({
   windowMs: 15 * MINUTE,
-  limit: 30,
+  limit: 50,
   message: 'Too many login attempts, please try again later.',
+  skipSuccessfulRequests: true,
 });
 
-// Login, per IP and email after the body is read: stops guessing one account's password
+// Failed logins, per IP and email after the body is read: stops guessing one account's password
 const loginLimiter = limiter({
   windowMs: 15 * MINUTE,
   limit: 10,
   message: 'Too many login attempts for this account, please try again in 15 minutes.',
   keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${loginEmail(req)}`,
+  skipSuccessfulRequests: true,
 });
-
-/** The email a login names, lower-cased; '' when the body has none. */
-const loginEmail = (req) => (typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '');
 
 // Token refreshes, per IP: a browser refreshes about every 15 minutes, so this is generous
 const refreshLimiter = limiter({

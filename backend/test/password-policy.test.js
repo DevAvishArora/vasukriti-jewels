@@ -9,12 +9,10 @@ const { startTestApp, stopTestApp, resetDb, api, createUser } = require('./helpe
 
 const User = require('../src/models/User');
 const { passwordProblem } = require('../src/utils/passwordPolicy');
-const { loginDelayMs, FREE_ATTEMPTS, MAX_PENDING } = require('../src/middleware/loginThrottle');
+const { ACCOUNT_FAILURE_LIMIT, PAUSED_MESSAGE } = require('../src/middleware/loginThrottle');
 const { hashToken } = require('../src/utils/tokenUtils');
 const Session = require('../src/models/Session');
 
-// The per-account slowdown is real but short here, so the suite stays fast
-process.env.LOGIN_THROTTLE_MAX_MS = '40';
 
 let app;
 
@@ -182,79 +180,58 @@ describe('reset links', () => {
 });
 
 describe('login limits', () => {
-  it('never locks the owner out: 25 failures from attackers only slow the account, and the right password still works', async () => {
+  const login = (email, password, ip) => api(app, undefined, ip).post('/api/auth/login').send({ email, password });
+
+  it("one attacking address is stopped by its own limit and never locks the owner out", async () => {
     const { user } = await createUser();
-    const attempt = (password, ip) => api(app, undefined, ip).post('/api/auth/login').send({ email: user.email, password });
-    // One attacker address: its strict per-IP limit refuses it after 10 tries
     const statuses = [];
-    for (let i = 0; i < 25; i++) statuses.push((await attempt(`wrong-${i}-password`, '203.0.113.7')).status);
+    for (let i = 0; i < 25; i++) statuses.push((await login(user.email, `wrong-${i}-password`, '203.0.113.7')).status);
     assert.equal(statuses.filter((s) => s === 401).length, 10);
     assert.equal(statuses.filter((s) => s === 429).length, 15);
-    // Many attacker addresses: every failure counts against the account, none locks it
-    for (let i = 0; i < 25; i++) assert.equal((await attempt(`wrong-${i}-password`)).status, 401);
-    assert.ok(loginDelayMs(user.email) > 0, 'logins for the account are slowed');
-    // The owner, from their own address, signs in with the right password
-    const owner = await attempt('Kesar-Jhumka-26', '198.51.100.20');
-    assert.equal(owner.status, 200);
-    assert.equal(loginDelayMs(user.email), 0, 'a successful login clears the count');
+    assert.equal((await login(user.email, 'Kesar-Jhumka-26', '198.51.100.20')).status, 200);
   });
 
-  it('runs parallel attempts on one account one at a time, and refuses more than MAX_PENDING waiting', async () => {
+  it('pauses password sign-in after many failures from many addresses, identically for a registered and an unknown email', async () => {
     const { user } = await createUser();
+    const ghost = 'nobody-registered@example.com';
+    for (const email of [user.email, ghost]) {
+      for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) assert.equal((await login(email, `wrong-${i}-password`)).status, 401);
+    }
     let checks = 0;
     const original = User.prototype.matchPassword;
     User.prototype.matchPassword = function (entered) {
       checks += 1;
       return original.call(this, entered);
     };
-    let results;
+    let known;
+    let unknown;
     try {
-      results = await Promise.all(
-        Array.from({ length: 30 }, (_, i) =>
-          api(app).post('/api/auth/login').send({ email: user.email, password: `wrong-${i}-password` })
-        )
-      );
+      known = await login(user.email, 'Kesar-Jhumka-26');
+      unknown = await login(ghost, 'Kesar-Jhumka-26');
     } finally {
       User.prototype.matchPassword = original;
     }
-    const statuses = results.map((r) => r.status);
-    assert.equal(statuses.filter((s) => s === 401).length, MAX_PENDING);
-    assert.equal(statuses.filter((s) => s === 429).length, 30 - MAX_PENDING);
-    assert.ok(checks <= MAX_PENDING, `${checks} password checks`);
+    assert.equal(known.status, 429);
+    assert.equal(unknown.status, 429);
+    assert.deepEqual(known.body, unknown.body);
+    assert.equal(known.body.message, PAUSED_MESSAGE);
+    assert.equal(checks, 0, 'answered before any lookup, so timing cannot tell the two apart');
   });
 
-  it('lets the owner\'s recognised device and address past a full queue, but not another account\'s device', async () => {
+  it('the owner gets back in at once with a password reset, which lifts the pause', async () => {
     const { user } = await createUser();
-    const other = await createUser();
-    const first = await api(app, undefined, '198.51.100.20').post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26' });
-    assert.equal(first.status, 200);
-    const { deviceToken } = first.body.data;
-    assert.ok(deviceToken);
-    const otherDevice = (await api(app).post('/api/auth/login').send({ email: other.user.email, password: 'Kesar-Jhumka-26' })).body.data.deviceToken;
-
-    const attack = Array.from({ length: 30 }, (_, i) =>
-      api(app).post('/api/auth/login').send({ email: user.email, password: `wrong-${i}-password` })
-    );
-    const [fromDevice, fromHomeAddress, withOtherDevice] = await Promise.all([
-      api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26', deviceToken }),
-      api(app, undefined, '198.51.100.20').post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26' }),
-      api(app).post('/api/auth/login').send({ email: user.email, password: 'wrong-again-pw', deviceToken: otherDevice }),
-      ...attack,
-    ]);
-    assert.equal(fromDevice.status, 200);
-    assert.equal(fromHomeAddress.status, 200);
-    assert.notEqual(withOtherDevice.status, 200);
-  });
-
-  it('a password reset clears the account\'s failure count', async () => {
-    const { user } = await createUser();
-    for (let i = 0; i < FREE_ATTEMPTS + 3; i++) {
-      await api(app).post('/api/auth/login').send({ email: user.email, password: `wrong-${i}-password` });
-    }
-    assert.ok(loginDelayMs(user.email) > 0);
+    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT; i++) await login(user.email, `wrong-${i}-password`);
+    assert.equal((await login(user.email, 'Kesar-Jhumka-26')).status, 429);
     await User.updateOne({ _id: user._id }, { resetPasswordToken: hashToken('reset-1'), resetPasswordExpires: Date.now() + 60_000, resetPasswordEmail: user.email });
     assert.equal((await api(app).post('/api/auth/reset-password').send({ token: 'reset-1', newPassword: 'Mehendi-Green-77' })).status, 200);
-    assert.equal(loginDelayMs(user.email), 0);
+    assert.equal((await login(user.email, 'Mehendi-Green-77')).status, 200);
+  });
+
+  it('a successful login before the pause clears the count', async () => {
+    const { user } = await createUser();
+    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT - 1; i++) await login(user.email, `wrong-${i}-password`);
+    assert.equal((await login(user.email, 'Kesar-Jhumka-26')).status, 200);
+    for (let i = 0; i < ACCOUNT_FAILURE_LIMIT - 1; i++) assert.equal((await login(user.email, `wrong-${i}-password`)).status, 401);
   });
 
   it('answers an unknown email and a wrong password alike, and takes comparable time', async () => {
