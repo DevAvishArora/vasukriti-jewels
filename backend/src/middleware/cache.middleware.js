@@ -138,6 +138,8 @@ const clearCache = (pattern) => {
 const INVALIDATION_RULES = [
   {
     writes: ['/api/products', '/api/categories', '/api/inventory', '/api/orders', '/api/reviews'],
+    // A guest order takes stock too (only placing one: its quote, view and find routes write nothing)
+    exact: ['/api/guest/orders'],
     clears: ['/api/products', '/api/categories'],
   },
   {
@@ -157,7 +159,8 @@ const invalidateCacheOnWrite = (req, res, next) => {
   const url = req.originalUrl || req.url;
   const prefixes = new Set();
   for (const rule of INVALIDATION_RULES) {
-    if (rule.writes.some((prefix) => url.startsWith(prefix))) {
+    const path = url.split('?')[0];
+    if (rule.writes.some((prefix) => url.startsWith(prefix)) || (rule.exact ?? []).includes(path)) {
       rule.clears.forEach((prefix) => prefixes.add(prefix));
     }
   }

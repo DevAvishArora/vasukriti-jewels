@@ -121,6 +121,15 @@ describe('guest orders are priced, stocked and checked like signed-in ones', () 
     assert.equal(await stockOf(product), 2);
   });
 
+  it('a guest order clears the cached product, so the shop shows the stock it took', async () => {
+    const product = await createProduct({ stock: 4 });
+    const read = async () => (await api(app).get(`/api/products/${product._id}`)).body.data;
+    const stockIn = (data) => (data.product ?? data).stock;
+    assert.equal(stockIn(await read()), 4);
+    await placedGuest([line(product, 1)]);
+    assert.equal(stockIn(await read()), 3);
+  });
+
   it('quotes what the order will charge, without an account and without writing anything', async () => {
     const product = await createProduct({ price: 1000, stock: 3 });
     const res = await api(app).post('/api/guest/orders/quote').send({ items: [line(product, 2)] });
