@@ -35,7 +35,7 @@ export function MegaMenu({ onClose, initialCategories }: Readonly<MegaMenuProps>
     if (initialCategories !== undefined) return;
     const fetchCategories = async () => {
       try {
-        const response = await axiosInstance.get('/categories');
+        const response = await axiosInstance.get('/categories?stocked=true');
         if (response.data.success) {
           setCategories(activeOnly(categoriesFrom<Category>(response.data)));
         }

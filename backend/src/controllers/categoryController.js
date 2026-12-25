@@ -15,7 +15,13 @@ const getCategories = async (req, res, next) => {
   try {
     // Admins may ask for inactive (soft-deleted) categories too, to re-activate them
     const includeInactive = req.query.includeInactive === 'true' && isPanelUser(req.user);
-    const categories = await Category.find(includeInactive ? {} : { isActive: true })
+    const filter = includeInactive ? {} : { isActive: true };
+    // ?stocked=true (the storefront's menus): only categories with at least one active product,
+    // so a category the admin has just created, or emptied, never leads a shopper to an empty page
+    if (req.query.stocked === 'true') {
+      filter._id = { $in: await Product.distinct('category', { isActive: true }) };
+    }
+    const categories = await Category.find(filter)
       .populate('parentCategory', 'name slug')
       .sort('name')
       .lean();

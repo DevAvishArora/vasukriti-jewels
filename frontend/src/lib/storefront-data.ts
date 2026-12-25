@@ -32,7 +32,8 @@ const read = async <T>(path: string, parse: (body: unknown) => T, options?: Serv
 
 export const getHeroes = () => read('/cms/hero/active', (body) => heroesFrom<HeroSection>(body));
 export const getPromoBar = () => read('/cms/promotional-bar/active', (body) => promoBarFrom<PromotionalBarData>(body));
-export const getCategories = () => read('/categories', (body) => categoriesFrom<Category>(body));
+/** The categories the storefront offers: active, with at least one active product. */
+export const getCategories = () => read('/categories?stocked=true', (body) => categoriesFrom<Category>(body));
 export const getWhyChooseUs = () => read('/why-choose-us', (body) => whyChooseUsFrom<WhyChooseUsFeature>(body));
 /**
  * Whether cash on delivery is offered (admin Settings, GET /settings/public), for the promotional

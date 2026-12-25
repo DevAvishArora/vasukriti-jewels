@@ -324,6 +324,21 @@ describe('categories', () => {
     assert.equal((await Category.findById(category._id)).isActive, true);
   });
 
+  it('?stocked=true lists only active categories with at least one active product', async () => {
+    const stocked = await createCategory({ name: 'Earrings' });
+    await createCategory({ name: 'Anklets' });
+    const retiredOnly = await createCategory({ name: 'Nose pins' });
+    const inactive = await createCategory({ name: 'Brooches', isActive: false });
+    await createProduct({ category: stocked._id });
+    await createProduct({ category: retiredOnly._id, isActive: false });
+    await createProduct({ category: inactive._id });
+
+    const names = async (query) => (await api(app).get(`/api/categories${query}`)).body.data.categories.map((c) => c.name).sort();
+    assert.deepEqual(await names('?stocked=true'), ['Earrings']);
+    // Without the flag (the admin panel) every active category is still listed
+    assert.deepEqual(await names(''), ['Anklets', 'Earrings', 'Nose pins']);
+  });
+
   it('customers cannot write categories or products', async () => {
     const category = await createCategory();
     assert.equal((await api(app, customer.token).post('/api/categories').send({ name: 'Anklets' })).status, 403);

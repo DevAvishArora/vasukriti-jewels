@@ -37,7 +37,7 @@ export function ProductFilters({ filters, onFilterChange, onClearFilters, maxPri
     if (initialCategories !== undefined) return;
     const fetchCategories = async () => {
       try {
-        const response = await axiosInstance.get('/categories');
+        const response = await axiosInstance.get('/categories?stocked=true');
         setCategories(categoriesFrom<Category>(response.data));
       } catch (error) {
         console.error('Error fetching categories:', error);

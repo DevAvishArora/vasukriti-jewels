@@ -60,7 +60,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
     if (!initial.categorySlug || categories !== undefined) return;
     let active = true;
     axiosInstance
-      .get('/categories')
+      .get('/categories?stocked=true')
       .then((response) => {
         const loaded = categoriesFrom<{ _id: string; slug: string }>(response.data);
         const category = loaded.find((cat) => cat.slug === initial.categorySlug);

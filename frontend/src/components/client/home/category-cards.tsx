@@ -35,7 +35,7 @@ export function CategoryCards({ initialCategories }: CategoryCardsProps) {
     if (initialCategories !== undefined) return;
     const fetchCategories = async () => {
       try {
-        const response = await axiosInstance.get('/categories');
+        const response = await axiosInstance.get('/categories?stocked=true');
         setCategories(withImage(categoriesFrom<Category>(response.data)));
       } catch (error) {
         console.error('Error fetching categories:', error);

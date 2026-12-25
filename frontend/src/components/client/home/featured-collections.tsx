@@ -26,7 +26,7 @@ export function FeaturedCollections() {
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const response = await axiosInstance.get('/categories');
+        const response = await axiosInstance.get('/categories?stocked=true');
         const data = response.data.data;
         const categoryList = Array.isArray(data) ? data : (data?.categories || []);
         // Only show first 4 active categories
