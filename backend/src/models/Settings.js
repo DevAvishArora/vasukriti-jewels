@@ -82,7 +82,8 @@ const settingsSchema = new mongoose.Schema(
       },
     },
 
-    // Payment Gateway Configuration
+    // Payment options shown at checkout. The Razorpay and mail credentials are not settings:
+    // they are read from the server's environment only (Render), never stored here.
     paymentGateways: {
       cod: {
         enabled: {
@@ -98,51 +99,6 @@ const settingsSchema = new mongoose.Schema(
           default: 50000,
         },
       },
-      razorpay: {
-        enabled: {
-          type: Boolean,
-          default: false,
-        },
-        keyId: String,
-        keySecret: String,
-      },
-      stripe: {
-        enabled: {
-          type: Boolean,
-          default: false,
-        },
-        publishableKey: String,
-        secretKey: String,
-      },
-    },
-
-    // Email Configuration
-    email: {
-      enabled: {
-        type: Boolean,
-        default: false,
-      },
-      provider: {
-        type: String,
-        enum: ['smtp', 'sendgrid', 'mailgun'],
-        default: 'smtp',
-      },
-      smtp: {
-        host: String,
-        port: Number,
-        secure: Boolean,
-        user: String,
-        password: String,
-      },
-      sendgrid: {
-        apiKey: String,
-      },
-      mailgun: {
-        apiKey: String,
-        domain: String,
-      },
-      fromEmail: String,
-      fromName: String,
     },
 
     // Order Settings

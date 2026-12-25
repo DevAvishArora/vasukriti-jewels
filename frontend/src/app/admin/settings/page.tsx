@@ -49,34 +49,6 @@ interface Settings {
       minOrderAmount: number;
       maxOrderAmount: number;
     };
-    // Secrets are write-only: the server says whether each is set (keySecretSet) and never sends
-    // it. keySecret here is only a replacement typed into the form; empty keeps the stored one.
-    razorpay: {
-      enabled: boolean;
-      keyId?: string;
-      keySecret?: string;
-      keySecretSet?: boolean;
-    };
-    stripe: {
-      enabled: boolean;
-      publishableKey?: string;
-      secretKey?: string;
-      secretKeySet?: boolean;
-    };
-  };
-  email: {
-    enabled: boolean;
-    provider: string;
-    smtp?: {
-      host: string;
-      port: number;
-      secure: boolean;
-      user: string;
-      password?: string;
-      passwordSet?: boolean;
-    };
-    fromEmail: string;
-    fromName: string;
   };
   order: {
     orderPrefix: string;
@@ -108,6 +80,15 @@ interface Settings {
     enabled: boolean;
     message: string;
   };
+  /** Whether each key is set on the server (Render), never the key itself: read-only. */
+  serverKeys?: ServerKeys;
+}
+
+interface ServerKeys {
+  razorpay: boolean;
+  razorpayWebhook: boolean;
+  email: boolean;
+  googleSignIn: boolean;
 }
 
 /** The value at a dotted path ('address.city'). */
@@ -126,7 +107,6 @@ const TABS = [
   ['tax', 'Tax'],
   ['shipping', 'Shipping'],
   ['payment', 'Payment'],
-  ['email', 'Email'],
   ['order', 'Order'],
   ['social', 'Social'],
   ['maintenance', 'Maintenance'],
@@ -159,18 +139,9 @@ export default function SettingsPage() {
           defaultShippingCharge: 100,
           estimatedDeliveryDays: { min: 3, max: 7 },
         },
-        paymentGateways: data.paymentGateways || {
-          cod: { enabled: true, minOrderAmount: 0, maxOrderAmount: 50000 },
-          razorpay: { enabled: false, keyId: '', keySecretSet: false },
-          stripe: { enabled: false, publishableKey: '', secretKeySet: false },
-        },
-        email: data.email || {
-          enabled: false,
-          provider: 'smtp',
-          smtp: { host: '', port: 587, secure: false, user: '', passwordSet: false },
-          fromEmail: '',
-          fromName: '',
-        },
+        paymentGateways: data.paymentGateways?.cod
+          ? data.paymentGateways
+          : { cod: { enabled: true, minOrderAmount: 0, maxOrderAmount: 50000 } },
         order: data.order || {
           orderPrefix: 'VKJ',
           minOrderAmount: 500,
@@ -225,12 +196,10 @@ export default function SettingsPage() {
     }
     try {
       setSaving(true);
-      const response = await axiosInstance.put('/settings', settings);
-      // The answer says which secrets are now set; the typed replacements are cleared from the form
-      const saved = response.data?.data;
-      if (saved?.paymentGateways) {
-        setSettings((current) => (current ? { ...current, paymentGateways: { ...current.paymentGateways, ...saved.paymentGateways } } : current));
-      }
+      // The key status is the server's to say, never sent back
+      const editable: Partial<Settings> = { ...settings };
+      delete editable.serverKeys;
+      await axiosInstance.put('/settings', editable);
       // The storefront re-reads the contact details instead of showing the old ones
       forgetPublicSettings();
       toast.success('Settings saved successfully');
@@ -290,36 +259,6 @@ export default function SettingsPage() {
           placeholder={options.placeholder}
           aria-invalid={fieldError ? true : undefined}
           aria-describedby={fieldError ? `${id}-error` : undefined}
-        />
-      </Field>
-    );
-  };
-
-  /**
-   * A write-only secret: shows whether one is stored, and takes a replacement. Left empty, the
-   * stored value is kept; the stored value is never sent to the browser.
-   */
-  const secret = (path: string, label: string, id: string) => {
-    const isSet = valueAt(settings, `${path}Set`) === true;
-    const statusId = `${id}-status`;
-    return (
-      <Field
-        label={label}
-        htmlFor={id}
-        help={
-          <span id={statusId} data-testid={`${id}-status`}>
-            {isSet ? 'Set. Type a new value to replace it, or leave empty to keep it.' : 'Not set.'}
-          </span>
-        }
-      >
-        <Input
-          id={id}
-          type="password"
-          autoComplete="new-password"
-          value={(valueAt(settings, path) as string | undefined) ?? ''}
-          onChange={(e) => updateField(path, e.target.value)}
-          placeholder={isSet ? 'Saved (hidden)' : 'Not set'}
-          aria-describedby={statusId}
         />
       </Field>
     );
@@ -436,28 +375,8 @@ export default function SettingsPage() {
               {number('paymentGateways.cod.maxOrderAmount', 'Max Order Amount (₹)', { min: 0, id: 'settings-max-order-amount' })}
             </div>
           </FormSection>
-          <FormSection title="Razorpay" description="Online payment by card, UPI and net banking.">
-            {toggle('paymentGateways.razorpay.enabled', 'Enable Razorpay')}
-            {text('paymentGateways.razorpay.keyId', 'Key ID', { placeholder: 'rzp_live_xxxxx', id: 'settings-key-id' })}
-            {secret('paymentGateways.razorpay.keySecret', 'Key Secret', 'settings-key-secret')}
-            <p className="text-sm text-muted-foreground">
-              Checkout uses the keys set on the server (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Render), not these fields.
-            </p>
-          </FormSection>
-          <FormSection title="Stripe">
-            {toggle('paymentGateways.stripe.enabled', 'Enable Stripe')}
-            {text('paymentGateways.stripe.publishableKey', 'Publishable Key', { placeholder: 'pk_live_xxxxx', id: 'settings-publishable-key' })}
-            {secret('paymentGateways.stripe.secretKey', 'Secret Key', 'settings-secret-key')}
-          </FormSection>
-        </TabsContent>
-
-        <TabsContent value="email" className="adm-panel">
-          <FormSection title="Email" description="Who order and account emails come from.">
-            {toggle('email.enabled', 'Enable email')}
-            <div className="adm-fields-2">
-              {text('email.fromEmail', 'From Email', { type: 'email', id: 'settings-from-email' })}
-              {text('email.fromName', 'From Name', { id: 'settings-from-name' })}
-            </div>
+          <FormSection title="Payment and email keys" description="Payment and email keys are set on the server (Render), not here.">
+            <ServerKeyStatus keys={settings.serverKeys} />
           </FormSection>
         </TabsContent>
 
@@ -517,5 +436,32 @@ export default function SettingsPage() {
         </Button>
       </SaveBar>
     </div>
+  );
+}
+
+const SERVER_KEY_ROWS: Array<[keyof ServerKeys, string, string]> = [
+  ['razorpay', 'Online payment (Razorpay)', 'RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET'],
+  ['razorpayWebhook', 'Razorpay payment confirmations (webhook)', 'RAZORPAY_WEBHOOK_SECRET'],
+  ['email', 'Order and account emails', 'EMAIL_HOST, EMAIL_USER and EMAIL_PASS'],
+  ['googleSignIn', 'Sign in with Google', 'GOOGLE_CLIENT_ID'],
+];
+
+/** Which keys the server has, read-only: values are never shown or sent to the browser. */
+function ServerKeyStatus({ keys }: { keys?: ServerKeys }) {
+  if (!keys) return <p className="adm-help">The server did not say which keys are set.</p>;
+  return (
+    <ul className="divide-y divide-[var(--adm-line)] border border-[var(--adm-line)]" data-testid="server-key-status">
+      {SERVER_KEY_ROWS.map(([key, label, names]) => (
+        <li key={key} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-sm font-bold">{label}</p>
+            <p className="adm-help">{names}</p>
+          </div>
+          <span className={`text-sm font-bold ${keys[key] ? 'text-[var(--adm-jade)]' : 'text-[var(--adm-ruby)]'}`}>
+            {keys[key] ? 'Configured' : 'Not configured'}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

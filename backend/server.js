@@ -5,12 +5,23 @@ const logger = require('./src/utils/logger');
 const { expireUnpaidOrders } = require('./src/controllers/orderController');
 const { assertAuthSecrets } = require('./src/config/authSecrets');
 const { dropStaffGoogleLinks } = require('./src/utils/googleAuth');
+const mongoose = require('mongoose');
+const { removeStoredSettingsSecrets } = require('./src/utils/settingsSecrets');
 
 // Staff and admin accounts never sign in with Google: remove any link left from before
 const unlinkStaffFromGoogle = () =>
   dropStaffGoogleLinks()
     .then((count) => count > 0 && logger.warn(`Removed Google sign-in from ${count} staff or admin account(s)`))
     .catch((error) => logger.error(`Could not remove Google sign-in from staff accounts: ${error.message}`));
+
+// Payment and mail credentials live only in the environment: unset any copy an older admin
+// Settings page stored in the database (idempotent; names only are logged, never values)
+const removeOldSettingsSecrets = () =>
+  removeStoredSettingsSecrets(mongoose.connection.collection('settings'))
+    .then(({ modified, sections }) => {
+      if (modified > 0) logger.warn(`Removed stored settings sections no longer used: ${sections.join(', ')}`);
+    })
+    .catch((error) => logger.error(`Could not remove old credentials from settings: ${error.message}`));
 
 const PORT = process.env.PORT || 5000;
 const isProduction = process.env.NODE_ENV === 'production';
@@ -60,6 +71,7 @@ const startServer = async () => {
       isDBConnected = true;
       startUnpaidOrderExpiry();
       unlinkStaffFromGoogle();
+      removeOldSettingsSecrets();
       console.log('🎉 Server is ready to accept requests');
     } catch (error) {
       logger.error(`Initial database connection failed: ${error.message}`);
@@ -75,6 +87,7 @@ const startServer = async () => {
     isDBConnected = true;
     startUnpaidOrderExpiry();
     unlinkStaffFromGoogle();
+    removeOldSettingsSecrets();
   } catch (error) {
     console.error('❌ Exiting: cannot start development server without database:', error.message);
     process.exit(1);
@@ -101,6 +114,7 @@ const retryConnectionInBackground = () => {
       isDBConnected = true;
       startUnpaidOrderExpiry();
       unlinkStaffFromGoogle();
+      removeOldSettingsSecrets();
       console.log('✅ Database connected successfully in background!');
       logger.info(`Database reconnected after ${attempt} background attempt(s)`);
     } catch (error) {

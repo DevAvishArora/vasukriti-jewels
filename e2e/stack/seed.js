@@ -40,7 +40,7 @@ const SETTINGS = {
   address: { street: '12 Artisan Lane', city: 'Jaipur', state: 'Rajasthan', zipCode: '302001', country: 'India' },
   tax: { enabled: true, gstRate: 3, includedInPrice: true },
   shipping: { enabled: true, freeShippingThreshold: 2500, defaultShippingCharge: 79 },
-  paymentGateways: { cod: { enabled: true, minOrderAmount: 0, maxOrderAmount: 50000 }, razorpay: { enabled: true } },
+  paymentGateways: { cod: { enabled: true, minOrderAmount: 0, maxOrderAmount: 50000 } },
   order: { minOrderAmount: 0, allowCancellation: true, cancellationPeriodHours: 24 },
   // Facebook, Twitter, YouTube and Pinterest are left empty: the shop must hide them
   socialMedia: { instagram: 'https://instagram.com/vasukriti.e2e' },

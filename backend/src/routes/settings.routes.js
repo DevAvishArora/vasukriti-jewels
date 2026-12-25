@@ -64,7 +64,8 @@ const validateContactSettings = [
 // Public route
 router.get('/public', getPublicSettings);
 
-// Admin routes: settings hold payment and mail credentials, so staff cannot read or change them
+// Admin routes: settings run the shop (payment options, prices, contact details), so staff cannot
+// read or change them. Payment and mail keys are not settings: they live in the environment only
 router.use(protect);
 router.use(adminOnly);
 

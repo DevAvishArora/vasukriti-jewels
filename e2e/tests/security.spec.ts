@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { test, expect, adminLogin, registerCustomer, signIn, createProduct, seed, SETTINGS, API_URL } from '../fixtures';
+import { test, expect, adminLogin, registerCustomer, signIn, createProduct, seed, SETTINGS } from '../fixtures';
 
 /**
  * Security checks from the browser's side: the Google button only with configuration, prices
@@ -75,30 +75,34 @@ test.describe('security', () => {
     expect((await buyer.put(`/orders/${orderId}/payment`, { paymentStatus: 'completed' })).status).toBe(403);
   });
 
-  test('stored payment secrets never reach the browser: the admin page shows only that one is set', async ({ page, context, api, isMobile }) => {
+  test('payment and email keys are not settings: the admin page shows only whether the server has them, and a key sent is never stored', async ({ page, context, api, isMobile }) => {
     test.skip(isMobile, 'the admin panel is used on a desktop');
     const session = await adminLogin(api);
     const admin = api.as(session.token);
     const secret = `e2e-dummy-secret-${crypto.randomBytes(6).toString('hex')}`;
     const current = (await admin.get('/settings')).body.data;
+    expect(Object.keys(current.paymentGateways)).toEqual(['cod']);
+    expect(current.email).toBeUndefined();
     const saved = await admin.put('/settings', {
       ...current,
-      paymentGateways: { ...current.paymentGateways, razorpay: { ...current.paymentGateways.razorpay, keySecret: secret } },
+      paymentGateways: { ...current.paymentGateways, razorpay: { enabled: true, keySecret: secret } },
+      email: { smtp: { password: secret } },
     });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect(JSON.stringify(saved.body)).not.toContain(secret);
+    expect(JSON.stringify((await admin.get('/settings')).body)).not.toContain(secret);
 
-    const bodies: string[] = [];
-    page.on('response', async (response) => {
-      if (response.url().startsWith(`${API_URL()}/settings`)) bodies.push(await response.text().catch(() => ''));
-    });
     await signIn(context, session);
     await page.goto('/admin/settings');
+    await expect(page.getByRole('tab', { name: 'Email' })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Payment' }).click();
-    await expect(page.getByTestId('settings-key-secret-status')).toHaveText(/^Set\./);
-    await expect(page.locator('#settings-key-secret')).toHaveValue('');
-    expect(bodies.length).toBeGreaterThan(0);
-    for (const body of bodies) expect(body).not.toContain(secret);
+    await expect(page.getByText('Payment and email keys are set on the server (Render), not here.')).toBeVisible();
+    const status = page.getByTestId('server-key-status');
+    // The e2e backend runs with dummy Razorpay and mail keys, and no Google client id
+    await expect(status.getByRole('listitem').filter({ hasText: 'Online payment (Razorpay)' })).toContainText('Configured');
+    await expect(status.getByRole('listitem').filter({ hasText: 'Sign in with Google' })).toContainText('Not configured');
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    await expect(page.getByLabel(/Key Secret|Key ID|Secret Key|Publishable Key/)).toHaveCount(0);
     expect(await page.content()).not.toContain(secret);
   });
 

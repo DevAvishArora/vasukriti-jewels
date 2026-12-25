@@ -24,24 +24,34 @@ before(async () => {
 after(stopTestApp);
 beforeEach(() => resetDb({ keep: ['users'] }));
 
-const seedSecrets = () =>
-  Settings.create({
-    paymentGateways: {
-      razorpay: { enabled: true, keyId: 'rzp_test_public', keySecret: DUMMY_SECRET },
-      stripe: { enabled: false, publishableKey: 'pk_test', secretKey: DUMMY_SECRET },
-    },
-    email: { password: DUMMY_SECRET },
-  });
+/**
+ * A settings document as an older admin page left it, with credential fields the schema no longer
+ * has. Inserted through the raw collection, as mongoose would drop the unknown paths.
+ */
+const seedOldSecrets = async () => {
+  await Settings.create({});
+  await Settings.collection.updateOne(
+    {},
+    {
+      $set: {
+        'paymentGateways.razorpay': { enabled: true, keyId: 'rzp_test_public', keySecret: DUMMY_SECRET },
+        'paymentGateways.stripe': { enabled: false, publishableKey: 'pk_test', secretKey: DUMMY_SECRET },
+        email: { enabled: true, smtp: { host: 'smtp.example.com', user: 'mailer', password: DUMMY_SECRET }, sendgrid: { apiKey: DUMMY_SECRET } },
+      },
+    }
+  );
+};
 
 describe('public settings', () => {
-  it('serves what the storefront needs and no secret', async () => {
-    await seedSecrets();
+  it('serves what the storefront needs and nothing about payment or mail keys', async () => {
+    await seedOldSecrets();
     const res = await api(app).get('/api/settings/public');
     assert.equal(res.status, 200);
-    assert.equal(res.body.data.paymentGateways.razorpay.keyId, 'rzp_test_public');
+    assert.deepEqual(Object.keys(res.body.data.paymentGateways), ['cod']);
     assert.equal(typeof res.body.data.paymentGateways.cod.enabled, 'boolean');
     assert.equal(typeof res.body.data.shipping.freeShippingThreshold, 'number');
     assert.ok(!JSON.stringify(res.body).includes(DUMMY_SECRET));
+    assert.ok(!JSON.stringify(res.body).includes('rzp_test_public'));
     assert.equal(res.body.data.email, undefined);
   });
 });
@@ -95,51 +105,104 @@ describe('admin settings', () => {
     assert.equal((await api(app, staff.token).post('/api/settings/reset')).status, 403);
   });
 
-  it('GET /settings does not send stored gateway and mail secrets to the browser, only whether each is set', async () => {
-    await Settings.create({
-      paymentGateways: { razorpay: { enabled: true, keyId: 'rzp_test_public', keySecret: DUMMY_SECRET } },
-      email: { smtp: { host: 'smtp.example.com', password: DUMMY_SECRET } },
-    });
-    const res = await api(app, admin.token).get('/api/settings');
-    assert.equal(res.status, 200);
-    assert.ok(!JSON.stringify(res.body).includes(DUMMY_SECRET));
-    assert.equal(res.body.data.paymentGateways.razorpay.keyId, 'rzp_test_public', 'public ids are still shown');
-    assert.equal(res.body.data.paymentGateways.razorpay.keySecretSet, true);
-    assert.equal(res.body.data.paymentGateways.stripe.secretKeySet, false);
-    assert.equal(res.body.data.email.smtp.passwordSet, true);
-    assert.equal(res.body.data.email.smtp.password, undefined);
+  it('the Settings model has no credential fields at all', () => {
+    for (const path of [
+      'paymentGateways.razorpay',
+      'paymentGateways.razorpay.keySecret',
+      'paymentGateways.razorpay.keyId',
+      'paymentGateways.razorpay.enabled',
+      'paymentGateways.stripe.secretKey',
+      'email',
+      'email.smtp.password',
+      'email.smtp.user',
+      'email.sendgrid.apiKey',
+      'email.mailgun.apiKey',
+    ]) {
+      assert.equal(Settings.schema.path(path), undefined, path);
+      assert.equal(Settings.schema.pathType(path), 'adhocOrUndefined', path);
+    }
   });
 
-  it('a save that leaves a secret empty keeps it, a new value replaces it, and no answer contains it', async () => {
-    await seedSecrets();
-    // The form sends back what it loaded (no secret, a Set flag) with other changes
-    const loaded = (await api(app, admin.token).get('/api/settings')).body.data;
-    loaded.paymentGateways.razorpay.enabled = false;
-    const put = await api(app, admin.token).put('/api/settings').send(loaded);
+  it('GET /settings never sends a credential left in the database, nor any field for one; only whether the server has each key', async () => {
+    await seedOldSecrets();
+    const res = await api(app, admin.token).get('/api/settings');
+    assert.equal(res.status, 200);
+    const body = JSON.stringify(res.body);
+    assert.ok(!body.includes(DUMMY_SECRET));
+    assert.ok(!body.includes('rzp_test_public'));
+    assert.ok(!body.includes(process.env.RAZORPAY_KEY_SECRET) && !body.includes(process.env.RAZORPAY_KEY_ID));
+    assert.deepEqual(Object.keys(res.body.data.paymentGateways), ['cod']);
+    assert.equal(res.body.data.email, undefined);
+    assert.ok(!/keySecret|secretKey|password|apiKey|smtp/i.test(body), 'no credential field names');
+    // The status comes from the environment: the test setup sets dummy Razorpay and mail keys
+    assert.deepEqual(res.body.data.serverKeys, { razorpay: true, razorpayWebhook: true, email: true, googleSignIn: false });
+  });
+
+  it('PUT and PATCH store no credential, whatever the body holds, and the email section is gone', async () => {
+    await Settings.create({});
+    const put = await api(app, admin.token)
+      .put('/api/settings')
+      .send({
+        siteName: 'Vasukriti',
+        paymentGateways: { cod: { enabled: true }, razorpay: { enabled: true, keySecret: DUMMY_SECRET } },
+        email: { smtp: { password: DUMMY_SECRET } },
+      });
     assert.equal(put.status, 200);
     assert.ok(!JSON.stringify(put.body).includes(DUMMY_SECRET));
-    let stored = await Settings.findOne().lean();
-    assert.equal(stored.paymentGateways.razorpay.keySecret, DUMMY_SECRET, 'kept');
-    assert.equal(stored.paymentGateways.razorpay.enabled, false);
-    assert.equal(stored.paymentGateways.razorpay.keySecretSet, undefined, 'the flag is never stored');
 
-    const blank = await api(app, admin.token)
+    const patch = await api(app, admin.token)
       .patch('/api/settings/paymentGateways')
-      .send({ ...loaded.paymentGateways, razorpay: { enabled: true, keyId: 'rzp_test_public', keySecret: '' } });
-    assert.equal(blank.status, 200);
-    assert.ok(!JSON.stringify(blank.body).includes(DUMMY_SECRET));
-    stored = await Settings.findOne().lean();
-    assert.equal(stored.paymentGateways.razorpay.keySecret, DUMMY_SECRET, 'blank keeps it');
-    assert.equal(stored.paymentGateways.stripe.secretKey, DUMMY_SECRET, 'a secret in a sibling gateway is kept too');
+      .send({ cod: { enabled: false }, stripe: { secretKey: DUMMY_SECRET } });
+    assert.equal(patch.status, 200);
+    assert.equal(patch.body.data.paymentGateways.cod.enabled, false);
+    assert.equal((await api(app, admin.token).patch('/api/settings/email').send({ smtp: { password: DUMMY_SECRET } })).status, 400);
 
-    const replaced = await api(app, admin.token)
-      .patch('/api/settings/paymentGateways')
-      .send({ razorpay: { enabled: true, keySecret: 'dummy-replacement-value' } });
-    assert.equal(replaced.status, 200);
-    assert.ok(!JSON.stringify(replaced.body).includes('dummy-replacement-value'));
-    assert.equal((await Settings.findOne().lean()).paymentGateways.razorpay.keySecret, 'dummy-replacement-value');
+    const raw = await Settings.collection.findOne({});
+    assert.ok(!JSON.stringify(raw).includes(DUMMY_SECRET));
+    assert.equal(raw.email, undefined);
+    assert.deepEqual(Object.keys(raw.paymentGateways), ['cod']);
+  });
+});
 
-    const reset = await api(app, admin.token).post('/api/settings/reset');
-    assert.equal(reset.body.data.paymentGateways.razorpay.keySecretSet, false);
+describe('removing credentials an older Settings page stored', () => {
+  const { removeStoredSettingsSecrets } = require('../src/utils/settingsSecrets');
+  const { run } = require('../scripts/remove-settings-secrets');
+  const mongoose = require('mongoose');
+
+  it('unsets the old sections once, keeps every other setting, and is safe to run again', async () => {
+    await seedOldSecrets();
+    await Settings.updateOne({}, { $set: { contactPhone: '+91 98765 43210', 'paymentGateways.cod.enabled': false } });
+
+    const first = await removeStoredSettingsSecrets(Settings.collection);
+    assert.equal(first.modified, 1);
+    assert.deepEqual(first.sections, ['paymentGateways.razorpay', 'paymentGateways.stripe', 'email']);
+    const raw = await Settings.collection.findOne({});
+    assert.ok(!JSON.stringify(raw).includes(DUMMY_SECRET));
+    assert.equal(raw.email, undefined);
+    assert.equal(raw.paymentGateways.cod.enabled, false, 'COD settings kept');
+    assert.equal(raw.contactPhone, '+91 98765 43210', 'other settings kept');
+
+    assert.deepEqual(await removeStoredSettingsSecrets(Settings.collection), { modified: 0, sections: [] });
+  });
+
+  it('the script refuses the wrong database, changes nothing without --apply, and never prints a value', async () => {
+    await seedOldSecrets();
+    const lines = [];
+    const print = (line) => lines.push(line);
+    const dbName = mongoose.connection.db.databaseName;
+
+    await assert.rejects(run(mongoose.connection, ['--apply'], print), /confirm-db/);
+    await assert.rejects(run(mongoose.connection, ['--confirm-db=other', '--apply'], print), /confirm-db/);
+
+    const dry = await run(mongoose.connection, [`--confirm-db=${dbName}`], print);
+    assert.equal(dry.applied, false);
+    assert.ok(JSON.stringify(await Settings.collection.findOne({})).includes(DUMMY_SECRET), 'a dry run changes nothing');
+
+    const applied = await run(mongoose.connection, [`--confirm-db=${dbName}`, '--apply'], print);
+    assert.equal(applied.modified, 1);
+    assert.ok(!JSON.stringify(await Settings.collection.findOne({})).includes(DUMMY_SECRET));
+    assert.equal((await run(mongoose.connection, [`--confirm-db=${dbName}`, '--apply'], print)).modified, 0);
+    assert.ok(lines.length >= 3);
+    assert.ok(!lines.join('\n').includes(DUMMY_SECRET), 'no value is printed');
   });
 });

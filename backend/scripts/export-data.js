@@ -23,13 +23,9 @@ const collections = [
 ];
 // users, orders and contacts are customer personal data: never written to files.
 
-const SETTINGS_SECRET_FIELDS = {
-  'paymentGateways.razorpay.keySecret': 0,
-  'paymentGateways.stripe.secretKey': 0,
-  'email.smtp.password': 0,
-  'email.sendgrid.apiKey': 0,
-  'email.mailgun.apiKey': 0,
-};
+// Sections an older Settings page used for credentials (src/utils/settingsSecrets.js): never exported
+const { REMOVED_SETTINGS_SECTIONS } = require('../src/utils/settingsSecrets');
+const SETTINGS_SECRET_FIELDS = Object.fromEntries(REMOVED_SETTINGS_SECTIONS.map((path) => [path, 0]));
 
 async function exportData() {
   try {

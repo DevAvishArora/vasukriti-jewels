@@ -21,12 +21,11 @@ const collections = [
 ];
 // users, orders and contacts are customer personal data: they are never imported from files.
 
+// Sections an older Settings page used for credentials (src/utils/settingsSecrets.js): never imported
 const stripSettingsSecrets = (doc) => {
-  delete doc.paymentGateways?.razorpay?.keySecret;
-  delete doc.paymentGateways?.stripe?.secretKey;
-  delete doc.email?.smtp?.password;
-  delete doc.email?.sendgrid?.apiKey;
-  delete doc.email?.mailgun?.apiKey;
+  delete doc.paymentGateways?.razorpay;
+  delete doc.paymentGateways?.stripe;
+  delete doc.email;
 };
 
 async function importData() {
