@@ -1,6 +1,6 @@
 /**
  * The address help behind the forms: GET /api/location/pincode/:pin (India Post) and
- * GET /api/location/reverse (OpenStreetMap Nominatim). No request leaves the process: a fake
+ * POST /api/location/reverse (OpenStreetMap Nominatim). No request leaves the process: a fake
  * fetch stands in for both services and records what was asked.
  */
 const { describe, it, before, after, beforeEach, afterEach } = require('node:test');
@@ -148,10 +148,13 @@ const NOMINATIM_JAIPUR = {
   },
 };
 
+/** Asks for the address at a point, the way the forms do: a POST with the point in the body. */
+const reverse = (body) => api(app).post('/api/location/reverse').send(body);
+
 describe('reverse geocoding', () => {
   it('turns a point into address fields, identifying the shop to Nominatim', async () => {
     fakeFetch(() => json(NOMINATIM_JAIPUR));
-    const res = await api(app).get('/api/location/reverse?lat=26.9260&lon=75.7980');
+    const res = await reverse({ lat: 26.926, lon: 75.798 });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.deepEqual(res.body.data, {
       addressLine1: '14 Lotus Street',
@@ -165,20 +168,22 @@ describe('reverse geocoding', () => {
     const asked = new URL(requests[0].url);
     assert.equal(asked.origin + asked.pathname, 'https://nominatim.openstreetmap.org/reverse');
     assert.equal(asked.searchParams.get('format'), 'jsonv2');
-    assert.equal(asked.searchParams.get('lat'), '26.926000');
+    // Rounded to 4 decimals (about 11 m) before it leaves the server
+    assert.equal(asked.searchParams.get('lat'), '26.9260');
+    assert.equal(asked.searchParams.get('lon'), '75.7980');
     assert.match(requests[0].headers['User-Agent'], /VasukritiJewels/);
   });
 
   it('serves the same spot (within about 11 m) from its cache', async () => {
     fakeFetch(() => json(NOMINATIM_JAIPUR));
-    await api(app).get('/api/location/reverse?lat=26.92601&lon=75.79801');
-    await api(app).get('/api/location/reverse?lat=26.92604&lon=75.79803');
+    await reverse({ lat: 26.92601, lon: 75.79801 });
+    await reverse({ lat: 26.92604, lon: 75.79803 });
     assert.equal(requests.length, 1);
   });
 
   it('leaves out a postcode that is not an Indian PIN, and says when the point is abroad', async () => {
     fakeFetch(() => json({ address: { road: 'Baker Street', city: 'London', state: 'England', postcode: 'NW1 6XE', country_code: 'gb' } }));
-    const res = await api(app).get('/api/location/reverse?lat=51.5237&lon=-0.1585');
+    const res = await reverse({ lat: 51.5237, lon: -0.1585 });
     assert.equal(res.status, 200);
     assert.equal(res.body.data.pincode, '');
     assert.equal(res.body.data.inIndia, false);
@@ -187,7 +192,7 @@ describe('reverse geocoding', () => {
 
   it('puts the area on the first line when there is no street', async () => {
     fakeFetch(() => json({ address: { neighbourhood: 'Bani Park', town: 'Jaipur', state: 'Rajasthan', postcode: '302016', country_code: 'in' } }));
-    const res = await api(app).get('/api/location/reverse?lat=26.9&lon=75.8');
+    const res = await reverse({ lat: 26.9, lon: 75.8 });
     assert.equal(res.body.data.addressLine1, 'Bani Park');
     assert.equal(res.body.data.addressLine2, '');
     assert.equal(res.body.data.city, 'Jaipur');
@@ -195,19 +200,19 @@ describe('reverse geocoding', () => {
 
   it('refuses missing or impossible coordinates with 400 without asking Nominatim', async () => {
     fakeFetch(() => json(NOMINATIM_JAIPUR));
-    for (const query of ['', '?lat=26.9', '?lat=abc&lon=75', '?lat=91&lon=75', '?lat=26&lon=181']) {
-      const res = await api(app).get(`/api/location/reverse${query}`);
-      assert.equal(res.status, 400, query);
+    for (const body of [{}, { lat: 26.9 }, { lat: 'abc', lon: 75 }, { lat: 91, lon: 75 }, { lat: 26, lon: 181 }, { lat: [26], lon: { $gt: 1 } }, { lat: '26.9; drop', lon: '75' }]) {
+      const res = await reverse(body);
+      assert.equal(res.status, 400, JSON.stringify(body));
     }
     assert.equal(requests.length, 0);
   });
 
   it('says 404 when Nominatim has no address there, and 502 when it fails', async () => {
     fakeFetch(() => json({ error: 'Unable to geocode' }));
-    assert.equal((await api(app).get('/api/location/reverse?lat=0&lon=0')).status, 404);
+    assert.equal((await reverse({ lat: 0, lon: 0 })).status, 404);
     location.resetForTests();
     fakeFetch(() => json({}, 503));
-    assert.equal((await api(app).get('/api/location/reverse?lat=1&lon=1')).status, 502);
+    assert.equal((await reverse({ lat: 1, lon: 1 })).status, 502);
   });
 
   it('spaces requests to Nominatim at least a second apart', async () => {
@@ -228,5 +233,71 @@ describe('reverse geocoding', () => {
     assert.ok(busy.length >= 1, 'some refused');
     for (const s of busy) assert.equal(s.reason.status, 503);
     assert.ok(requests.length <= 5);
+  });
+});
+
+describe('privacy of a shopper location', () => {
+  /**
+   * Everything the app logs during `task`, from every level: the request logger (morgan writes
+   * through the same logger), the error handler and the route itself.
+   */
+  const captureLogs = async (task) => {
+    const Transport = require('winston-transport');
+    const logger = require('../src/utils/logger');
+    const lines = [];
+    const capture = new (class extends Transport {
+      log(info, done) {
+        lines.push(JSON.stringify(info));
+        done();
+      }
+    })({ level: 'silly' });
+    const level = logger.level;
+    logger.level = 'silly';
+    logger.add(capture);
+    try {
+      await task();
+    } finally {
+      logger.remove(capture);
+      logger.level = level;
+    }
+    return lines;
+  };
+
+  it('never puts the coordinates or the address found in a log, whether the lookup works, fails or is refused', async () => {
+    const lines = await captureLogs(async () => {
+      fakeFetch(() => json(NOMINATIM_JAIPUR));
+      assert.equal((await reverse({ lat: 26.926037, lon: 75.798123 })).status, 200);
+      location.resetForTests();
+      fakeFetch(() => {
+        throw new Error('connect ECONNREFUSED nominatim lat=26.926037');
+      });
+      assert.equal((await reverse({ lat: 26.926037, lon: 75.798123 })).status, 502);
+      assert.equal((await reverse({ lat: 91, lon: 75.798123 })).status, 400);
+    });
+    assert.ok(lines.some((line) => line.includes('/api/location/reverse')), 'the request logger was captured');
+    for (const line of lines) {
+      assert.ok(!/26\.92|75\.79/.test(line), `a coordinate was logged: ${line}`);
+      assert.ok(!/Lotus Street|Bani Park|302016/.test(line), `the address was logged: ${line}`);
+    }
+  });
+
+  it('has no GET form: the point is never sent in a URL', async () => {
+    fakeFetch(() => json(NOMINATIM_JAIPUR));
+    assert.equal((await api(app).get('/api/location/reverse?lat=26.9&lon=75.8')).status, 404);
+    assert.equal(requests.length, 0);
+  });
+
+  it('logs only the kind of an unexpected failure', async () => {
+    const lines = await captureLogs(async () => {
+      fakeFetch(() => ({
+        ok: true,
+        status: 200,
+        // A body whose reading blows up with a message that carries the point
+        json: async () => ({ get address() { throw new RangeError('bad address at 26.926037,75.798123 Lotus Street'); } }),
+      }));
+      assert.equal((await reverse({ lat: 26.926037, lon: 75.798123 })).status, 502);
+    });
+    assert.ok(lines.some((line) => line.includes('Address lookup failed unexpectedly') && line.includes('RangeError')));
+    for (const line of lines) assert.ok(!/26\.92|75\.79|Lotus Street/.test(line), `logged: ${line}`);
   });
 });

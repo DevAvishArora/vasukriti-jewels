@@ -34,7 +34,8 @@ const answer = (res, task) =>
         res.status(error.status).json({ success: false, message: error.message });
         return;
       }
-      logger.error({ message: `Address lookup failed: ${error.message}` });
+      // Only the kind of failure: an upstream message could carry the coordinates or the address
+      logger.error({ message: 'Address lookup failed unexpectedly', kind: error?.name ?? 'unknown' });
       res.status(502).json({ success: false, message: 'Address lookup is not available right now. Please type your address.' });
     }
   );
@@ -42,11 +43,16 @@ const answer = (res, task) =>
 // GET /api/location/pincode/302001 -> { pincode, city, district, state, localities }
 router.get('/pincode/:pin', limited(30), (req, res) => answer(res, lookupPincode(String(req.params.pin))));
 
-// GET /api/location/reverse?lat=26.91&lon=75.79 -> { addressLine1, addressLine2, city, state, pincode, country, inIndia }
-router.get('/reverse', limited(10), (req, res) => {
-  const lat = Number.parseFloat(String(req.query.lat ?? ''));
-  const lon = Number.parseFloat(String(req.query.lon ?? ''));
-  return answer(res, reverseGeocode(lat, lon));
-});
+/** A coordinate from the JSON body: a number, or a numeric string; anything else is NaN. */
+const coordinate = (value) => {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string' && /^-?\d{1,3}(\.\d+)?$/.test(value.trim())) return Number(value);
+  return Number.NaN;
+};
+
+// POST /api/location/reverse { lat, lon } -> { addressLine1, addressLine2, city, state, pincode, country, inIndia }
+// A POST with the point in the body, never in the URL: request and error logs record URLs, and
+// a shopper's location is personal data. Nothing here logs the body, the point or the address.
+router.post('/reverse', limited(10), (req, res) => answer(res, reverseGeocode(coordinate(req.body?.lat), coordinate(req.body?.lon))));
 
 module.exports = router;

@@ -13,7 +13,9 @@
  *
  * Every call has a timeout. When a service is down or slow the caller gets a LookupError with a
  * status (502, 503, 504) and the forms fall back to typing the address by hand. Coordinates are
- * customer location data: they are never logged.
+ * customer location data: the route takes them in a POST body (never the URL, which request and
+ * error logs record), they are rounded to about 11 m before they are cached or sent on, and
+ * neither they nor the address found are ever logged.
  *
  * LOCATION_LOOKUP=off turns both services off (the e2e stack and the backend tests use it, so a
  * test never reaches the internet); tests install a fake fetch with setFetchForTests().
@@ -190,13 +192,16 @@ async function reverseGeocode(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
     throw new LookupError(400, 'That location could not be read');
   }
-  // About 11 m: close enough for the same building, and the cache key carries no more precision
-  const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+  // Rounded to 4 decimals (about 11 m, enough for a street) before anything else: the cache key
+  // and the request to Nominatim carry no more precision than that
+  const roundedLat = lat.toFixed(4);
+  const roundedLon = lon.toFixed(4);
+  const key = `${roundedLat},${roundedLon}`;
   const cached = reverseCache.get(key);
   if (cached) return cached;
 
   await nominatimTurn();
-  const url = `${NOMINATIM_URL}?format=jsonv2&addressdetails=1&zoom=18&accept-language=en&lat=${encodeURIComponent(lat.toFixed(6))}&lon=${encodeURIComponent(lon.toFixed(6))}`;
+  const url = `${NOMINATIM_URL}?format=jsonv2&addressdetails=1&zoom=18&accept-language=en&lat=${roundedLat}&lon=${roundedLon}`;
   const body = await getJson(url, { Accept: 'application/json', 'User-Agent': USER_AGENT, Referer: 'https://vasukriti.store/' });
   const address = body && typeof body === 'object' && body.address && typeof body.address === 'object' ? body.address : null;
   if (!address) throw new LookupError(404, 'We could not find an address here. Please type your address.');

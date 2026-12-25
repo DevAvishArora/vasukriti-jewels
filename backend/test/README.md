@@ -51,6 +51,8 @@ is the slow part of a test.
 | `http-errors.test.js` | Error statuses, regex search, pagination clamps, stacks, filters, caching, rate limits |
 | `phone-fields.test.js` | Mobile numbers stored as E.164 on addresses, the checkout address, registration, profile and the contact form; 10-digit Indian numbers accepted; PIN rule on the checkout address; the contact form's email check |
 | `location.test.js` | The address help proxy: PIN code lookup (India Post) and reverse geocoding (Nominatim) with a fake fetch: caching, timeouts, failures, throttling, rate limit |
+| `phone-fields.test.js` | Mobile numbers stored as E.164 on addresses, the checkout address, registration, profile and the contact form; 10-digit Indian numbers accepted; PIN rule on the checkout address; the contact form's email check |
+| `location.test.js` | The address help proxy: PIN code lookup (India Post) and reverse geocoding (Nominatim, a POST so the point is never in a URL) with a fake fetch: caching, rounding, timeouts, failures, throttling, rate limit, and no coordinate or address in any log |
 | `contact-settings.test.js`, `claims.test.js`, `nameRules.test.js` | Contact details from Settings, no removed claims, name rules |
 | `migrate-string-ids*.test.js` | The string-id migration script |
 
@@ -212,6 +214,6 @@ so "matrix only" in the failure column still means 401/403/400/404 checks run fo
 | 145 | DELETE | `/api/why-choose-us/:id` | panel | routes-cms: creates, lists (public sees active only), updates and deletes a feature | routes-cms: creates, lists (public sees active only), updates and deletes a feature |
 | 146 | GET | `/api/why-choose-us` | public | contact-settings: the why-choose-us fallback and every template<br>routes-cms: creates, lists (public sees active only), updates and deletes a feature | matrix only |
 | 147 | GET | `/api/location/pincode/:pin` | public | location: answers the district, state and post offices, and serves the second ask from its cache<br>location: answers 502, 503 or 504 (never 500) when India Post fails, is busy, is slow or answers nonsense | location: refuses a malformed PIN with 400 without asking India Post<br>location: says 404 for a PIN India Post does not know, and remembers it<br>location: answers 503 when lookups are turned off (LOCATION_LOOKUP=off, as in tests and e2e)<br>location: limits each client to 30 lookups a minute |
-| 148 | GET | `/api/location/reverse` | public | location: turns a point into address fields, identifying the shop to Nominatim<br>location: serves the same spot (within about 11 m) from its cache<br>location: leaves out a postcode that is not an Indian PIN, and says when the point is abroad<br>location: puts the area on the first line when there is no street | location: says 404 when Nominatim has no address there, and 502 when it fails |
+| 148 | POST | `/api/location/reverse` | public | location: limits each client to 30 lookups a minute | matrix only |
 
 Routes: 145. With a success test: 145. With a failure test of their own (besides the matrix): 99. Every route is in the matrix.
