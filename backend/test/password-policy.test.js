@@ -232,21 +232,55 @@ describe('reset links', () => {
     }
   });
 
-  it('sends at most 3 reset emails an hour per email, with the usual answer', async () => {
+  it('takes 3 forgot-password requests an hour per address and email, with the usual answer, and never blocks another address', async () => {
     const { user } = await createUser();
     const mail = captureMail();
+    const ask = (ip) => api(app, undefined, ip).post('/api/auth/forgot-password').send({ email: user.email });
     try {
       const answers = [];
       for (let i = 0; i < 5; i++) {
-        // An expired link each time, so only the per-email limit can stop a new one
+        // An expired link each time, so only the limit can stop a new one
         await User.updateOne({ _id: user._id }, { resetPasswordExpires: new Date(Date.now() - 1000) });
-        answers.push((await api(app).post('/api/auth/forgot-password').send({ email: user.email })).body);
+        answers.push((await ask('203.0.113.9')).body);
         await settle();
       }
       assert.equal(mail.sent.length, 3);
       for (const answer of answers) assert.deepEqual(answer, answers[0]);
+      // The owner, from their own address, still gets a link
+      await User.updateOne({ _id: user._id }, { resetPasswordExpires: new Date(Date.now() - 1000) });
+      await ask('198.51.100.30');
+      await settle();
+      assert.equal(mail.sent.length, 4);
     } finally {
       mail.restore();
+    }
+  });
+
+  it('a reset email that fails to send leaves no link behind, so the next request sends a working one', async () => {
+    const { user } = await createUser();
+    const transporter = require('../src/config/email');
+    const stubbed = transporter.sendMail;
+    const sent = [];
+    let failNext = true;
+    transporter.sendMail = async (mail) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error('SMTP down');
+      }
+      sent.push(mail);
+      return { messageId: 'captured' };
+    };
+    try {
+      await api(app).post('/api/auth/forgot-password').send({ email: user.email });
+      await settle();
+      assert.equal((await User.findById(user._id).select('+resetPasswordToken')).resetPasswordToken, undefined);
+      await api(app).post('/api/auth/forgot-password').send({ email: user.email });
+      await settle();
+      assert.equal(sent.length, 1);
+      const token = /token=([0-9a-f]{64})/.exec(sent[0].html)[1];
+      assert.equal((await api(app).post('/api/auth/reset-password').send({ token, newPassword: 'Mehendi-Green-77' })).status, 200);
+    } finally {
+      transporter.sendMail = stubbed;
     }
   });
 

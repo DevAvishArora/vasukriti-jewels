@@ -103,14 +103,20 @@ const passwordResetLimiter = limiter({
   message: 'Too many password reset requests, please try again later.',
 });
 
+/** The forgot-password limit's key: the client address and the email together. */
+const forgotPasswordKey = (ip, email) => `forgot:${ipKeyGenerator(ip || '')}|${String(email || '').trim().toLowerCase()}`;
+
 /**
- * Forgot-password, per email whatever the address: at most 3 an hour. Past it the request gets
- * the usual answer (the same for every email, so the limit reveals nothing) and no email is sent.
+ * Forgot-password, per address and email: at most 3 an hour. Keyed on both, so a stranger cannot
+ * use up the owner's allowance; mail volume per account is bounded by there being one valid link
+ * at a time (authController.forgotPassword). Past it the request gets the usual answer (the same
+ * for every email, so the limit reveals nothing) and no email is sent. A successful reset clears
+ * the count for the address it came from.
  */
 const forgotPasswordEmailLimiter = limiter({
   windowMs: HOUR,
   limit: 3,
-  keyGenerator: (req) => `forgot:${loginEmail(req)}`,
+  keyGenerator: (req) => forgotPasswordKey(req.ip, loginEmail(req)),
   onLimit: (req, res) =>
     res.status(200).json({
       success: true,
@@ -150,5 +156,6 @@ module.exports = {
   passwordResetLimiter,
   verificationEmailLimiter,
   forgotPasswordEmailLimiter,
+  forgotPasswordKey,
   orderLimiter,
 };

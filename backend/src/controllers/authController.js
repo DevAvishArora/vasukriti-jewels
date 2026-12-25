@@ -20,6 +20,7 @@ const accountEmailFor = (identity) => {
   return domain === 'gmail.com' || domain === 'googlemail.com' ? normalizeEmail(identity.email) : identity.email;
 };
 const { clearLoginFailures } = require('../middleware/loginThrottle');
+const { forgotPasswordEmailLimiter, forgotPasswordKey } = require('../middleware/rateLimit.middleware');
 const {
   createSession,
   rotateRefreshToken,
@@ -474,9 +475,18 @@ const forgotPassword = async (req, res, next) => {
 
       if (issued.modifiedCount === 1) {
         const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
-        runInBackground('Password reset email', () =>
-          sendPasswordReset({ email: user.email, name: user.fullName }, resetToken, resetUrl)
-        );
+        runInBackground('Password reset email', async () => {
+          try {
+            await sendPasswordReset({ email: user.email, name: user.fullName }, resetToken, resetUrl);
+          } catch (error) {
+            // A link that never arrived must not block the next request for an hour
+            await User.updateOne(
+              { _id: user._id, resetPasswordToken: hashToken(resetToken) },
+              { $unset: { resetPasswordToken: 1, resetPasswordExpires: 1, resetPasswordEmail: 1 } }
+            );
+            throw error;
+          }
+        });
       }
     }
 
@@ -549,6 +559,7 @@ const resetPassword = async (req, res, next) => {
       throw new Error('Invalid or expired reset token');
     }
     clearLoginFailures(user.email);
+    await forgotPasswordEmailLimiter.resetKey(forgotPasswordKey(req.ip, user.email));
 
     // Whoever knew the old password is signed out everywhere
     const ended = await revokeUserSessions(user._id, { reason: 'password-reset' });
