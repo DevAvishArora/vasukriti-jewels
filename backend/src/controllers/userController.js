@@ -206,7 +206,18 @@ exports.updateUser = async (req, res, next) => {
 
   // Update allowed fields
   if (fullName) user.fullName = fullName;
-  if (email) user.email = email;
+  // The form sends back the address it loaded; an account from before normalisation may hold
+  // the un-normalised form of the same address, which is not a change
+  if (email && email !== user.email && email !== normalizeEmail(user.email || '')) {
+    // A new address is unproven, and links sent to the old one must stop working
+    user.email = email;
+    user.isVerified = false;
+    user.verificationToken = undefined;
+    user.verificationTokenExpires = undefined;
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+    user.resetPasswordEmail = undefined;
+  }
   if (phone) user.phone = phone;
   if (role) user.role = role;
   if (isActive !== undefined) user.isActive = isActive;
@@ -450,6 +461,8 @@ exports.updateProfile = async (req, res, next) => {
       update.isVerified = false;
       update.verificationToken = hashToken(verificationToken);
       update.verificationTokenExpires = Date.now() + 24 * 60 * 60 * 1000;
+      // A reset link sent to the old address must not work on the new one
+      update.$unset = { resetPasswordToken: 1, resetPasswordExpires: 1, resetPasswordEmail: 1 };
     }
 
     const user = await User.findByIdAndUpdate(req.user._id, update, {
@@ -521,8 +534,11 @@ exports.changePassword = async (req, res, next) => {
       });
     }
 
-    // Update password
+    // Update password. A reset link issued before this change stops working.
     user.password = newPassword;
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+    user.resetPasswordEmail = undefined;
     await user.save();
 
     // Every other device is signed out; this one stays signed in

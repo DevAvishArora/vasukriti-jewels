@@ -1,4 +1,12 @@
-const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator, MemoryStore } = require('express-rate-limit');
+
+/** Every limiter's in-memory store, so resetRateLimits() can empty them all. */
+const stores = [];
+
+/** Forgets every count. Tests call it between cases; the app never does. */
+const resetRateLimits = () => {
+  for (const store of stores) store.resetAll();
+};
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -7,8 +15,11 @@ const HOUR = 60 * MINUTE;
  * Every limiter answers 429 with the same JSON shape as the rest of the API.
  * The key is the client IP, which is only correct because app.js sets 'trust proxy'.
  */
-const limiter = ({ windowMs, limit, message, keyGenerator, skipSuccessfulRequests = false }) =>
-  rateLimit({
+const limiter = ({ windowMs, limit, message, keyGenerator, skipSuccessfulRequests = false }) => {
+  const store = new MemoryStore();
+  stores.push(store);
+  return rateLimit({
+    store,
     windowMs,
     limit,
     standardHeaders: true,
@@ -19,6 +30,7 @@ const limiter = ({ windowMs, limit, message, keyGenerator, skipSuccessfulRequest
       res.status(options.statusCode).json({ success: false, message });
     },
   });
+};
 
 // General API rate limiter
 const apiLimiter = limiter({
@@ -44,22 +56,6 @@ const loginLimiter = limiter({
 
 /** The email a login names, lower-cased; '' when the body has none. */
 const loginEmail = (req) => (typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '');
-
-/**
- * Login, per account whatever the address: stops a password being guessed from many IPs at once.
- * Counts failed logins only, and allows more than the per-IP+account limit, so one person mistyping
- * from home is never stopped by it;
- * the cost of reaching it is a 15-minute wait for that account's password logins (Google sign-in
- * and password reset still work).
- */
-const loginAccountLimiter = limiter({
-  windowMs: 15 * MINUTE,
-  limit: 20,
-  message: 'Too many login attempts for this account, please try again in 15 minutes.',
-  keyGenerator: (req) => `account:${loginEmail(req)}`,
-  // Only failed logins count: the account's owner signing in successfully never uses it up
-  skipSuccessfulRequests: true,
-});
 
 // Token refreshes, per IP: a browser refreshes about every 15 minutes, so this is generous
 const refreshLimiter = limiter({
@@ -124,10 +120,10 @@ const orderLimiter = limiter({
 });
 
 module.exports = {
+  resetRateLimits,
   apiLimiter,
   loginIpLimiter,
   loginLimiter,
-  loginAccountLimiter,
   refreshLimiter,
   passwordCheckLimiter,
   contactLimiter,

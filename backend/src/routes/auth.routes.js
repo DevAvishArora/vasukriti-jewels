@@ -13,9 +13,9 @@ const {
 } = require('../controllers/authController');
 const { protect, optionalAuth } = require('../middleware/auth.middleware');
 const { assertAcceptablePassword } = require('../utils/passwordPolicy');
+const { throttleLogin } = require('../middleware/loginThrottle');
 const {
   loginLimiter,
-  loginAccountLimiter,
   refreshLimiter,
   verificationEmailLimiter,
 } = require('../middleware/rateLimit.middleware');
@@ -91,7 +91,8 @@ const validateRefreshToken = [
 // Routes
 // The per-IP limiters for these routes run in app.js, before the body is parsed
 router.post('/register', validateRegister, validate, register);
-router.post('/login', validateLogin, validate, loginLimiter, loginAccountLimiter, login);
+// Per-IP limits refuse; the per-account throttle only slows (it never locks the owner out)
+router.post('/login', validateLogin, validate, loginLimiter, throttleLogin, login);
 router.get('/me', protect, getMe);
 router.post('/refresh-token', refreshLimiter, validateRefreshToken, validate, refreshToken);
 router.post('/logout', optionalAuth, logout);

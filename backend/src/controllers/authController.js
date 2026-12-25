@@ -5,6 +5,7 @@ const logger = require('../utils/logger');
 const { sendWelcomeEmail, sendPasswordReset, sendVerificationEmail } = require('../utils/emailService');
 const { isMailConfigured } = require('../config/email');
 const { runInBackground } = require('../utils/backgroundTask');
+const { recordLoginFailure, clearLoginFailures } = require('../middleware/loginThrottle');
 const {
   createSession,
   rotateRefreshToken,
@@ -28,6 +29,25 @@ const dummyHash = () => {
 };
 
 let warnedAutoVerifyInProduction = false;
+
+/**
+ * Re-hashes a password stored at a lower bcrypt cost, while the plain password is at hand.
+ * The write applies only if the stored hash is still the one just checked, so a password changed
+ * meanwhile is never overwritten, and it skips validation, so an old password shorter than
+ * today's minimum still upgrades. A failure is logged and never fails the login.
+ * @returns {Promise<string|null>} the new hash when it was written
+ */
+const upgradeHashIfWeak = async (user, password) => {
+  if (!user.passwordNeedsRehash()) return null;
+  try {
+    const newHash = await bcrypt.hash(password, User.bcryptRounds());
+    const result = await User.updateOne({ _id: user._id, password: user.password }, { $set: { password: newHash } });
+    return result.modifiedCount === 1 ? newHash : null;
+  } catch (error) {
+    logger.error(`Password re-hash failed for user ${user._id}: ${error.message}`);
+    return null;
+  }
+};
 
 /**
  * AUTO_VERIFY_EMAIL=true marks new accounts verified at once, for dev and staging where mail
@@ -131,6 +151,7 @@ const login = async (req, res, next) => {
       ? await user.matchPassword(password)
       : (await bcrypt.compare(password, await dummyHash()), false);
     if (!user || !isPasswordMatch) {
+      recordLoginFailure(email);
       res.status(401);
       throw new Error('Invalid email or password');
     }
@@ -141,15 +162,22 @@ const login = async (req, res, next) => {
       throw new Error('Your account has been deactivated. Please contact support.');
     }
 
-    // A hash made at a lower cost is upgraded now, while the plain password is at hand
-    if (user.passwordNeedsRehash()) {
-      user.password = password;
-      await user.save();
+    const verifiedHash = user.password;
+    const upgradedHash = await upgradeHashIfWeak(user, password);
+    const session = await createSession(user, { method: 'password' });
+
+    // The password may have changed between the check above and the session starting (a reset or
+    // change in another request, which revokes only the sessions that existed). If the stored hash
+    // is no longer the one this login matched, this session belongs to the old password: end it.
+    const current = await User.findById(user._id).select('+password').lean();
+    if (!current || (current.password !== verifiedHash && current.password !== upgradedHash)) {
+      await revokeSession(session.sessionId, 'password-changed-during-login');
+      res.status(401);
+      throw new Error('Invalid email or password');
     }
 
+    clearLoginFailures(email);
     logger.info(`User logged in: ${user._id}`);
-
-    const session = await createSession(user, { method: 'password' });
     res.status(200).json({
       success: true,
       message: 'Login successful',
@@ -270,6 +298,7 @@ const forgotPassword = async (req, res, next) => {
       const resetToken = generateRandomToken();
       user.resetPasswordToken = hashToken(resetToken);
       user.resetPasswordExpires = Date.now() + 60 * 60 * 1000; // 1 hour
+      user.resetPasswordEmail = user.email;
       await user.save();
 
       const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
@@ -301,21 +330,27 @@ const resetPassword = async (req, res, next) => {
     const user = await User.findOne({
       resetPasswordToken: hashedToken,
       resetPasswordExpires: { $gt: Date.now() },
-    });
+    }).select('+resetPasswordEmail');
 
     if (!user) {
       res.status(400);
       throw new Error('Invalid or expired reset token');
     }
 
-    // Update password. The link reached this inbox, so the email is proven too.
+    // The link proves the inbox it was sent to. Only if that is still the account's address does
+    // the reset verify the email too (an email change since then clears the token anyway).
+    const linkReachedCurrentEmail = Boolean(user.resetPasswordEmail) && user.resetPasswordEmail === user.email;
     user.password = newPassword;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
-    user.isVerified = true;
-    user.verificationToken = undefined;
-    user.verificationTokenExpires = undefined;
+    user.resetPasswordEmail = undefined;
+    if (linkReachedCurrentEmail) {
+      user.isVerified = true;
+      user.verificationToken = undefined;
+      user.verificationTokenExpires = undefined;
+    }
     await user.save();
+    clearLoginFailures(user.email);
 
     // Whoever knew the old password is signed out everywhere
     const ended = await revokeUserSessions(user._id, { reason: 'password-reset' });

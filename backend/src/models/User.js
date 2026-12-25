@@ -99,6 +99,8 @@ const userSchema = new mongoose.Schema(
     verificationTokenExpires: { type: Date, select: false },
     resetPasswordToken: { type: String, select: false },
     resetPasswordExpires: { type: Date, select: false },
+    // The address the reset link was sent to: a reset proves that inbox only if it is still the account's
+    resetPasswordEmail: { type: String, select: false },
     // Set when the account has signed in with Google (the Google account's stable id, "sub")
     googleId: { type: String, select: false },
   },

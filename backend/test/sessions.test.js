@@ -152,7 +152,7 @@ describe('sessions ended by a password change or reset', () => {
     const { user, token, refreshToken } = await createUser({ isVerified: false });
     await User.updateOne(
       { _id: user._id },
-      { resetPasswordToken: hashToken('reset-me'), resetPasswordExpires: Date.now() + 60_000 }
+      { resetPasswordToken: hashToken('reset-me'), resetPasswordExpires: Date.now() + 60_000, resetPasswordEmail: user.email }
     );
     const res = await api(app).post('/api/auth/reset-password').send({ token: 'reset-me', newPassword: 'Mehendi-Green-77' });
     assert.equal(res.status, 200);
