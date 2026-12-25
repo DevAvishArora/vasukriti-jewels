@@ -1,7 +1,7 @@
 'use client';
 
 import { m, useReducedMotion } from 'framer-motion';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import axiosInstance from '@/lib/axios-instance';
 import { promoBarFrom } from '@/lib/storefront-payloads';
 
@@ -84,20 +84,19 @@ export default function PromotionalBar({ initialData, codOffered }: PromotionalB
   const lines = [...houseLines, ...shown];
 
   // A phone shows one line at a time (the whole bar on three lines pushed the page down): the
-  // lines sit in a strip that snaps to each, moves on every 6 s (not with reduced motion, and
-  // never while a finger is on it), and can be swiped. Wider screens show them all in a row.
-  const stripRef = useRef<HTMLDivElement>(null);
-  const touching = useRef(false);
+  // lines sit in a row that moves on to the next every 6 s, and holds while a finger, the pointer
+  // or focus is on it. With reduced motion the line changes without sliding. Wider screens show
+  // them all in a row.
+  const [line, setLine] = useState(0);
+  const [held, setHeld] = useState(false);
   useEffect(() => {
-    if (reduceMotion || lines.length < 2 || type === 'ticker') return;
-    const timer = setInterval(() => {
-      const strip = stripRef.current;
-      if (!strip || touching.current || strip.clientWidth === 0 || strip.scrollWidth <= strip.clientWidth + 1) return;
-      const next = Math.round(strip.scrollLeft / strip.clientWidth) + 1;
-      strip.scrollTo({ left: next >= lines.length ? 0 : next * strip.clientWidth, behavior: 'smooth' });
-    }, 6000);
+    if (held || lines.length < 2 || type === 'ticker') return;
+    const phone = globalThis.matchMedia?.('(max-width: 639.98px)');
+    if (!phone?.matches) return;
+    const timer = setInterval(() => setLine((current) => (current + 1) % lines.length), 6000);
     return () => clearInterval(timer);
-  }, [reduceMotion, lines.length, type]);
+  }, [held, lines.length, type]);
+  const shownLine = line < lines.length ? line : 0;
 
   // The house colours whatever the CMS colour fields say: the owner's text stays, but emerald and
   // gold are the storefront's, so the bar always reads as part of it
@@ -106,24 +105,26 @@ export default function PromotionalBar({ initialData, codOffered }: PromotionalB
       <div className="relative px-4 py-2.5 text-center font-label text-xs uppercase tracking-[0.14em] sm:tracking-[0.2em]">
         {type !== 'ticker' || messages.length === 0 ? (
           <div
-            ref={stripRef}
-            onPointerDown={() => {
-              touching.current = true;
-            }}
-            onPointerUp={() => {
-              touching.current = false;
-            }}
-            onPointerCancel={() => {
-              touching.current = false;
-            }}
-            className="flex snap-x snap-mandatory overflow-x-auto leading-relaxed [scrollbar-width:none] sm:flex-wrap sm:justify-center sm:overflow-visible [&::-webkit-scrollbar]:hidden"
+            className="overflow-hidden leading-relaxed"
+            onPointerEnter={() => setHeld(true)}
+            onPointerLeave={() => setHeld(false)}
+            onFocus={() => setHeld(true)}
+            onBlur={() => setHeld(false)}
           >
-            {lines.map((line, index) => (
-              <span key={`${index}-${line}`} className="w-full shrink-0 snap-center truncate sm:w-auto sm:overflow-visible">
-                {index > 0 && <span className="hidden sm:inline">{separator}</span>}
-                <span aria-live={type === 'rotating' && index === lines.length - 1 ? 'polite' : undefined}>{line}</span>
-              </span>
-            ))}
+            <div
+              className="flex flex-wrap justify-center max-sm:flex-nowrap max-sm:justify-start motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)] sm:![transform:none]"
+              style={{ transform: `translateX(-${shownLine * 100}%)` }}
+            >
+              {lines.map((text, index) => (
+                <span
+                  key={`${index}-${text}`}
+                  className="max-sm:w-full max-sm:shrink-0 max-sm:truncate"
+                >
+                  {index > 0 && <span className="hidden sm:inline">{separator}</span>}
+                  <span aria-live={type === 'rotating' && index === lines.length - 1 ? 'polite' : undefined}>{text}</span>
+                </span>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="overflow-hidden">

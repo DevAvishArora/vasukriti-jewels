@@ -182,7 +182,11 @@ export function ImageViewer({ images, productName, startIndex, onClose }: ImageV
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // A pointer the browser no longer tracks: the gesture still works without capture
+    }
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const g = gesture.current;
     if (pointers.current.size === 2) {

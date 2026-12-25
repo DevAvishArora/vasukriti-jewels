@@ -259,7 +259,7 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
       </nav>
 
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-16 pt-4 sm:pt-8 lg:px-8 lg:pt-10">
-        <div className="grid grid-cols-1 gap-6 sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16">
+        <div className="relative grid grid-cols-1 gap-6 sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16">
           {/* Gallery */}
           <div className="space-y-4">
             {viewMode === 'images' ? (
@@ -288,9 +288,11 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
 
           {/* Details */}
           <div className="lg:sticky lg:top-8 lg:self-start">
+            {/* On a phone the category is in the breadcrumb, and wishlist and share sit in the free
+                corner beside the arch's curve: the name and price come up the screen */}
             <div className="flex items-start justify-between gap-4">
-              {categoryName(product) ? <p className="sf-eyebrow pt-1">{categoryName(product)}</p> : <span />}
-              <div className="flex items-center gap-2">
+              {categoryName(product) ? <p className="sf-eyebrow hidden pt-1 sm:block">{categoryName(product)}</p> : <span className="hidden sm:block" />}
+              <div className="absolute right-0 top-0 z-10 flex items-center gap-2 sm:static">
                 <button
                   onClick={handleToggleWishlist}
                   aria-label={wishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
@@ -506,7 +508,7 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
                 {was !== null && <span className="text-sm text-ink-muted line-through">{inr(was)}</span>}
               </p>
               <p className="truncate text-xs text-ink-muted">
-                {isSoldOut ? 'Sold out' : maxQuantity === 0 ? 'All available pieces are in your bag' : `incl. GST${quantity > 1 ? ` · ${quantity} pieces` : ''}`}
+                {isSoldOut ? 'This piece has sold out' : maxQuantity === 0 ? 'All available pieces are in your bag' : `incl. GST${quantity > 1 ? ` · ${quantity} pieces` : ''}`}
               </p>
             </div>
             <button

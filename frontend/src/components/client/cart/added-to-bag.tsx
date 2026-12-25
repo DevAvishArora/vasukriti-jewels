@@ -19,7 +19,7 @@ const ICON = { strokeWidth: 1.4, 'aria-hidden': true } as const;
  * (the drawer, which opens at once) or to checkout. It does not take focus or block the page,
  * and stays until the shopper closes it, opens the bag or moves to another page: feedback that
  * fades by itself is missed (NN/g, "Adding an Item to a Shopping Cart: Provide Clear, Persistent
- * Feedback"). On a phone it sits above the bottom bar, within the thumb's reach.
+ * Feedback"). On a phone it sits above the bottom bar, within the thumb's reach; on a desktop at the right, under the header's icons, so the bag button stays free.
  */
 export function AddedToBag() {
   const added = useBagUi((state) => state.added);
@@ -54,7 +54,7 @@ export function AddedToBag() {
 
   return (
     // Always in the page, so a screen reader hears each new confirmation
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[45] lg:inset-x-auto lg:bottom-auto lg:right-6 lg:top-6 lg:w-[380px]">
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[45] lg:inset-x-auto lg:bottom-auto lg:right-6 lg:top-28 lg:w-[380px]">
       {added && (
         <section
           key={added.id}

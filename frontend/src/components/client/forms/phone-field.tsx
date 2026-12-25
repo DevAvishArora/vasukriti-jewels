@@ -154,11 +154,12 @@ export function PhoneField({ id, label, value, onChange, onBlur, error, hint, re
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
-          aria-label={`Country code: ${current.name} +${current.dial}`}
+          // The name holds the visible "IN +91" (WCAG label-in-name), then the country's name
+          aria-label={`Country code: ${current.code} +${current.dial}, ${current.name}`}
           data-testid="phone-country"
           className="flex min-h-12 shrink-0 items-center gap-1.5 border-r border-rule pl-3 pr-2.5 text-ink transition-colors hover:bg-ivory disabled:opacity-55"
         >
-          <span className="font-label text-xs tracking-[0.12em] text-ink-muted">{current.code}</span>
+          <span className="font-label text-xs tracking-[0.12em] text-ink-muted">{current.code}</span>{' '}
           <span className="tabular-nums">+{current.dial}</span>
           <ChevronDown className={`h-3.5 w-3.5 text-jade-800 transition-transform ${open ? 'rotate-180' : ''}`} {...ICON} />
         </button>

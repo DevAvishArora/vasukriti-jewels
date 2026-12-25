@@ -83,6 +83,22 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
           <div
             ref={trackRef}
             onScroll={onTrackScroll}
+            // A scrolling region a keyboard can reach: the arrow keys move between photos
+            tabIndex={0}
+            role="region"
+            aria-label={`Photos of ${productName}: use the arrow keys or swipe`}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowRight') {
+                event.preventDefault();
+                show(currentIndex + 1);
+              } else if (event.key === 'ArrowLeft') {
+                event.preventDefault();
+                show(currentIndex - 1);
+              } else if (event.key === 'Enter') {
+                event.preventDefault();
+                openViewer();
+              }
+            }}
             className={`flex h-full w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden transition-opacity duration-700 ${turning && ready3D ? 'opacity-0' : ''}`}
             data-testid="gallery-track"
           >
