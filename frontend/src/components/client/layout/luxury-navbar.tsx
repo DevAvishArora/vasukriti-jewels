@@ -6,6 +6,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { m, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '@/store/auth-store';
 import { useCartStore } from '@/store/cart-store';
+import { useBagUi } from '@/store/bag-ui-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { Search, ShoppingBag, Heart, User, LogOut, Package, Settings, ChevronDown, Menu } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -58,7 +59,9 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
 
   const [shopMenuOpen, setShopMenuOpen] = useState(false);
   const [pagesOpen, setPagesOpen] = useState(false);
-  const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
+  // In a store, so the "Added to your bag" panel can open the drawer too
+  const cartDrawerOpen = useBagUi((state) => state.drawerOpen);
+  const setCartDrawerOpen = useBagUi((state) => state.setDrawerOpen);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   // Whether the bag drawer and search dialog have been opened yet (see the lazy code above)
@@ -88,10 +91,14 @@ export function LuxuryNavbar({ onMobileMenuToggle, categories }: LuxuryNavbarPro
     setShownPath(pathname);
     setShopMenuOpen(false);
     setPagesOpen(false);
-    setCartDrawerOpen(false);
     setShowProfileMenu(false);
     setSearchOpen(false);
   }
+
+  // The bag drawer lives in a store shared with other components: it closes in an effect
+  useEffect(() => {
+    useBagUi.getState().setDrawerOpen(false);
+  }, [pathname]);
 
   // Fetch the bag and search code once the page has loaded and is idle
   useEffect(

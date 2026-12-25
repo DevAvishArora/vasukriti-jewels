@@ -36,7 +36,7 @@ export function ProductCard({ product, showNewBadge = false, preload = false, si
   const soldOut = (product.stock ?? 0) <= 0;
 
   const handleAddToCart = () => {
-    announceAddToCart(product.name, addItem(product, 1));
+    announceAddToCart(product, addItem(product, 1));
   };
 
   const handleToggleWishlist = () => {
