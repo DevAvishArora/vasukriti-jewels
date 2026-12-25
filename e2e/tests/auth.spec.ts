@@ -39,7 +39,7 @@ test.describe('register', () => {
 
   for (const [why, input, message] of [
     ['passwords that differ', { confirm: 'Different1!' }, 'Passwords do not match'],
-    ['a short password', { password: 'Ab1!', confirm: 'Ab1!' }, 'Password must be at least 6 characters long'],
+    ['a short password', { password: 'Ab1!', confirm: 'Ab1!' }, 'Password must be at least 8 characters long'],
     ['markup in the name', { name: '<b>Meera</b>' }, 'Please use letters only in your name'],
     ['a phone that is not an Indian mobile', { phone: '12345' }, 'Please enter a valid 10-digit Indian mobile number'],
   ] as const) {
@@ -71,7 +71,7 @@ test.describe('register', () => {
     const existing = await registerCustomer(api);
     await page.goto('/register');
     await fillRegister(page, { email: existing.email });
-    await expect(page.getByText('User already exists with this email')).toBeVisible();
+    await expect(page.getByText(/This email cannot be used to create an account/)).toBeVisible();
   });
 
   test('register from login?redirect returns to the page asked for', async ({ page }) => {

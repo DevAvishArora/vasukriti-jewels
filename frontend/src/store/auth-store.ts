@@ -7,6 +7,7 @@ interface AuthStore extends AuthState {
   setAuth: (user: User, token: string, refreshToken: string) => void;
   login: (credentials: LoginCredentials) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
+  googleLogin: (credential: string) => Promise<void>;
   logout: () => void;
   checkAuth: () => Promise<void>;
   updateUser: (user: User) => void;
@@ -82,9 +83,36 @@ export const useAuthStore = create<AuthStore>()(
         }
       },
 
+      googleLogin: async (credential) => {
+        // A refresh started by the previous session must not write over this change
+        abortTokenRefresh();
+        set({ isLoading: true });
+        try {
+          const response = await axiosInstance.post('/auth/google', { credential });
+          const { user, token, refreshToken } = response.data.data;
+          localStorage.setItem('token', token);
+          localStorage.setItem('refreshToken', refreshToken);
+          set({ user, token, refreshToken, isAuthenticated: true, isLoading: false });
+        } catch (error) {
+          set({ isLoading: false });
+          throw error;
+        }
+      },
+
       logout: () => {
         // A refresh started by the previous session must not write over this change
         abortTokenRefresh();
+        // End the session on the server too, so its tokens stop working everywhere. Best effort:
+        // the device is signed out at once whatever the answer.
+        const refreshToken = localStorage.getItem('refreshToken');
+        const token = localStorage.getItem('token');
+        if (refreshToken || token) {
+          axiosInstance
+            .post('/auth/logout', { refreshToken: refreshToken ?? undefined }, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
+            .catch(() => {
+              // Offline or the server asleep: the refresh token is gone from this device anyway
+            });
+        }
         // Only the session keys: the cart and wishlist stay
         localStorage.removeItem('token');
         localStorage.removeItem('refreshToken');
@@ -142,10 +170,10 @@ export const useAuthStore = create<AuthStore>()(
     }),
     {
       name: 'auth-storage',
+      // The tokens live only under their own localStorage keys (the API client rotates them there);
+      // a second copy here would go stale after every refresh
       partialize: (state) => ({
         user: state.user,
-        token: state.token,
-        refreshToken: state.refreshToken,
         isAuthenticated: state.isAuthenticated,
       }),
     }

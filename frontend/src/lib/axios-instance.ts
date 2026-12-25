@@ -130,7 +130,7 @@ function rejectWithServerMessage(error: unknown): Promise<never> {
   return Promise.reject(error);
 }
 
-const AUTH_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/refresh-token'];
+const AUTH_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/refresh-token', '/auth/google', '/auth/logout'];
 
 axiosInstance.interceptors.request.use((config) => {
   if (globalThis.window !== undefined) {

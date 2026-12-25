@@ -8,6 +8,7 @@ import { useAuthStore } from '@/store/auth-store';
 import { Loader2, ArrowRight } from 'lucide-react';
 import { errorMessage, fieldErrors } from '@/lib/api-error';
 import { redirectTarget, useLocationSearch } from '@/lib/redirect';
+import { GoogleSignInButton } from '@/components/client/google-sign-in';
 
 // The server accepts Indian mobile numbers (validator's isMobilePhone 'en-IN'), after dropping
 // spaces, dashes and brackets: an optional +91, 91 or 0, then 10 digits starting 6 to 9
@@ -22,7 +23,7 @@ const FIELD_LABELS: Record<string, string> = {
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { register, isLoading } = useAuthStore();
+  const { register, googleLogin, isLoading } = useAuthStore();
   
   const [formData, setFormData] = useState({
     fullName: '',
@@ -51,8 +52,8 @@ export default function RegisterPage() {
       return;
     }
 
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters long');
+    if (formData.password.length < 8) {
+      setError('Password must be at least 8 characters long');
       return;
     }
 
@@ -87,6 +88,16 @@ export default function RegisterPage() {
       if (Object.keys(byField).length === 0 || unplaced.length > 0) {
         setError(errorMessage(err, 'Failed to register. Please try again.'));
       }
+    }
+  };
+
+  const handleGoogle = async (credential: string) => {
+    setError('');
+    try {
+      await googleLogin(credential);
+      router.push(redirectTarget('/'));
+    } catch (err) {
+      setError(errorMessage(err, 'Google sign-in failed. Please try again.'));
     }
   };
 
@@ -199,7 +210,7 @@ export default function RegisterPage() {
               {errorsByField.password && (
                 <p className="text-xs text-ruby" role="alert">{errorsByField.password}</p>
               )}
-              <p className="text-xs text-ink-muted">Must be at least 6 characters</p>
+              <p className="text-xs text-ink-muted">At least 8 characters. Common passwords are refused.</p>
             </div>
 
             {/* Confirm Password Field */}
@@ -246,6 +257,10 @@ export default function RegisterPage() {
             <div className="flex-1 h-px bg-ivory-deep" />
             <span className="text-xs text-ink-muted uppercase tracking-wider">Or</span>
             <div className="flex-1 h-px bg-ivory-deep" />
+          </div>
+
+          <div className="mb-6">
+            <GoogleSignInButton context="signup" onCredential={handleGoogle} onError={setError} />
           </div>
 
           {/* Sign In Link */}

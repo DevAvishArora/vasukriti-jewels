@@ -15,7 +15,7 @@ import axiosInstance from '@/lib/axios-instance';
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
-  newPassword: z.string().min(6, 'Password must be at least 6 characters'),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters'),
   confirmPassword: z.string().min(1, 'Please confirm your password'),
 }).refine((data) => data.newPassword === data.confirmPassword, {
   message: "Passwords don't match",
@@ -192,7 +192,7 @@ export default function ChangePasswordPage() {
               <ul className="space-y-1 text-xs text-ink-muted">
                 <li className="flex items-center gap-2">
                   <Check className="h-3 w-3 text-ink-muted" />
-                  At least 6 characters long
+                  At least 8 characters long. Common passwords are refused. Changing it signs you out on your other devices.
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="h-3 w-3 text-ink-muted" />

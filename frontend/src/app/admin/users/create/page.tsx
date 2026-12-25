@@ -38,7 +38,7 @@ export default function CreateUserPage() {
     const newErrors: Record<string, string> = {};
     if (!formData.fullName.trim()) newErrors.fullName = 'Full name is required';
     if (!formData.email.trim()) newErrors.email = 'Email is required';
-    if (!formData.password || formData.password.length < 6) newErrors.password = 'Password must be at least 6 characters';
+    if (!formData.password || formData.password.length < 8) newErrors.password = 'Password must be at least 8 characters';
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       document.getElementById(Object.keys(newErrors)[0])?.focus();
@@ -84,7 +84,7 @@ export default function CreateUserPage() {
             </div>
           </FormSection>
           <FormSection title="Access" description="Admin: full access. Staff: everything except Users & Staff and Settings.">
-            <Field label="Password" htmlFor="password" required error={errors.password} help="At least 6 characters. Share it with the person privately; they can change it after signing in.">
+            <Field label="Password" htmlFor="password" required error={errors.password} help="At least 8 characters; common passwords are refused. Share it with the person privately; they can change it after signing in.">
               <Input id="password" type="password" autoComplete="new-password" value={formData.password} onChange={(e) => set('password', e.target.value)} {...invalid('password')} />
             </Field>
             <Field label="Role" htmlFor="role" required>

@@ -84,7 +84,7 @@ test.describe('password', () => {
     await page.getByLabel('New Password', { exact: true }).fill('abc');
     await page.getByLabel('Confirm New Password', { exact: true }).fill('abd');
     await page.getByRole('button', { name: 'Change Password' }).click();
-    await expect(page.getByText('Password must be at least 6 characters')).toBeVisible();
+    await expect(page.getByText('Password must be at least 8 characters')).toBeVisible();
     await expect(page.getByText("Passwords don't match")).toBeVisible();
   });
 });

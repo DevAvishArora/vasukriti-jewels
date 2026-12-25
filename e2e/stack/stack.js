@@ -90,7 +90,8 @@ const buildFrontend = (apiUrl) => {
   const started = Date.now();
   const result = spawnSync(process.execPath, [NEXT_BIN, 'build'], {
     cwd: FRONTEND,
-    env: { ...process.env, NEXT_PUBLIC_API_URL: apiUrl, NEXT_TELEMETRY_DISABLED: '1', NODE_ENV: 'production' },
+    // No Google client id: the suite checks the build without Google sign-in configured
+    env: { ...process.env, NEXT_PUBLIC_API_URL: apiUrl, NEXT_PUBLIC_GOOGLE_CLIENT_ID: '', NEXT_TELEMETRY_DISABLED: '1', NODE_ENV: 'production' },
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });

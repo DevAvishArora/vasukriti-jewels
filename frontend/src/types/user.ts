@@ -36,6 +36,8 @@ export interface AuthState {
 export interface LoginCredentials {
   email: string;
   password: string;
+  /** The emailed one-time code, needed only while password sign-in for the email is paused */
+  code?: string;
 }
 
 export interface RegisterData {

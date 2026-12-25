@@ -19,8 +19,14 @@ Object.assign(process.env, {
   AUTO_VERIFY_EMAIL: 'true',
   PORT: String(port),
   FRONTEND_URL: frontendUrl,
-  JWT_SECRET: 'e2e-dummy-jwt-secret',
-  JWT_REFRESH_SECRET: 'e2e-dummy-jwt-refresh-secret',
+  JWT_SECRET: 'e2e-dummy-jwt-secret-0123456789abcdefghij',
+  JWT_REFRESH_SECRET: 'e2e-dummy-jwt-refresh-secret-0123456789ab',
+  // Mail counts as configured; the transport is replaced below and never connects (port 1 on
+  // this machine, refused at once, so even the boot-time check stays local)
+  EMAIL_HOST: '127.0.0.1',
+  EMAIL_PORT: '1',
+  EMAIL_USER: 'e2e-dummy-mail-user@shop.e2e.test',
+  EMAIL_PASS: 'e2e-dummy-mail-password',
   RAZORPAY_KEY_ID: 'rzp_test_e2edummykey',
   RAZORPAY_KEY_SECRET: 'e2e-dummy-razorpay-key-secret',
   RAZORPAY_WEBHOOK_SECRET: 'e2e-dummy-razorpay-webhook-secret',
@@ -29,7 +35,7 @@ Object.assign(process.env, {
   CLOUDINARY_API_SECRET: 'e2e-dummy',
   LOG_LEVEL: 'warn',
 });
-for (const key of ['EMAIL_HOST', 'EMAIL_USER', 'EMAIL_PASS', 'MONGODB_URI', 'SENDGRID_API_KEY']) delete process.env[key];
+for (const key of ['MONGODB_URI', 'SENDGRID_API_KEY', 'EMAIL_FROM', 'GOOGLE_CLIENT_ID']) delete process.env[key];
 
 /**
  * Cloudinary and Razorpay never see a request. An upload "stores" the file and answers with one of
