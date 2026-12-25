@@ -63,7 +63,7 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: [true, 'Please provide a password'],
-      minlength: 6,
+      minlength: 8,
       select: false,
     },
     phone: {
@@ -99,11 +99,25 @@ const userSchema = new mongoose.Schema(
     verificationTokenExpires: { type: Date, select: false },
     resetPasswordToken: { type: String, select: false },
     resetPasswordExpires: { type: Date, select: false },
+    // Set when the account has signed in with Google (the Google account's stable id, "sub")
+    googleId: { type: String, select: false },
   },
   {
     timestamps: true,
   }
 );
+
+/**
+ * bcrypt cost. BCRYPT_ROUNDS may raise it; it never goes below 10. Each step doubles the time an
+ * attacker needs per guess (12 is about 250 ms per hash on a small server).
+ */
+const MIN_BCRYPT_ROUNDS = 10;
+const DEFAULT_BCRYPT_ROUNDS = 12;
+const bcryptRounds = () => {
+  const configured = Number.parseInt(process.env.BCRYPT_ROUNDS, 10);
+  if (!Number.isInteger(configured)) return DEFAULT_BCRYPT_ROUNDS;
+  return Math.min(Math.max(configured, MIN_BCRYPT_ROUNDS), 15);
+};
 
 // Hash password before saving
 userSchema.pre('save', async function () {
@@ -112,13 +126,22 @@ userSchema.pre('save', async function () {
   }
 
   // A hashing error rejects this promise, which fails the save
-  const salt = await bcrypt.genSalt(10);
-  this.password = await bcrypt.hash(this.password, salt);
+  this.password = await bcrypt.hash(this.password, bcryptRounds());
 });
 
 // Method to compare password
 userSchema.methods.matchPassword = async function (enteredPassword) {
+  if (typeof enteredPassword !== 'string' || typeof this.password !== 'string') return false;
   return await bcrypt.compare(enteredPassword, this.password);
+};
+
+/** True when the stored hash was made with a lower cost than the current one (re-hash at login). */
+userSchema.methods.passwordNeedsRehash = function () {
+  try {
+    return bcrypt.getRounds(this.password) < bcryptRounds();
+  } catch {
+    return false;
+  }
 };
 
 // Ensure only one default address per user
@@ -144,3 +167,4 @@ const User = mongoose.model('User', userSchema);
 
 module.exports = User;
 module.exports.USER_ROLES = USER_ROLES;
+module.exports.bcryptRounds = bcryptRounds;

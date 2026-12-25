@@ -5,6 +5,7 @@ const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
 const { generateRandomToken, hashToken } = require('../utils/tokenUtils');
 const { sendVerificationEmail } = require('../utils/emailService');
 const { runInBackground } = require('../utils/backgroundTask');
+const { revokeUserSessions } = require('../utils/sessions');
 const normalizeEmail = require('validator/lib/normalizeEmail');
 
 const { USER_ROLES } = User;
@@ -212,6 +213,7 @@ exports.updateUser = async (req, res, next) => {
   if (isVerified !== undefined) user.isVerified = isVerified;
 
   await user.save();
+  if (isActive === false) await revokeUserSessions(user._id, { reason: 'deactivated' });
 
   const userResponse = user.toObject();
   delete userResponse.password;
@@ -247,6 +249,7 @@ exports.toggleUserStatus = async (req, res, next) => {
 
   user.isActive = !user.isActive;
   await user.save();
+  if (!user.isActive) await revokeUserSessions(user._id, { reason: 'deactivated' });
 
   res.status(200).json({
     success: true,
@@ -498,13 +501,6 @@ exports.changePassword = async (req, res, next) => {
       });
     }
 
-    if (newPassword.length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: 'New password must be at least 6 characters',
-      });
-    }
-
     // Get user with password
     const user = await User.findById(req.user._id).select('+password');
 
@@ -529,9 +525,15 @@ exports.changePassword = async (req, res, next) => {
     user.password = newPassword;
     await user.save();
 
+    // Every other device is signed out; this one stays signed in
+    const ended = await revokeUserSessions(user._id, { reason: 'password-change', exceptSessionId: req.sessionId });
+
     res.status(200).json({
       success: true,
-      message: 'Password changed successfully',
+      message:
+        ended > 0
+          ? 'Password changed. You have been signed out on your other devices.'
+          : 'Password changed successfully',
     });
   } catch (error) {
     next(error);

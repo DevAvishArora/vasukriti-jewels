@@ -1,9 +1,31 @@
-const jwt = require('jsonwebtoken');
+const bcrypt = require('bcrypt');
 const User = require('../models/User');
-const { generateToken, generateRefreshToken, generateRandomToken, hashToken } = require('../utils/tokenUtils');
+const { generateRandomToken, hashToken } = require('../utils/tokenUtils');
 const logger = require('../utils/logger');
 const { sendWelcomeEmail, sendPasswordReset, sendVerificationEmail } = require('../utils/emailService');
+const { isMailConfigured } = require('../config/email');
 const { runInBackground } = require('../utils/backgroundTask');
+const {
+  createSession,
+  rotateRefreshToken,
+  revokeByRefreshToken,
+  revokeSession,
+  revokeUserSessions,
+} = require('../utils/sessions');
+
+let dummyHashPromise = null;
+
+/**
+ * A bcrypt hash of nothing in particular, at the current cost. Login compares against it when
+ * the email has no account, so an unknown email takes as long to refuse as a wrong password and
+ * response times do not reveal which emails have accounts.
+ */
+const dummyHash = () => {
+  if (!dummyHashPromise) {
+    dummyHashPromise = bcrypt.hash(generateRandomToken(), User.bcryptRounds());
+  }
+  return dummyHashPromise;
+};
 
 let warnedAutoVerifyInProduction = false;
 
@@ -38,8 +60,10 @@ const register = async (req, res, next) => {
     // Check if user already exists
     const userExists = await User.findOne({ email });
     if (userExists) {
+      // Signup cannot hide that an email has an account without making every new shopper wait
+      // for a verification email before signing in; the per-IP signup limit slows any scan
       res.status(400);
-      throw new Error('User already exists with this email');
+      throw new Error('This email cannot be used to create an account. If it is yours, log in or reset your password.');
     }
 
     const autoVerify = shouldAutoVerifyEmail();
@@ -71,6 +95,7 @@ const register = async (req, res, next) => {
 
     logger.info(`New user registered: ${user._id}${autoVerify ? ' (auto-verified)' : ''}`);
 
+    const session = await createSession(user, { method: 'register' });
     res.status(201).json({
       success: true,
       message: autoVerify
@@ -84,8 +109,8 @@ const register = async (req, res, next) => {
           role: user.role,
           isVerified: user.isVerified,
         },
-        token: generateToken(user._id),
-        refreshToken: generateRefreshToken(user._id),
+        token: session.token,
+        refreshToken: session.refreshToken,
       },
     });
   } catch (error) {
@@ -100,16 +125,12 @@ const login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
-    // Check if user exists
     const user = await User.findOne({ email }).select('+password');
-    if (!user) {
-      res.status(401);
-      throw new Error('Invalid email or password');
-    }
-
-    // Check if password matches
-    const isPasswordMatch = await user.matchPassword(password);
-    if (!isPasswordMatch) {
+    // The same work and the same answer whether the email is unknown or the password is wrong
+    const isPasswordMatch = user
+      ? await user.matchPassword(password)
+      : (await bcrypt.compare(password, await dummyHash()), false);
+    if (!user || !isPasswordMatch) {
       res.status(401);
       throw new Error('Invalid email or password');
     }
@@ -120,8 +141,15 @@ const login = async (req, res, next) => {
       throw new Error('Your account has been deactivated. Please contact support.');
     }
 
-    logger.info(`User logged in: ${user.email}`);
+    // A hash made at a lower cost is upgraded now, while the plain password is at hand
+    if (user.passwordNeedsRehash()) {
+      user.password = password;
+      await user.save();
+    }
 
+    logger.info(`User logged in: ${user._id}`);
+
+    const session = await createSession(user, { method: 'password' });
     res.status(200).json({
       success: true,
       message: 'Login successful',
@@ -134,8 +162,8 @@ const login = async (req, res, next) => {
           isVerified: user.isVerified,
           avatar: user.avatar,
         },
-        token: generateToken(user._id),
-        refreshToken: generateRefreshToken(user._id),
+        token: session.token,
+        refreshToken: session.refreshToken,
       },
     });
   } catch (error) {
@@ -179,21 +207,18 @@ const refreshToken = async (req, res, next) => {
   try {
     const { refreshToken } = req.body;
 
-    if (!refreshToken) {
-      res.status(401);
-      throw new Error('Refresh token is required');
-    }
-
-    // Verify refresh token
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
-    const user = await User.findById(decoded.id);
+    // Rotates the token: the one sent stops working, and sending it again later ends the session
+    const rotated = await rotateRefreshToken(refreshToken);
+    const user = await User.findById(rotated.userId);
 
     if (!user) {
+      await revokeSession(rotated.sessionId, 'user-deleted');
       res.status(401);
       throw new Error('User not found');
     }
 
     if (!user.isActive) {
+      await revokeSession(rotated.sessionId, 'user-deactivated');
       res.status(403);
       throw new Error('Account is deactivated');
     }
@@ -201,10 +226,30 @@ const refreshToken = async (req, res, next) => {
     res.status(200).json({
       success: true,
       data: {
-        token: generateToken(user._id),
-        refreshToken: generateRefreshToken(user._id),
+        token: rotated.token,
+        refreshToken: rotated.refreshToken,
       },
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Log out: end this device's session
+// @route   POST /api/auth/logout
+// @access  Public (the refresh token, or the Bearer access token, names the session)
+// Request:  { refreshToken? }  Always answers 200, so a repeated or late logout is harmless.
+const logout = async (req, res, next) => {
+  try {
+    const { refreshToken } = req.body || {};
+    let revoked = false;
+    if (typeof refreshToken === 'string' && refreshToken) {
+      revoked = await revokeByRefreshToken(refreshToken);
+    }
+    if (!revoked && req.user && req.sessionId) {
+      await revokeSession(req.sessionId, 'logout', req.user._id);
+    }
+    res.status(200).json({ success: true, message: 'Logged out' });
   } catch (error) {
     next(error);
   }
@@ -263,13 +308,18 @@ const resetPassword = async (req, res, next) => {
       throw new Error('Invalid or expired reset token');
     }
 
-    // Update password
+    // Update password. The link reached this inbox, so the email is proven too.
     user.password = newPassword;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
+    user.isVerified = true;
+    user.verificationToken = undefined;
+    user.verificationTokenExpires = undefined;
     await user.save();
 
-    logger.info(`Password reset successful for: ${user.email}`);
+    // Whoever knew the old password is signed out everywhere
+    const ended = await revokeUserSessions(user._id, { reason: 'password-reset' });
+    logger.info(`Password reset for user ${user._id}; ${ended} session(s) ended`);
 
     res.status(200).json({
       success: true,
@@ -303,7 +353,7 @@ const verifyEmail = async (req, res, next) => {
     user.verificationTokenExpires = undefined;
     await user.save();
 
-    logger.info(`Email verified for: ${user.email}`);
+    logger.info(`Email verified for user ${user._id}`);
 
     res.status(200).json({
       success: true,
@@ -331,6 +381,12 @@ const resendVerificationEmail = async (req, res, next) => {
       throw new Error('Email is already verified');
     }
 
+    if (!isMailConfigured()) {
+      logger.error('Verification email not sent: mail is not configured (EMAIL_HOST, EMAIL_USER, EMAIL_PASS)');
+      res.status(503);
+      throw new Error('Email is not available right now. Please try again later or contact us.');
+    }
+
     // Generate new verification token
     const verificationToken = generateRandomToken();
     user.verificationToken = hashToken(verificationToken);
@@ -345,14 +401,14 @@ const resendVerificationEmail = async (req, res, next) => {
         verificationToken,
         verificationUrl
       );
-      logger.info(`Verification email resent to: ${user.email}`);
+      logger.info(`Verification email resent to user ${user._id}`);
       
       res.status(200).json({
         success: true,
         message: 'Verification email sent successfully. Please check your inbox.',
       });
     } catch (emailError) {
-      logger.error('Failed to resend verification email:', emailError);
+      logger.error(`Failed to resend verification email to user ${user._id}: ${emailError.message}`);
       res.status(500);
       throw new Error('Failed to send verification email. Please try again later.');
     }
@@ -366,6 +422,7 @@ module.exports = {
   login,
   getMe,
   refreshToken,
+  logout,
   forgotPassword,
   resetPassword,
   verifyEmail,

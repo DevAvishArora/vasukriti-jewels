@@ -1,4 +1,5 @@
 const transporter = require('../config/email');
+const { isMailConfigured } = transporter;
 const logger = require('./logger');
 const {
   orderConfirmationTemplate,
@@ -15,6 +16,17 @@ const Settings = require('../models/Settings');
  * address.
  * @returns {Promise<{ email: string, phone: string }>}
  */
+/**
+ * Sends one email. Without mail configuration it throws instead of pretending to send, so every
+ * caller logs the failure.
+ */
+const send = async (mailOptions) => {
+  if (!isMailConfigured()) {
+    throw new Error('mail is not configured (EMAIL_USER and EMAIL_PASS are not set)');
+  }
+  return transporter.sendMail({ ...mailOptions, from: `"Vasukriti" <${process.env.EMAIL_FROM || process.env.EMAIL_USER}>` });
+};
+
 const contactDetails = async () => {
   try {
     const settings = await Settings.findOne().select('contactEmail contactPhone').lean();
@@ -39,7 +51,7 @@ const sendOrderConfirmation = async (order, user) => {
       html: orderConfirmationTemplate(order, await contactDetails()),
     };
 
-    const info = await transporter.sendMail(mailOptions);
+    const info = await send(mailOptions);
     logger.info(`Order confirmation email sent: ${info.messageId}`);
     return info;
   } catch (error) {
@@ -63,7 +75,7 @@ const sendShippingUpdate = async (order, user, trackingInfo = null) => {
       html: shippingUpdateTemplate(order, trackingInfo, await contactDetails()),
     };
 
-    const info = await transporter.sendMail(mailOptions);
+    const info = await send(mailOptions);
     logger.info(`Shipping update email sent: ${info.messageId}`);
     return info;
   } catch (error) {
@@ -87,7 +99,7 @@ const sendPasswordReset = async (user, resetToken, resetUrl) => {
       html: passwordResetTemplate(resetUrl, user.name, await contactDetails()),
     };
 
-    const info = await transporter.sendMail(mailOptions);
+    const info = await send(mailOptions);
     logger.info(`Password reset email sent: ${info.messageId}`);
     return info;
   } catch (error) {
@@ -109,7 +121,7 @@ const sendWelcomeEmail = async (user) => {
       html: welcomeEmailTemplate(user.name, await contactDetails()),
     };
 
-    const info = await transporter.sendMail(mailOptions);
+    const info = await send(mailOptions);
     logger.info(`Welcome email sent: ${info.messageId}`);
     return info;
   } catch (error) {
@@ -133,7 +145,7 @@ const sendVerificationEmail = async (user, verificationToken, verificationUrl) =
       html: emailVerificationTemplate(verificationUrl, user.name, await contactDetails()),
     };
 
-    const info = await transporter.sendMail(mailOptions);
+    const info = await send(mailOptions);
     logger.info(`Verification email sent: ${info.messageId}`);
     
     // If using Ethereal, log the preview URL

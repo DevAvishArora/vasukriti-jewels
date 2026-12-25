@@ -3,6 +3,7 @@ const Order = require('../models/Order');
 const logger = require('../utils/logger');
 const { REVENUE_MATCH, REVENUE_EXPR } = require('../utils/revenue');
 const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
+const { revokeUserSessions } = require('../utils/sessions');
 
 // @desc    Get all customers with filtering and pagination
 // @route   GET /api/customers
@@ -207,9 +208,10 @@ const updateCustomerStatus = async (req, res, next) => {
 
     customer.isActive = isActive;
     await customer.save();
+    if (customer.isActive === false) await revokeUserSessions(customer._id, { reason: 'deactivated' });
 
     logger.info(
-      `Customer ${customer.email} status updated to ${isActive ? 'active' : 'inactive'} by admin ${req.user.id}`
+      `Customer ${customer._id} status updated to ${isActive ? 'active' : 'inactive'} by admin ${req.user.id}`
     );
 
     res.status(200).json({
@@ -337,8 +339,9 @@ const deleteCustomer = async (req, res, next) => {
     // Soft delete - just set to inactive
     customer.isActive = false;
     await customer.save();
+    await revokeUserSessions(customer._id, { reason: 'deactivated' });
 
-    logger.info(`Customer ${customer.email} deactivated by admin ${req.user.id}`);
+    logger.info(`Customer ${customer._id} deactivated by admin ${req.user.id}`);
 
     res.status(200).json({
       success: true,

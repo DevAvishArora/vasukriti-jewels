@@ -1,53 +1,48 @@
-const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { verifyAccessToken, isSessionActive, SESSION_ENDED } = require('../utils/sessions');
 
-// Protect routes - verify JWT token
+const unauthorized = (res, message) => res.status(401).json({ success: false, message });
+
+/**
+ * Reads the Bearer access token and loads its user, checking the session it belongs to is still
+ * live (not logged out, not ended by a password change or reset).
+ * @returns {Promise<{ user?: object, sessionId?: string, error?: string }>}
+ */
+const authenticate = async (header) => {
+  if (!header || !header.startsWith('Bearer ')) return { error: 'Not authorized, no token' };
+  let claims;
+  try {
+    claims = verifyAccessToken(header.slice('Bearer '.length).trim());
+  } catch (error) {
+    return { error: error.name === 'TokenExpiredError' ? 'Token expired' : 'Not authorized, token failed' };
+  }
+  let user;
+  let live;
+  try {
+    [user, live] = await Promise.all([
+      User.findById(claims.userId).select('-password'),
+      isSessionActive(claims.sessionId, claims.userId),
+    ]);
+  } catch (error) {
+    if (error.name === 'CastError') return { error: 'Not authorized, token failed' };
+    throw error;
+  }
+  if (!user) return { error: 'User not found' };
+  if (!live) return { error: SESSION_ENDED };
+  if (!user.isActive) return { error: 'User account is deactivated' };
+  return { user, sessionId: claims.sessionId };
+};
+
+// Protect routes - verify JWT token and its session
 const protect = async (req, res, next) => {
-  let token;
-
-  // Check for token in Authorization header
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
-  ) {
-    try {
-      // Get token from header
-      token = req.headers.authorization.split(' ')[1];
-
-      // Verify token
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-      // Get user from the token
-      req.user = await User.findById(decoded.id).select('-password');
-
-      if (!req.user) {
-        return res.status(401).json({
-          success: false,
-          message: 'User not found',
-        });
-      }
-
-      if (!req.user.isActive) {
-        return res.status(401).json({
-          success: false,
-          message: 'User account is deactivated',
-        });
-      }
-
-      next();
-    } catch (error) {
-      return res.status(401).json({
-        success: false,
-        message: error.name === 'TokenExpiredError' 
-          ? 'Token expired' 
-          : 'Not authorized, token failed',
-      });
-    }
-  } else {
-    return res.status(401).json({
-      success: false,
-      message: 'Not authorized, no token',
-    });
+  try {
+    const { user, sessionId, error } = await authenticate(req.headers.authorization);
+    if (error) return unauthorized(res, error);
+    req.user = user;
+    req.sessionId = sessionId;
+    return next();
+  } catch (error) {
+    return next(error);
   }
 };
 
@@ -86,14 +81,14 @@ const adminOnly = (req, res, next) => {
  * as an anonymous request. Never fails the request: public routes use it to show admins more.
  */
 const optionalAuth = async (req, res, next) => {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) return next();
   try {
-    const decoded = jwt.verify(header.split(' ')[1], process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('-password');
-    if (user && user.isActive) req.user = user;
+    const { user, sessionId } = await authenticate(req.headers.authorization);
+    if (user) {
+      req.user = user;
+      req.sessionId = sessionId;
+    }
   } catch {
-    // An invalid or expired token is treated as anonymous
+    // Any failure to read the token is treated as anonymous
   }
   return next();
 };

@@ -52,9 +52,9 @@ describe('own profile', () => {
 describe('change password', () => {
   it('changes the password: the old one stops working and the new one logs in', async () => {
     const { user, token } = await createUser();
-    const res = await api(app, token).put('/api/users/change-password').send({ currentPassword: 'Passw0rd!', newPassword: 'N3wPassword' });
+    const res = await api(app, token).put('/api/users/change-password').send({ currentPassword: 'Kesar-Jhumka-26', newPassword: 'N3wPassword' });
     assert.equal(res.status, 200);
-    assert.equal((await login(user.email, 'Passw0rd!')).status, 401);
+    assert.equal((await login(user.email, 'Kesar-Jhumka-26')).status, 401);
     assert.equal((await login(user.email, 'N3wPassword')).status, 200);
   });
 
@@ -62,26 +62,26 @@ describe('change password', () => {
     const { user, token } = await createUser();
     const res = await api(app, token).put('/api/users/change-password').send({ currentPassword: 'wrong', newPassword: 'N3wPassword' });
     assert.equal(res.status, 401);
-    assert.equal((await login(user.email, 'Passw0rd!')).status, 200);
+    assert.equal((await login(user.email, 'Kesar-Jhumka-26')).status, 200);
   });
 
   it('refuses missing, short, over-long and non-text passwords with 400, never 500', async () => {
     const { user, token } = await createUser();
     const bodies = [
       {},
-      { currentPassword: 'Passw0rd!' },
-      { currentPassword: 'Passw0rd!', newPassword: '123' },
-      { currentPassword: 'Passw0rd!', newPassword: 'x'.repeat(129) },
-      { currentPassword: 'Passw0rd!', newPassword: 12345678 },
-      { currentPassword: 'Passw0rd!', newPassword: ['a', 'b', 'c', 'd', 'e', 'f'] },
+      { currentPassword: 'Kesar-Jhumka-26' },
+      { currentPassword: 'Kesar-Jhumka-26', newPassword: '123' },
+      { currentPassword: 'Kesar-Jhumka-26', newPassword: 'x'.repeat(129) },
+      { currentPassword: 'Kesar-Jhumka-26', newPassword: 12345678 },
+      { currentPassword: 'Kesar-Jhumka-26', newPassword: ['a', 'b', 'c', 'd', 'e', 'f'] },
       { currentPassword: { $ne: '' }, newPassword: 'N3wPassword' },
-      { currentPassword: ['Passw0rd!'], newPassword: 'N3wPassword' },
+      { currentPassword: ['Kesar-Jhumka-26'], newPassword: 'N3wPassword' },
     ];
     for (const body of bodies) {
       const res = await api(app, token).put('/api/users/change-password').send(body);
       assert.equal(res.status, 400, `${JSON.stringify(body)} -> ${res.status} ${res.body.message}`);
     }
-    assert.equal((await login(user.email, 'Passw0rd!')).status, 200);
+    assert.equal((await login(user.email, 'Kesar-Jhumka-26')).status, 200);
   });
 });
 
@@ -125,11 +125,11 @@ describe('admin user management', () => {
 
   it('creates staff who can log in, and refuses a duplicate email or a customer role', async () => {
     const admin = await createUser({ role: 'admin' });
-    const body = { fullName: 'Ravi Kumar', email: 'ravi@example.com', password: 'Passw0rd!', role: 'staff' };
+    const body = { fullName: 'Ravi Kumar', email: 'ravi@example.com', password: 'Kesar-Jhumka-26', role: 'staff' };
     const created = await api(app, admin.token).post('/api/users').send(body);
     assert.equal(created.status, 201);
     assert.equal(created.body.data.password, undefined);
-    assert.equal((await login('ravi@example.com', 'Passw0rd!')).status, 200);
+    assert.equal((await login('ravi@example.com', 'Kesar-Jhumka-26')).status, 200);
     assert.equal((await api(app, admin.token).post('/api/users').send(body)).status, 400);
     assert.equal((await api(app, admin.token).post('/api/users').send({ ...body, email: 'c@example.com', role: 'customer' })).status, 400);
   });

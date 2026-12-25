@@ -232,7 +232,7 @@ describe('BE-09 rate limits', () => {
     }
     const blocked = await api(app, null, ip)
       .post('/api/auth/register')
-      .send({ fullName: 'Late Comer', email: 'late@example.com', password: 'Passw0rd!' });
+      .send({ fullName: 'Late Comer', email: 'late@example.com', password: 'Kesar-Jhumka-26' });
     assert.equal(blocked.status, 429);
   });
 });

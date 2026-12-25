@@ -76,7 +76,11 @@ describe('customers', () => {
     assert.equal(off.status, 200);
     assert.equal((await api(app, buyer.token).get('/api/auth/me')).status, 401);
     await api(app, admin.token).put(`/api/customers/${buyer.user._id}/status`).send({ isActive: true });
-    assert.equal((await api(app, buyer.token).get('/api/auth/me')).status, 200);
+    // Deactivation ended the customer's sessions: once reactivated they sign in again
+    assert.equal((await api(app, buyer.token).get('/api/auth/me')).status, 401);
+    const relogin = await api(app).post('/api/auth/login').send({ email: buyer.user.email, password: 'Kesar-Jhumka-26' });
+    assert.equal(relogin.status, 200);
+    assert.equal((await api(app, relogin.body.data.token).get('/api/auth/me')).status, 200);
     assert.equal((await api(app, admin.token).put(`/api/customers/${buyer.user._id}/status`).send({ isActive: 'maybe' })).status, 400);
     // Text is refused, so 'false' can never be read as a truthy value
     for (const isActive of ['false', 'true', '0', 0]) {

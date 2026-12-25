@@ -7,13 +7,21 @@ const crypto = require('node:crypto');
 // Dummy values, set before any app module is loaded (some read them at load time)
 process.env.NODE_ENV = 'test';
 process.env.LOG_LEVEL = 'error';
-process.env.JWT_SECRET = 'test-jwt-secret';
-process.env.JWT_REFRESH_SECRET = 'test-jwt-refresh-secret';
+process.env.JWT_SECRET = 'test-jwt-secret-dummy-0123456789abcdef';
+process.env.JWT_REFRESH_SECRET = 'test-jwt-refresh-secret-dummy-0123456789';
+// The lowest cost the app allows: hashing is the slow part of a test
+process.env.BCRYPT_ROUNDS = '10';
 process.env.RAZORPAY_KEY_ID = 'rzp_test_dummykey';
 process.env.RAZORPAY_KEY_SECRET = 'dummy-razorpay-key-secret';
 process.env.RAZORPAY_WEBHOOK_SECRET = 'dummy-razorpay-webhook-secret';
 process.env.FRONTEND_URL = 'http://localhost:3000';
-delete process.env.EMAIL_HOST;
+// Mail counts as configured (the transport is stubbed below); nothing ever connects to it
+process.env.EMAIL_HOST = '127.0.0.1';
+process.env.EMAIL_PORT = '1';
+process.env.EMAIL_USER = 'dummy-mail-user@example.com';
+process.env.EMAIL_PASS = 'dummy-mail-password';
+delete process.env.EMAIL_FROM;
+delete process.env.GOOGLE_CLIENT_ID;
 delete process.env.AUTO_VERIFY_EMAIL;
 delete process.env.MONGODB_URI;
 
@@ -46,11 +54,14 @@ const stopTestApp = async () => {
 /**
  * Empties every collection and the response cache.
  * @param {{ keep?: string[] }} [options] collection names to leave alone, e.g. ['users'] so a
- *   file can create its users once (password hashing is the slow part of a test)
+ *   file can create its users once (password hashing is the slow part of a test); keeping
+ *   'users' keeps 'sessions' too
  */
 const resetDb = async ({ keep = [] } = {}) => {
   const { cacheService } = require('../../src/middleware/cache.middleware');
   cacheService.clear();
+  // Kept users keep their sign-in sessions, so tokens made in before() stay valid
+  if (keep.includes('users') && !keep.includes('sessions')) keep = [...keep, 'sessions'];
   await Promise.all(
     Object.values(mongoose.connection.collections)
       .filter((collection) => !keep.includes(collection.collectionName))
@@ -85,20 +96,24 @@ const api = (app, token, ip = nextIp()) => {
 
 let userCounter = 0;
 
-/** Creates a user directly in the database and returns it with an access token. */
+/**
+ * Creates a user directly in the database, signs them in, and returns the user with the
+ * session's access token, refresh token and id.
+ */
 const createUser = async ({ role = 'customer', isVerified = true, ...rest } = {}) => {
   const User = require('../../src/models/User');
-  const { generateToken } = require('../../src/utils/tokenUtils');
+  const { createSession } = require('../../src/utils/sessions');
   userCounter += 1;
   const user = await User.create({
     fullName: `Test User ${userCounter}`,
     email: `user${userCounter}-${crypto.randomBytes(3).toString('hex')}@example.com`,
-    password: 'Passw0rd!',
+    password: 'Kesar-Jhumka-26',
     role,
     isVerified,
     ...rest,
   });
-  return { user, token: generateToken(user._id) };
+  const session = await createSession(user, { method: 'password' });
+  return { user, token: session.token, refreshToken: session.refreshToken, sessionId: session.sessionId };
 };
 
 let categoryCounter = 0;

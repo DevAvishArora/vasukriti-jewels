@@ -13,7 +13,8 @@ const {
   changePassword,
   isEmailChange,
 } = require('../controllers/userController');
-const { verificationEmailLimiter } = require('../middleware/rateLimit.middleware');
+const { verificationEmailLimiter, passwordCheckLimiter } = require('../middleware/rateLimit.middleware');
+const { assertAcceptablePassword } = require('../utils/passwordPolicy');
 const { body, param } = require('express-validator');
 const { protect, adminOnly } = require('../middleware/auth.middleware');
 const { validate } = require('../middleware/validate.middleware');
@@ -40,9 +41,12 @@ const validateProfile = [
   body('currentPassword').optional().isString(),
 ];
 
-// An email change sends a verification email: it draws on the same per-user budget as resend
+// An email change sends a verification email: it draws on the same per-user budget as resend,
+// and it checks the current password, so it also counts against the password-check budget
 const limitEmailChange = (req, res, next) =>
-  isEmailChange(req) ? verificationEmailLimiter(req, res, next) : next();
+  isEmailChange(req)
+    ? passwordCheckLimiter(req, res, (error) => (error ? next(error) : verificationEmailLimiter(req, res, next)))
+    : next();
 
 const validateUserId = [param('id').isMongoId().withMessage('Invalid user ID')];
 
@@ -55,10 +59,7 @@ const validateCreateUser = [
     .isLength({ max: 100 })
     .custom(assertSafeName),
   body('email').isString().trim().isEmail().withMessage('Please provide a valid email').normalizeEmail(),
-  body('password')
-    .isString()
-    .isLength({ min: 6, max: 128 })
-    .withMessage('Password must be between 6 and 128 characters'),
+  body('password').isString().withMessage('Password is required').bail().custom(assertAcceptablePassword),
   body('role').isIn(['admin', 'staff']).withMessage('Role must be admin or staff'),
 ];
 
@@ -82,10 +83,10 @@ const validateChangePassword = [
   body('newPassword')
     .isString()
     .withMessage('New password is required')
-    .isLength({ min: 6, max: 128 })
-    .withMessage('Password must be between 6 and 128 characters'),
+    .bail()
+    .custom(assertAcceptablePassword),
 ];
-router.put('/change-password', validateChangePassword, validate, changePassword);
+router.put('/change-password', passwordCheckLimiter, validateChangePassword, validate, changePassword);
 
 // User management is admin-only: staff run the shop but do not manage accounts
 router.use(adminOnly);

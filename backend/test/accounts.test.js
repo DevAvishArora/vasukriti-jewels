@@ -31,7 +31,7 @@ beforeEach(async () => {
 const register = (body) =>
   api(app)
     .post('/api/auth/register')
-    .send({ fullName: 'QA Person', password: 'Passw0rd!', ...body });
+    .send({ fullName: 'QA Person', password: 'Kesar-Jhumka-26', ...body });
 
 describe('BE-10 email addresses', () => {
   it('registers plus-addresses and long TLDs', async () => {
@@ -138,7 +138,7 @@ describe('BE-35 and BE-22 profile', () => {
 
     const changed = await api(app, token)
       .put('/api/users/profile')
-      .send({ email: '  New.Address@Example.com ', currentPassword: 'Passw0rd!' });
+      .send({ email: '  New.Address@Example.com ', currentPassword: 'Kesar-Jhumka-26' });
     assert.equal(changed.status, 200);
     assert.equal(changed.body.data.user.email, 'new.address@example.com');
     assert.equal(changed.body.data.user.isVerified, false);
@@ -163,7 +163,7 @@ describe('BE-17 staff role', () => {
     const created = await api(app, admin.token).post('/api/users').send({
       fullName: 'Shop Staff',
       email: 'staff@example.com',
-      password: 'Passw0rd!',
+      password: 'Kesar-Jhumka-26',
       role: 'staff',
     });
     assert.equal(created.status, 201);
@@ -181,7 +181,7 @@ describe('BE-17 staff role', () => {
     const res = await api(app, admin.token).post('/api/users').send({
       fullName: 'Someone',
       email: 'someone@example.com',
-      password: 'Passw0rd!',
+      password: 'Kesar-Jhumka-26',
       role: 'owner',
     });
     assert.equal(res.status, 400);
@@ -304,12 +304,12 @@ describe('Security review: names in emails and verification email budget', () =>
     for (let i = 0; i < 2; i++) {
       const res = await userApi
         .put('/api/users/profile')
-        .send({ email: `changed${i}@example.com`, currentPassword: 'Passw0rd!' });
+        .send({ email: `changed${i}@example.com`, currentPassword: 'Kesar-Jhumka-26' });
       assert.equal(res.status, 200);
     }
     const blocked = await userApi
       .put('/api/users/profile')
-      .send({ email: 'changed9@example.com', currentPassword: 'Passw0rd!' });
+      .send({ email: 'changed9@example.com', currentPassword: 'Kesar-Jhumka-26' });
     assert.equal(blocked.status, 429);
     assert.equal((await userApi.post('/api/auth/resend-verification')).status, 429);
     // Profile edits that keep the email are not limited

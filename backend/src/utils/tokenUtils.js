@@ -1,33 +1,14 @@
-const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 
-// Generate JWT Token
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRE || '15m',
-  });
-};
+// Access and refresh tokens are issued by utils/sessions.js.
 
-// Generate Refresh Token
-const generateRefreshToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_REFRESH_SECRET, {
-    expiresIn: process.env.JWT_REFRESH_EXPIRE || '7d',
-  });
-};
+/** A random token for email verification and password reset links (256 bits, hex). */
+const generateRandomToken = () => crypto.randomBytes(32).toString('hex');
 
-// Generate Random Token (for email verification, password reset)
-const generateRandomToken = () => {
-  return crypto.randomBytes(32).toString('hex');
-};
-
-// Hash Token
-const hashToken = (token) => {
-  return crypto.createHash('sha256').update(token).digest('hex');
-};
+/** The SHA-256 of a link token: only the hash is stored, so a database leak gives no usable links. */
+const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
 
 module.exports = {
-  generateToken,
-  generateRefreshToken,
   generateRandomToken,
   hashToken,
 };

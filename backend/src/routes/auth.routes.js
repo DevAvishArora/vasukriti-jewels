@@ -5,13 +5,20 @@ const {
   login,
   getMe,
   refreshToken,
+  logout,
   forgotPassword,
   resetPassword,
   verifyEmail,
   resendVerificationEmail,
 } = require('../controllers/authController');
-const { protect } = require('../middleware/auth.middleware');
-const { loginLimiter, verificationEmailLimiter } = require('../middleware/rateLimit.middleware');
+const { protect, optionalAuth } = require('../middleware/auth.middleware');
+const { assertAcceptablePassword } = require('../utils/passwordPolicy');
+const {
+  loginLimiter,
+  loginAccountLimiter,
+  refreshLimiter,
+  verificationEmailLimiter,
+} = require('../middleware/rateLimit.middleware');
 const { validate } = require('../middleware/validate.middleware');
 const { assertSafeName } = require('../utils/nameRules');
 
@@ -36,10 +43,8 @@ const validateRegister = [
   body('password')
     .isString()
     .withMessage('Password is required')
-    .notEmpty()
-    .withMessage('Password is required')
-    .isLength({ min: 6, max: 128 })
-    .withMessage('Password must be between 6 and 128 characters'),
+    .bail()
+    .custom(assertAcceptablePassword),
   body('phone')
     .optional({ values: 'falsy' })
     .trim()
@@ -75,10 +80,8 @@ const validateResetPassword = [
   body('newPassword')
     .isString()
     .withMessage('New password is required')
-    .notEmpty()
-    .withMessage('New password is required')
-    .isLength({ min: 6, max: 128 })
-    .withMessage('Password must be between 6 and 128 characters'),
+    .bail()
+    .custom(assertAcceptablePassword),
 ];
 
 const validateRefreshToken = [
@@ -88,9 +91,10 @@ const validateRefreshToken = [
 // Routes
 // The per-IP limiters for these routes run in app.js, before the body is parsed
 router.post('/register', validateRegister, validate, register);
-router.post('/login', validateLogin, validate, loginLimiter, login);
+router.post('/login', validateLogin, validate, loginLimiter, loginAccountLimiter, login);
 router.get('/me', protect, getMe);
-router.post('/refresh-token', validateRefreshToken, validate, refreshToken);
+router.post('/refresh-token', refreshLimiter, validateRefreshToken, validate, refreshToken);
+router.post('/logout', optionalAuth, logout);
 router.post('/forgot-password', validateForgotPassword, validate, forgotPassword);
 router.post('/reset-password', validateResetPassword, validate, resetPassword);
 router.get('/verify-email/:token', verifyEmail);

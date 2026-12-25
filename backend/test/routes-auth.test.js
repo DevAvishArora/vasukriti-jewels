@@ -19,7 +19,7 @@ after(stopTestApp);
 beforeEach(() => resetDb());
 
 const signup = (overrides = {}) =>
-  api(app).post('/api/auth/register').send({ fullName: 'Nisha Verma', email: 'nisha@example.com', password: 'Passw0rd!', ...overrides });
+  api(app).post('/api/auth/register').send({ fullName: 'Nisha Verma', email: 'nisha@example.com', password: 'Kesar-Jhumka-26', ...overrides });
 
 describe('register and login', () => {
   it('registers an unverified customer with tokens, then logs in and reads /me', async () => {
@@ -29,7 +29,7 @@ describe('register and login', () => {
     assert.equal(reg.body.data.user.isVerified, false);
     assert.ok(reg.body.data.token && reg.body.data.refreshToken);
 
-    const login = await api(app).post('/api/auth/login').send({ email: 'NISHA@example.com', password: 'Passw0rd!' });
+    const login = await api(app).post('/api/auth/login').send({ email: 'NISHA@example.com', password: 'Kesar-Jhumka-26' });
     assert.equal(login.status, 200);
     const me = await api(app, login.body.data.token).get('/api/auth/me');
     assert.equal(me.status, 200);
@@ -66,7 +66,7 @@ describe('register and login', () => {
 
   it('refuses a deactivated account with 403, and malformed login bodies with 400', async () => {
     const { user } = await createUser({ isActive: false });
-    assert.equal((await api(app).post('/api/auth/login').send({ email: user.email, password: 'Passw0rd!' })).status, 403);
+    assert.equal((await api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26' })).status, 403);
     assert.equal((await api(app).post('/api/auth/login').send({ email: user.email, password: ['x'] })).status, 400);
     assert.equal((await api(app).post('/api/auth/login').send({ email: { $ne: null }, password: 'x' })).status, 400);
   });
@@ -88,12 +88,14 @@ describe('tokens', () => {
   });
 
   it('refuses a refresh for a deleted or deactivated user, and a missing token', async () => {
-    const { user } = await createUser();
-    const refresh = jwt.sign({ id: user._id }, process.env.JWT_REFRESH_SECRET, { expiresIn: '1d' });
-    await User.updateOne({ _id: user._id }, { isActive: false });
-    assert.equal((await api(app).post('/api/auth/refresh-token').send({ refreshToken: refresh })).status, 403);
-    await User.deleteOne({ _id: user._id });
-    assert.equal((await api(app).post('/api/auth/refresh-token').send({ refreshToken: refresh })).status, 401);
+    const inactive = await createUser();
+    await User.updateOne({ _id: inactive.user._id }, { isActive: false });
+    const refresh = (refreshToken) => api(app).post('/api/auth/refresh-token').send({ refreshToken });
+    assert.equal((await refresh(inactive.refreshToken)).status, 403);
+    assert.equal((await refresh(inactive.refreshToken)).status, 401, 'the refused session is over');
+    const deleted = await createUser();
+    await User.deleteOne({ _id: deleted.user._id });
+    assert.equal((await refresh(deleted.refreshToken)).status, 401);
     assert.equal((await api(app).post('/api/auth/refresh-token').send({})).status, 400);
   });
 
@@ -140,7 +142,7 @@ describe('password reset', () => {
     assert.equal((await api(app).post('/api/auth/reset-password').send({ token: 'made-up', newPassword: 'Br4ndNew!' })).status, 400);
     await withResetToken('fresh');
     assert.equal((await api(app).post('/api/auth/reset-password').send({ token: 'fresh', newPassword: '123' })).status, 400);
-    assert.equal((await api(app).post('/api/auth/login').send({ email: user.email, password: 'Passw0rd!' })).status, 200);
+    assert.equal((await api(app).post('/api/auth/login').send({ email: user.email, password: 'Kesar-Jhumka-26' })).status, 200);
   });
 });
 
