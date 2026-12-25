@@ -16,12 +16,24 @@
  *   label_ready       label PDF link saved.
  *   done              manifest PDF link saved.
  *
- * One admin action at a time per order: a lock (Order.shipmentLockUntil, 90 s) is taken in one
- * database operation, so a double click or two admins get "someone is already working on it".
+ * One admin action at a time per order: a lock (a random owner token in Order.shipmentLockOwner
+ * and a 90 s expiry in shipmentLockUntil) is taken in one database operation, so a double click
+ * or two admins get "someone is already working on it". It is renewed before every Shiprocket
+ * step, every write of the action is conditional on its token, and only its owner releases it,
+ * so an action whose lock expired can neither write over nor release another's.
+ *
+ * Cancelling races: before booking the courier and before booking the pickup the order is read
+ * again and must still be shippable (not cancelled or delivered); the write that starts a
+ * shipment requires the order not to be cancelled or delivered; and the admin's cancel is
+ * conditional on the shipment it read and on no action holding the lock (orderController).
  *
  * Refused: cancelled and delivered orders, online orders whose payment is not confirmed
  * (fulfilmentRefusal, the rule the admin's own status changes follow), and orders already marked
  * shipped by hand.
+ *
+ * Courier text is never trusted: scan places, notes, labels and failure reasons are stored with
+ * long numbers (phone numbers) hidden and capped (freeText), and customers see the shop's own
+ * words per status (CUSTOMER_LABEL) and the scan's place, never the courier's activity text.
  *
  * Tracking (webhook and "Refresh tracking") goes through applyTrackingUpdate: it merges the scans
  * into the timeline and moves the order status forward only, along the admin's own transitions
@@ -33,6 +45,7 @@
  * a delivered COD order stays unpaid until the cash is confirmed (COD remittance is not part of
  * this integration; the admin marks it by hand).
  */
+const crypto = require('crypto');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const User = require('../models/User');
@@ -127,11 +140,13 @@ const customerTracking = (order) => {
       trackUrl: s.trackUrl || defaultTrackUrl(s.awb),
       expectedDelivery: s.etd || order.estimatedDelivery || null,
       status: s.status,
-      statusLabel: CUSTOMER_LABEL[s.status] || tidyLabel(s.statusLabel) || null,
+      statusLabel: CUSTOMER_LABEL[s.status] || null,
       deliveredAt: order.deliveredAt || null,
+      // The shop's own words per status and the scan's place (masked again, for older records):
+      // never the courier's activity text, which can name or number the delivery agent
       events: [...(s.timeline || [])]
         .reverse()
-        .map(({ label, location, at }) => ({ label: label || '', location: location || '', at })),
+        .map(({ code, location, at }) => ({ label: CUSTOMER_LABEL[stageOf(code)] || 'Update', location: freeText(location, 120), at })),
     };
   }
   if (order.trackingNumber) {
@@ -155,17 +170,25 @@ const toCustomerOrder = (order) => {
   const tracking = customerTracking(plain);
   delete plain.shipment;
   delete plain.shipmentLockUntil;
+  delete plain.shipmentLockOwner;
   return { ...plain, tracking };
 };
 
-// ---------- Saving ----------
+// ---------- Saving (only by the holder of the shipment lock) ----------
 
 const prefixed = (fields) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined).map(([key, value]) => [`shipment.${key}`, value]));
 
-/** Saves shipment fields (and optional order fields), clearing the last error. */
-const saveShipment = (orderId, fields, { order = {}, unsetOrder = [], push } = {}) =>
-  Order.findOneAndUpdate(
-    { _id: orderId },
+const LOCK_LOST = 'Another action took over this shipment (or it changed meanwhile). Reload the order to see where it stands.';
+
+/**
+ * Saves shipment fields (and optional order fields), clearing the last error. Written only while
+ * `lock` is still this action's: when the lock expired and another action took it, nothing is
+ * written and a 409 stops this action before its next step.
+ * @param {{ token: string }} lock from withShipmentLock
+ */
+const saveShipment = async (orderId, lock, fields, { order = {}, unsetOrder = [], push } = {}) => {
+  const saved = await Order.findOneAndUpdate(
+    { _id: orderId, shipmentLockOwner: lock.token },
     {
       $set: { ...prefixed(fields), ...order },
       $unset: { 'shipment.lastError': 1, ...Object.fromEntries(unsetOrder.map((k) => [k, 1])) },
@@ -174,22 +197,34 @@ const saveShipment = (orderId, fields, { order = {}, unsetOrder = [], push } = {
     },
     { returnDocument: 'after' }
   );
+  if (!saved) throw httpError(409, LOCK_LOST);
+  return saved;
+};
 
-const recordError = (orderId, step, error) =>
+const recordError = (orderId, lock, step, error) =>
   Order.updateOne(
-    { _id: orderId },
+    { _id: orderId, shipmentLockOwner: lock.token },
     { $set: { 'shipment.lastError': { step, message: String(error?.message || 'Something went wrong').slice(0, 300), at: new Date() } } }
   ).catch((saveError) => logger.error(`Shipment error for an order could not be saved: ${saveError.message}`));
 
+const lockFree = (now) => ({ $or: [{ shipmentLockUntil: { $exists: false } }, { shipmentLockUntil: null }, { shipmentLockUntil: { $lt: now } }] });
+
 /**
  * Runs `task` holding the order's shipment lock, so one Shiprocket action runs at a time.
+ *
+ * The lock is a random owner token and an expiry (LOCK_MS), taken in one conditional write. The
+ * task renews it before each Shiprocket step (lock.renew()), every write of the task is
+ * conditional on the token (saveShipment), and it is released only by its owner: an action whose
+ * lock expired and was taken by another cannot write over it or release it.
+ * @param {(order: object, lock: { token: string, renew: () => Promise<object> }) => Promise<any>} task
  * @returns {Promise<any>} what `task` returns
  */
 const withShipmentLock = async (orderId, task) => {
+  const token = crypto.randomBytes(16).toString('hex');
   const now = new Date();
   const locked = await Order.findOneAndUpdate(
-    { _id: orderId, $or: [{ shipmentLockUntil: { $exists: false } }, { shipmentLockUntil: null }, { shipmentLockUntil: { $lt: now } }] },
-    { $set: { shipmentLockUntil: new Date(now.getTime() + LOCK_MS) } },
+    { _id: orderId, ...lockFree(now) },
+    { $set: { shipmentLockUntil: new Date(now.getTime() + LOCK_MS), shipmentLockOwner: token } },
     { returnDocument: 'after' }
   );
   if (!locked) {
@@ -197,10 +232,23 @@ const withShipmentLock = async (orderId, task) => {
     if (!exists) throw httpError(404, 'Order not found');
     throw httpError(409, 'Someone is already working on this shipment. Wait a moment, then reload the order.');
   }
+  const lock = {
+    token,
+    /** Extends the lock and returns the order as it is now; 409 when the lock is no longer ours. */
+    renew: async () => {
+      const current = await Order.findOneAndUpdate(
+        { _id: orderId, shipmentLockOwner: token },
+        { $set: { shipmentLockUntil: new Date(Date.now() + LOCK_MS) } },
+        { returnDocument: 'after' }
+      );
+      if (!current) throw httpError(409, LOCK_LOST);
+      return current;
+    },
+  };
   try {
-    return await task(locked);
+    return await task(locked, lock);
   } finally {
-    await Order.updateOne({ _id: orderId }, { $unset: { shipmentLockUntil: 1 } }).catch(() => {});
+    await Order.updateOne({ _id: orderId, shipmentLockOwner: token }, { $unset: { shipmentLockUntil: 1, shipmentLockOwner: 1 } }).catch(() => {});
   }
 };
 
@@ -325,10 +373,24 @@ const adhocOrderPayload = async (order, reference) => {
   };
 };
 
+/**
+ * Renews the lock and checks the order may still be shipped: run before every Shiprocket step,
+ * so an order cancelled (or delivered) meanwhile never gets a courier or a pickup booked.
+ * @returns {Promise<object>} the order as it is now
+ */
+const stillShippable = async (lock) => {
+  const current = await lock.renew();
+  const refusal = shipmentRefusal(current);
+  if (refusal) throw httpError(409, refusal);
+  if (!hasActiveShipment(current)) throw httpError(409, LOCK_LOST);
+  return current;
+};
+
 /** Step "creating": the Shiprocket order and shipment. */
-const createOnShiprocket = async (order) => {
+const createOnShiprocket = async (order, lock) => {
   try {
-    const payload = await adhocOrderPayload(order, order.shipment.reference);
+    const current = await stillShippable(lock);
+    const payload = await adhocOrderPayload(current, current.shipment.reference);
     const created = await sr.createAdhocOrder(payload);
     const fields = { srOrderId: created.orderId, shipmentId: created.shipmentId, step: 'created' };
     const extra = {};
@@ -344,9 +406,9 @@ const createOnShiprocket = async (order) => {
       });
       Object.assign(extra, { trackingNumber: created.awb, ...(created.courierName ? { courier: created.courierName } : {}) });
     }
-    return await saveShipment(order._id, fields, { order: extra });
+    return await saveShipment(order._id, lock, fields, { order: extra });
   } catch (error) {
-    await recordError(order._id, 'create', error);
+    await recordError(order._id, lock, 'create', error);
     throw error;
   }
 };
@@ -357,15 +419,17 @@ const createOnShiprocket = async (order) => {
  * @returns {Promise<object>} the order
  */
 const startShipment = async (orderId) =>
-  withShipmentLock(orderId, async (order) => {
+  withShipmentLock(orderId, async (order, lock) => {
     ensureConfigured();
     const refusal = shipmentRefusal(order);
     if (refusal) throw httpError(409, refusal);
     let current = order;
     if (!hasActiveShipment(order)) {
       const attempt = order.shipment ? (order.shipment.attempt || 1) + 1 : 1;
+      // Conditional on the lock and on the order still being shippable: a cancel that won the
+      // race leaves no shipment behind
       current = await Order.findOneAndUpdate(
-        { _id: order._id },
+        { _id: order._id, shipmentLockOwner: lock.token, orderStatus: { $nin: ['cancelled', 'delivered'] } },
         {
           $set: {
             shipment: {
@@ -382,8 +446,9 @@ const startShipment = async (orderId) =>
         },
         { returnDocument: 'after' }
       );
+      if (!current) throw httpError(409, LOCK_LOST);
     }
-    if (current.shipment.step === 'creating') current = await createOnShiprocket(current);
+    if (current.shipment.step === 'creating') current = await createOnShiprocket(current, lock);
     return current;
   });
 
@@ -420,11 +485,13 @@ const courierOptions = async (order) => {
 };
 
 /** Step "created" → "awb_assigned": books the courier, once. */
-const assignStep = async (order, courierId) => {
+const assignStep = async (order, lock, courierId) => {
   const s = order.shipment;
   try {
     let chosen = Number(courierId) || null;
     if (!chosen) chosen = (await courierOptions(order)).defaultCourierId;
+    // Booking charges the wallet: only for an order that is still to be shipped, under our lock
+    await stillShippable(lock);
     let result;
     try {
       result = await sr.assignAwb({ shipmentId: s.shipmentId, courierId: chosen });
@@ -440,6 +507,7 @@ const assignStep = async (order, courierId) => {
     const now = new Date();
     return await saveShipment(
       order._id,
+      lock,
       {
         awb: result.awb,
         courierId: result.courierId || chosen,
@@ -458,49 +526,52 @@ const assignStep = async (order, courierId) => {
       }
     );
   } catch (error) {
-    await recordError(order._id, 'awb', error);
+    await recordError(order._id, lock, 'awb', error);
     throw error;
   }
 };
 
 /** Step "awb_assigned" → "pickup_requested": books the pickup; the order becomes 'processing'. */
-const pickupStep = async (order) => {
+const pickupStep = async (order, lock) => {
   try {
+    await stillShippable(lock);
     const { pickupScheduledAt } = await sr.requestPickup(order.shipment.shipmentId);
     const when = parseShiprocketDate(pickupScheduledAt);
-    const saved = await saveShipment(order._id, { step: 'pickup_requested', ...(when ? { pickupScheduledAt: when } : {}) });
+    const saved = await saveShipment(order._id, lock, { step: 'pickup_requested', ...(when ? { pickupScheduledAt: when } : {}) });
     const move = orderMove(saved, 'processing', `Shiprocket pickup booked${saved.shipment.courierName ? ` with ${saved.shipment.courierName}` : ''}`);
     if (!move) return saved;
     const moved = await Order.findOneAndUpdate(
-      { _id: saved._id, orderStatus: saved.orderStatus, paymentStatus: saved.paymentStatus },
+      { _id: saved._id, shipmentLockOwner: lock.token, orderStatus: saved.orderStatus, paymentStatus: saved.paymentStatus },
       { $set: move.set, $push: { statusHistory: { $each: move.history } } },
       { returnDocument: 'after' }
     );
     return moved || (await Order.findById(saved._id));
   } catch (error) {
-    await recordError(order._id, 'pickup', error);
+    await recordError(order._id, lock, 'pickup', error);
     throw error;
   }
 };
 
 /** Step "pickup_requested" → "label_ready". */
-const labelStep = async (order) => {
+const labelStep = async (order, lock) => {
   try {
+    await lock.renew();
     const labelUrl = await sr.generateLabel(order.shipment.shipmentId);
-    return await saveShipment(order._id, { labelUrl, step: 'label_ready' });
+    return await saveShipment(order._id, lock, { labelUrl, step: 'label_ready' });
   } catch (error) {
-    await recordError(order._id, 'label', error);
+    await recordError(order._id, lock, 'label', error);
     throw error;
   }
 };
 
 /** Step "label_ready" → "done". */
-const manifestStep = async (order) => {
+const manifestStep = async (order, lock) => {
   try {
+    await lock.renew();
     const manifestUrl = await sr.generateManifest(order.shipment.shipmentId, order.shipment.srOrderId);
-    return await saveShipment(order._id, { manifestUrl, step: 'done' });
+    return await saveShipment(order._id, lock, { manifestUrl, step: 'done' });
   } catch (error) {
-    await recordError(order._id, 'manifest', error);
+    await recordError(order._id, lock, 'manifest', error);
     throw error;
   }
 };
@@ -511,17 +582,17 @@ const manifestStep = async (order) => {
  * @returns {Promise<object>} the order
  */
 const continueShipment = async (orderId, { courierId } = {}) =>
-  withShipmentLock(orderId, async (order) => {
+  withShipmentLock(orderId, async (order, lock) => {
     ensureConfigured();
     if (!hasActiveShipment(order)) throw httpError(409, 'Create the shipment first.');
     const refusal = shipmentRefusal(order);
     if (refusal) throw httpError(409, refusal);
     let current = order;
-    if (current.shipment.step === 'creating') current = await createOnShiprocket(current);
-    if (current.shipment.step === 'created') current = await assignStep(current, courierId);
-    if (current.shipment.step === 'awb_assigned') current = await pickupStep(current);
-    if (current.shipment.step === 'pickup_requested') current = await labelStep(current);
-    if (current.shipment.step === 'label_ready') current = await manifestStep(current);
+    if (current.shipment.step === 'creating') current = await createOnShiprocket(current, lock);
+    if (current.shipment.step === 'created') current = await assignStep(current, lock, courierId);
+    if (current.shipment.step === 'awb_assigned') current = await pickupStep(current, lock);
+    if (current.shipment.step === 'pickup_requested') current = await labelStep(current, lock);
+    if (current.shipment.step === 'label_ready') current = await manifestStep(current, lock);
     return current;
   });
 
@@ -531,7 +602,7 @@ const continueShipment = async (orderId, { courierId } = {}) =>
  * @returns {Promise<object>} the order
  */
 const cancelShipment = async (orderId) =>
-  withShipmentLock(orderId, async (order) => {
+  withShipmentLock(orderId, async (order, lock) => {
     if (!hasActiveShipment(order)) return order;
     const s = order.shipment;
     if (!BEFORE_PICKUP_STAGES.has(s.status)) {
@@ -542,15 +613,17 @@ const cancelShipment = async (orderId) =>
         throw httpError(503, 'Shiprocket is not set up on the server, so the shipment cannot be cancelled from here. Cancel it in the Shiprocket panel first.');
       }
       try {
+        await lock.renew();
         await sr.cancelOrder(s.srOrderId);
       } catch (error) {
-        await recordError(order._id, 'cancel', error);
+        await recordError(order._id, lock, 'cancel', error);
         throw error;
       }
     }
     const now = new Date();
     return saveShipment(
       order._id,
+      lock,
       { status: 'cancelled', statusCode: 8, statusLabel: 'Cancelled', statusAt: now, cancelledAt: now },
       { unsetOrder: ['trackingNumber', 'courier', 'estimatedDelivery', 'shipment.attention'], push: { code: 8, label: 'Shipment cancelled', location: '', activity: '', at: now } }
     );
@@ -586,6 +659,11 @@ const autoShipOnConfirm = async (orderId) => {
 const clean = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 /** Courier notes can carry the delivery agent's phone number: numbers of 8+ digits are hidden. */
 const maskNumbers = (text) => text.replace(/\+?\d[\d\s-]{7,}\d/g, '…');
+/**
+ * Courier free text (scan location and activity, labels, failure reasons, courier name) as it may
+ * be stored or shown: whitespace tidied, long numbers (phone numbers) hidden, then capped.
+ */
+const freeText = (value, max) => (typeof value === 'string' ? maskNumbers(value.replace(/\s+/g, ' ').trim()).slice(0, max) : '');
 
 /** Scans as timeline events: only those Shiprocket maps to a status (NA scans are courier notes). */
 const scansToEvents = (scans) =>
@@ -596,9 +674,10 @@ const scansToEvents = (scans) =>
       if (!Number.isInteger(code) || code <= 0 || !at) return null;
       return {
         code,
-        label: tidyLabel(scan['sr-status-label']) || tidyLabel(scan.activity) || 'Update',
-        location: clean(scan.location, 120),
-        activity: maskNumbers(clean(scan.activity, 160)),
+        // Shiprocket's status label, or the shop's own words: never the courier's free text
+        label: freeText(tidyLabel(scan['sr-status-label']), 80) || CUSTOMER_LABEL[stageOf(code)] || 'Update',
+        location: freeText(scan.location, 120),
+        activity: freeText(scan.activity, 160),
         at,
       };
     })
@@ -608,14 +687,14 @@ const scansToEvents = (scans) =>
 const updateFromWebhook = (body) => ({
   awb: clean(String(body.awb ?? ''), 40),
   code: Number(body.shipment_status_id) || null,
-  label: body.shipment_status,
-  courierName: clean(body.courier_name, 80) || null,
+  label: freeText(body.shipment_status, 80),
+  courierName: freeText(body.courier_name, 80) || null,
   etd: parseShiprocketDate(body.etd),
   deliveredAt: parseShiprocketDate(body.delivered_date),
   at: parseShiprocketDate(body.date) || parseShiprocketDate(body.current_timestamp) || new Date(),
   scans: body.scans,
-  undeliveredReason: clean(body.undelivered_reason, 120),
-  pickupReason: clean(body.pickup_exception_reason, 120),
+  undeliveredReason: freeText(body.undelivered_reason, 120),
+  pickupReason: freeText(body.pickup_exception_reason, 120),
   trackUrl: null,
 });
 
@@ -629,8 +708,8 @@ const updateFromTracking = (awb, data) => {
   return {
     awb,
     code,
-    label: labelScan?.['sr-status-label'] || track.current_status,
-    courierName: clean(track.courier_name, 80) || null,
+    label: freeText(labelScan?.['sr-status-label'] || track.current_status, 80),
+    courierName: freeText(track.courier_name, 80) || null,
     etd: parseShiprocketDate(data.etd) || parseShiprocketDate(track.edd),
     deliveredAt: parseShiprocketDate(track.delivered_date),
     at: latest || new Date(),
@@ -657,7 +736,7 @@ const applyTrackingUpdate = async (orderId, update) => {
     const known = new Map((s.timeline || []).map((e) => [eventKey(e), e.toObject ? e.toObject() : e]));
     const incoming = scansToEvents(update.scans);
     if (incoming.length === 0 && update.code) {
-      incoming.push({ code: update.code, label: tidyLabel(update.label) || 'Update', location: '', activity: '', at: update.at });
+      incoming.push({ code: update.code, label: tidyLabel(update.label) || CUSTOMER_LABEL[stageOf(update.code)] || 'Update', location: '', activity: '', at: update.at });
     }
     for (const event of incoming) if (!known.has(eventKey(event))) known.set(eventKey(event), event);
     const timeline = [...known.values()].sort((a, b) => new Date(a.at) - new Date(b.at)).slice(-MAX_TIMELINE);

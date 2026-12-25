@@ -476,6 +476,94 @@ describe('tracking webhook', () => {
   });
 });
 
+describe('courier free text', () => {
+  it('customers get the shop\'s own words per status; phone numbers are hidden in every stored field', async () => {
+    const { order } = await placeCodOrder();
+    const shipped = await shipAll(order._id);
+    const awb = shipped.shipment.awb;
+    await webhook({
+      ...trackingEvent(awb, 17, 'OUT FOR DELIVERY', '2026-12-28 08:00:00', { undelivered_reason: 'Call 98290 12345 first', courier_name: 'Delhivery 9829012345' }),
+      scans: [
+        // No Shiprocket label: the courier's own text is all there is
+        { date: '2026-12-28 08:00:00', status: 'OFD', activity: 'Out with Ramesh, mobile 9829012345', location: 'Jaipur hub, agent +91 98290 12345', 'sr-status': 17 },
+      ],
+    });
+    const saved = await Order.findById(order._id);
+    const stored = JSON.stringify(saved.shipment);
+    assert.ok(!/98290\s?12345|9829012345/.test(stored), 'no phone number stored anywhere in the shipment');
+    const event = saved.shipment.timeline.at(-1);
+    assert.equal(event.label, 'Out for delivery', 'the label is the shop\'s words, not the courier text');
+    assert.ok(event.location.length <= 120 && event.activity.length <= 160);
+
+    const seen = (await api(app, customer.token).get(`/api/orders/${order._id}`)).body.data.order.tracking;
+    assert.deepEqual(seen.events[0], { label: 'Out for delivery', location: event.location, at: seen.events[0].at });
+    assert.ok(!JSON.stringify(seen).includes('Ramesh'), 'the courier activity text never reaches the customer');
+  });
+});
+
+describe('the shipment lock and cancelling during a shipment', () => {
+  it('a cancel while the courier is being booked is refused; after it, the cancel cancels the shipment and the order', async () => {
+    const { order } = await placeCodOrder();
+    await api(app, staff.token).post(`/api/shipping/orders/${order._id}/shipment`).send({});
+    let duringBooking;
+    fake.before('serviceability', async () => {
+      duringBooking = await api(app, admin.token).put(`/api/orders/${order._id}/status`).send({ status: 'cancelled' });
+    });
+    const booked = await api(app, staff.token).post(`/api/shipping/orders/${order._id}/shipment/continue`).send({});
+    assert.equal(booked.status, 200);
+    assert.equal(duringBooking.status, 409, 'the cancel could not slip in while the shipment action held the order');
+    assert.equal((await Order.findById(order._id)).orderStatus, 'processing');
+
+    const cancel = await api(app, admin.token).put(`/api/orders/${order._id}/status`).send({ status: 'cancelled' });
+    assert.equal(cancel.status, 200, JSON.stringify(cancel.body));
+    const saved = await Order.findById(order._id);
+    assert.equal(saved.orderStatus, 'cancelled');
+    assert.equal(saved.shipment.status, 'cancelled');
+    assert.equal(fake.callsTo('cancel').length, 1, 'the booked courier was cancelled at Shiprocket');
+  });
+
+  it('an order cancelled after the lock was lost never gets a courier booked, and the other holder keeps its lock', async () => {
+    const { order } = await placeCodOrder();
+    await api(app, staff.token).post(`/api/shipping/orders/${order._id}/shipment`).send({});
+    // While the courier list is read, the lock expires and another action takes it and the order
+    // is cancelled (as a cancel landing after the expiry would)
+    fake.before('serviceability', async () => {
+      await Order.updateOne(
+        { _id: order._id },
+        { $set: { shipmentLockOwner: 'someone-else', shipmentLockUntil: new Date(Date.now() + 60000), orderStatus: 'cancelled' } }
+      );
+    });
+    const res = await api(app, staff.token).post(`/api/shipping/orders/${order._id}/shipment/continue`).send({});
+    assert.equal(res.status, 409);
+    assert.equal(fake.callsTo('assign').length, 0, 'no courier booked for a cancelled order');
+    const saved = await Order.findById(order._id).select('+shipmentLockOwner');
+    assert.equal(saved.shipmentLockOwner, 'someone-else', 'released only by its owner');
+    assert.equal(saved.shipment.lastError?.message, undefined, 'nothing written without the lock');
+  });
+
+  it('an order cancelled while the lock is held by an expired action: the shipment flow re-checks before the pickup', async () => {
+    const { order } = await placeCodOrder();
+    await api(app, staff.token).post(`/api/shipping/orders/${order._id}/shipment`).send({});
+    fake.before('assign', async () => {
+      // The order is cancelled by hand in the database while the courier is booked
+      await Order.updateOne({ _id: order._id }, { $set: { orderStatus: 'cancelled' } });
+    });
+    const res = await api(app, staff.token).post(`/api/shipping/orders/${order._id}/shipment/continue`).send({});
+    assert.equal(res.status, 409);
+    assert.match(res.body.message, /cancelled/);
+    assert.equal(fake.callsTo('pickup').length, 0, 'no pickup booked for a cancelled order');
+  });
+
+  it('a lock that has expired is taken over, and the old holder can no longer write', async () => {
+    const { order } = await placeCodOrder();
+    await Order.updateOne({ _id: order._id }, { $set: { shipmentLockOwner: 'stale', shipmentLockUntil: new Date(Date.now() - 1000) } });
+    const started = await api(app, staff.token).post(`/api/shipping/orders/${order._id}/shipment`).send({});
+    assert.equal(started.status, 201);
+    const saved = await Order.findById(order._id).select('+shipmentLockOwner +shipmentLockUntil');
+    assert.equal(saved.shipmentLockOwner, undefined, 'released by the action that took it');
+  });
+});
+
 describe('Refresh tracking and sync', () => {
   it('reads the tracking API and applies it like a webhook; says so when there are no scans yet', async () => {
     const { order } = await placeCodOrder();
@@ -577,7 +665,7 @@ describe('what customers see', () => {
       assert.equal(seen.tracking.courierName, 'Delhivery Surface');
       assert.equal(seen.tracking.statusLabel, 'Picked up by the courier');
       assert.match(seen.tracking.trackUrl, /^https:\/\/shiprocket\.co\/tracking\//);
-      assert.equal(seen.tracking.events[0].label, 'Picked up');
+      assert.equal(seen.tracking.events[0].label, 'Picked up by the courier');
       assert.deepEqual(Object.keys(seen.tracking.events[0]).sort(), ['at', 'label', 'location']);
     }
     const panel = await api(app, admin.token).get(`/api/orders/${order._id}`);

@@ -633,6 +633,24 @@ const updateOrderStatus = async (req, res, next) => {
       }
     }
 
+    // A cancel must not cross a shipment being booked: the write below is conditional on the
+    // shipment as read here (none, or this version and status) and on no shipment action holding
+    // the order's lock; an action that starts after it is refused by the cancelled status
+    let shipmentGuard = {};
+    if (status === 'cancelled') {
+      const latest = await Order.findById(order._id).select('shipment.version shipment.status');
+      if (latest?.shipment && !['cancelled', 'rto_delivered'].includes(latest.shipment.status)) {
+        return res.status(409).json({ success: false, message: 'A shipment was just booked for this order. Reload it and try again.' });
+      }
+      const lockFreeAt = new Date();
+      shipmentGuard = {
+        ...(latest?.shipment
+          ? { 'shipment.version': latest.shipment.version, 'shipment.status': latest.shipment.status }
+          : { shipment: { $exists: false } }),
+        $or: [{ shipmentLockUntil: { $exists: false } }, { shipmentLockUntil: null }, { shipmentLockUntil: { $lt: lockFreeAt } }],
+      };
+    }
+
     const now = new Date();
     const set = { orderStatus: status };
     if (status === 'delivered') {
@@ -648,7 +666,7 @@ const updateOrderStatus = async (req, res, next) => {
     // so a double-clicked cancel restores the stock once
     // Also conditional on the payment status read above, so the paid check cannot go stale
     const updated = await Order.findOneAndUpdate(
-      { _id: order._id, orderStatus: from, paymentStatus: order.paymentStatus },
+      { _id: order._id, orderStatus: from, paymentStatus: order.paymentStatus, ...shipmentGuard },
       {
         $set: set,
         $push: {

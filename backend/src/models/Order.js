@@ -278,6 +278,11 @@ const orderSchema = new mongoose.Schema(
       type: Date,
       select: false,
     },
+    // The random token of the action holding that lock: only its holder writes or releases it
+    shipmentLockOwner: {
+      type: String,
+      select: false,
+    },
     deliveredAt: Date,
     cancelledAt: Date,
     cancellationReason: String,

@@ -50,6 +50,7 @@ const createFakeShiprocket = (options = {}) => {
   };
   const calls = [];
   const failures = [];
+  const hooks = [];
 
   const operationOf = (method, path) => {
     if (path === '/auth/login') return 'login';
@@ -192,6 +193,8 @@ const createFakeShiprocket = (options = {}) => {
     const auth = init.headers?.Authorization;
     const operation = operationOf(method, path);
     calls.push({ operation, method, path, query: Object.fromEntries(parsed.searchParams), body, auth });
+    const hook = hooks.findIndex((h) => h.operation === operation);
+    if (hook !== -1) await hooks.splice(hook, 1)[0].run();
 
     const failure = takeFailure(operation);
     if (failure === 'network') throw Object.assign(new Error('fetch failed'), { name: 'TypeError' });
@@ -215,6 +218,8 @@ const createFakeShiprocket = (options = {}) => {
     state,
     credentials,
     fail,
+    /** Runs `run` (awaited) when the next call to `operation` arrives, before it is answered. */
+    before: (operation, run) => hooks.push({ operation, run }),
     /** Every token stops working (Shiprocket's expiry or a password change). */
     expireTokens: () => state.tokens.clear(),
     /** The tracking the fake answers for an AWB (a GET /courier/track/awb tracking_data). */
@@ -223,6 +228,7 @@ const createFakeShiprocket = (options = {}) => {
     reset: () => {
       calls.length = 0;
       failures.length = 0;
+      hooks.length = 0;
     },
   };
 };
