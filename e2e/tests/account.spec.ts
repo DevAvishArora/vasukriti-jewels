@@ -22,7 +22,8 @@ test.describe('profile', () => {
     await expect(toast(page, /updated/i)).toBeVisible();
     const me = await api.as(session.token).get('/auth/me');
     expect(me.body.data.user.fullName).toBe('Meera Iyer');
-    expect(me.body.data.user.phone).toBe('9123456780');
+    // Stored as E.164 (the field shows India, +91, by default)
+    expect(me.body.data.user.phone).toBe('+919123456780');
     await page.reload();
     await expect(page.getByLabel(/full name/i)).toHaveValue('Meera Iyer');
   });
@@ -154,7 +155,7 @@ test.describe('addresses', () => {
     await page.getByLabel('State').fill('Rajasthan');
     await page.getByLabel('Pincode').fill('0123');
     await page.getByRole('button', { name: 'Add Address' }).click();
-    await expect(page.getByText('Please provide a valid 10-digit phone number')).toBeVisible();
+    await expect(page.getByText('Please enter a valid 10-digit mobile number')).toBeVisible();
     await expect(page.getByText('Please provide a valid 6-digit pincode')).toBeVisible();
   });
 
@@ -177,23 +178,29 @@ test.describe('addresses', () => {
 });
 
 test.describe('account pages', () => {
-  test('the account page links to every section', async ({ page, isMobile }) => {
+  test('the account page links to every section', async ({ page }) => {
     await page.goto('/account');
     await expect(page).toHaveURL(/\/account\/profile$/);
-    if (isMobile) await page.getByRole('button', { name: 'Account menu' }).click();
+    const nav = page.getByRole('navigation', { name: 'My account' });
     for (const name of [/orders/i, /addresses/i, /profile/i, /password/i, /wishlist/i]) {
-      await expect(page.getByRole('link', { name }).first()).toBeVisible();
+      await expect(nav.getByRole('link', { name })).toBeVisible();
     }
   });
 
-  test('on a phone the account menu button does not cover the bottom bar', async ({ page, isMobile }) => {
+  test('on a phone the sections are a row of tabs under the title, nothing floats over the page', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'phone layout');
     await page.goto('/account/profile');
-    const menu = await page.getByRole('button', { name: 'Account menu' }).boundingBox();
-    const tab = await page.getByRole('navigation').getByRole('link', { name: 'Account', exact: true }).boundingBox();
-    expect(menu && tab).toBeTruthy();
-    const overlaps = menu!.x < tab!.x + tab!.width && tab!.x < menu!.x + menu!.width && menu!.y < tab!.y + tab!.height && tab!.y < menu!.y + menu!.height;
-    expect(overlaps).toBe(false);
+    const nav = page.getByRole('navigation', { name: 'My account' });
+    await expect(nav.getByRole('link', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');
+    // In the page flow, under the title, above the content
+    const title = await page.getByRole('heading', { level: 1, name: 'My Account' }).boundingBox();
+    const tabs = await nav.boundingBox();
+    expect(tabs!.y).toBeGreaterThan(title!.y);
+    expect(await nav.evaluate((el) => getComputedStyle(el).position)).toBe('static');
+    // Every tab is a full-size target
+    for (const link of await nav.getByRole('link').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await nav.getByRole('link', { name: 'Addresses' }).click();
+    await expect(page).toHaveURL(/\/account\/addresses$/);
   });
 
   test('orders list is empty for a new customer, with a way to shop', async ({ page }) => {

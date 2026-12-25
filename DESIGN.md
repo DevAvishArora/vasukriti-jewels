@@ -224,7 +224,7 @@ All three are self-hosted Latin subsets with `font-display: swap` and none is pr
 
 ## Layout
 
-The page is a 1440px container with 16px gutters on a phone, 24px from 640px and 64px from 1024px. Headers and section headings are centred; the desktop header is a three-column grid (search field left, the wordmark centred with JEWELS under it, account, wishlist and bag right) over a Cinzel navigation row set between two rule hairlines. On a phone the header is a 60px sticky bar (menu, wordmark, search and bag) on 95% ivory with a light blur, and a 64px bottom bar (home, shop, account) sits on the same translucent ivory with a gold top hairline, clear of the safe area and hidden on checkout.
+The page is a 1440px container with 16px gutters on a phone, 24px from 640px and 64px from 1024px. Headers and section headings are centred; the desktop header is a three-column grid (search field left, the wordmark centred with JEWELS under it, account, wishlist and bag right) over a Cinzel navigation row set between two rule hairlines. On a phone the header is a 60px sticky bar (menu, wordmark, search and bag) on 95% ivory with a light blur, and a 64px bottom bar (home, shop, account) sits on the same translucent ivory with a gold top hairline, clear of the safe area and hidden on checkout. On a product page and the bag an action bar of the same height and material takes its place (see "Phone action bars"). The promo bar is one line on a phone: its lines sit in a snap strip that moves on every 6 seconds (never with reduced motion) instead of wrapping to three lines.
 
 Emerald rooms come in two kinds. A framed panel (the hero, the thank-you card, the auth card's side panel, the occasion tiles) is inset from the viewport edge (the hero 10px on a phone, 64px on a desktop) and carries an inset gold hairline frame 16px inside its edge. A band (the testimonials, the footer, the promo bar, the phone menu's header) runs the full width with no frame. The hero is a two-column room on a desktop (copy left, the arch triptych right, the centre arch taller and in front) and stacks on a phone with the arches above centred copy and a full-width gold CTA.
 
@@ -293,6 +293,18 @@ Tracked Cinzel capitals in a square box: engraved, quiet and confident.
 
 ### Toasts and Overlays
 Toasts are square paper boxes with a 1px gold border, jade-900 text, a Playfair 500 title and muted description. Sheet and dialog overlays are emerald at 55% with a 2px blur; their close button is a 40px round target with a thin 20px cross.
+
+### Added to your bag
+The answer to every Add to bag: a paper panel with a gold border and the floating shadow, the piece in a small arch, "Added to your bag" in Playfair with a check, the quantity and price, the bag's pieces and subtotal, the distance to free shipping in gilt-700, and two small buttons (emerald outline "View bag", which opens the drawer, and emerald "Checkout"). It never takes focus or dims the page and stays until closed, Escape, the bag opened or a page change. On a phone it sits above the bottom bar; on a desktop at the right under the header's icons. It rises 12px into place (320ms), still with reduced motion.
+
+### Phone action bars
+Below 1024px the product page and the bag replace the bottom bar with an action bar: 64px, translucent ivory with a gold top hairline, the price (or total) in Playfair 600 with a muted line under it at the left, and one emerald button at the right, not full width. The page's own button for the same action is hidden at those widths, so there is one button and it is always within the thumb's reach.
+
+### Photo viewer
+Full screen on jade-950 (a portal outside the page): the photo fits the screen with object-contain, the product name in Playfair at the top left with the count and a 44px round gold-outline Close, and round gold-outline buttons (previous, zoom out, zoom in, next) at the foot with a one-line hint in jade-200. The page behind does not scroll. Click, wheel, double-tap and pinch zoom up to 4x around the pointer; drag pans within the photo; swipe changes photo.
+
+### Phone field
+A field split by a hairline: the country button (ISO code in muted Cinzel, the calling code, a chevron) and the number. The country list is a paper panel with a search field (a combobox) over a listbox of countries, India and the usual diaspora countries first. A muted line under the field says why the number is asked for.
 
 ### Section Heading (signature)
 A centred Playfair title with the gold hairline-diamond-hairline ornament 16px beneath it. It may align left inside a two-column section (the brand story). It carries no label above the title.
