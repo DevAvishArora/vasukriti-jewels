@@ -22,6 +22,8 @@ process.env.EMAIL_USER = 'dummy-mail-user@example.com';
 process.env.EMAIL_PASS = 'dummy-mail-password';
 delete process.env.EMAIL_FROM;
 delete process.env.GOOGLE_CLIENT_ID;
+// The address help services (PIN code, current location) never reach the internet in tests
+process.env.LOCATION_LOOKUP = 'off';
 delete process.env.AUTO_VERIFY_EMAIL;
 delete process.env.MONGODB_URI;
 

@@ -3,14 +3,16 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { loaderFor } from '@/lib/image-loader';
-import { m, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Expand, X, Rotate3d, Images } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Expand, Rotate3d, Images } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { canShow3D, textureUrl } from '@/components/emerald/three/texture-url';
 import { SceneBoundary } from '@/components/emerald/three/scene-boundary';
 
 // three.js loads only when the shopper asks to turn the piece
 const ArchScene = dynamic(() => import('@/components/emerald/three/arch-scene'), { ssr: false });
+// The full-screen viewer loads when it is first opened (or when the pointer nears the photo)
+const loadViewer = () => import('@/components/client/product/image-viewer');
+const ImageViewer = dynamic(() => loadViewer().then((mod) => mod.ImageViewer), { ssr: false });
 
 interface ProductImageGalleryProps {
   readonly images: string[];
@@ -22,21 +24,23 @@ const roundButton =
   'flex h-11 w-11 items-center justify-center rounded-full bg-ivory/95 text-jade-800 shadow-[0_8px_20px_-12px_rgb(6_28_21/0.7)] transition-[opacity,background-color] hover:bg-paper';
 
 /**
- * The product's photographs (Emerald Darbar): the current one in a tall mehrab arch with a gold
- * hairline, arched thumbnails under it, an enlarged view, and, on devices that can draw it,
- * "Turn in 3D": the same photographs set in a gilded 3D arch the shopper turns by dragging or
- * with the arrow keys (the front shows the first photo, the back the second). The photographs
+ * The product's photographs (Emerald Darbar): a tall mehrab arch with a gold hairline, arched
+ * thumbnails under it, and, on devices that can draw it, "Turn in 3D" (the same photographs in
+ * a gilded 3D arch). The photos sit side by side in a track that a finger swipes through (it
+ * snaps to each photo; the arrows and thumbnails move it too). Tapping a photo, or "Zoom image",
+ * opens it full screen (image-viewer.tsx) with pinch, double-tap and wheel zoom. The photographs
  * are never altered, so the piece looks as it does in the photo.
  */
 export function ProductImageGallery({ images, productName }: ProductImageGalleryProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isZoomed, setIsZoomed] = useState(false);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const [can3D, setCan3D] = useState(false);
   const [turning, setTurning] = useState(false);
   const [ready3D, setReady3D] = useState(false);
-  const closeZoomRef = useRef<HTMLButtonElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const turn = useRef(0);
   const drag = useRef<{ x: number; start: number } | null>(null);
+  const count = images.length;
 
   // Offered only where it can run well (and never with reduced motion): decided after mount
   useEffect(() => {
@@ -44,19 +48,23 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
     return () => cancelAnimationFrame(id);
   }, [images.length]);
 
-  // The zoom view is a modal: Escape closes it and focus moves into it
-  useEffect(() => {
-    if (!isZoomed) return;
-    closeZoomRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsZoomed(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isZoomed]);
+  /** Moves the track to a photo (instantly for a visitor who asks for reduced motion). */
+  const show = (index: number) => {
+    const next = (index + count) % count;
+    setCurrentIndex(next);
+    const track = trackRef.current;
+    if (!track) return;
+    const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    track.scrollTo({ left: next * track.clientWidth, behavior: still ? 'auto' : 'smooth' });
+  };
 
-  const goToPrevious = () => setCurrentIndex((prev) => (prev === 0 ? images.length - 1 : prev - 1));
-  const goToNext = () => setCurrentIndex((prev) => (prev === images.length - 1 ? 0 : prev + 1));
+  // A swipe moves the track: the photo it settles on becomes the current one
+  const onTrackScroll = () => {
+    const track = trackRef.current;
+    if (!track || track.clientWidth === 0) return;
+    const index = Math.round(track.scrollLeft / track.clientWidth);
+    if (index !== currentIndex && index >= 0 && index < count) setCurrentIndex(index);
+  };
 
   const stop3D = () => {
     setTurning(false);
@@ -64,34 +72,60 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
     turn.current = 0;
   };
 
+  const openViewer = () => {
+    if (!turning) setViewerOpen(true);
+  };
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <div className="sf-arch-frame relative mx-auto aspect-[4/5] w-full max-w-[560px] bg-ivory">
-        <div className="group sf-arch relative h-full w-full bg-ivory-deep">
-          {/* initial={false}: the first image is painted as the server sent it (it is the page's
-              largest image); only a change of image fades */}
-          <AnimatePresence mode="wait" initial={false}>
-            <m.div
-              key={currentIndex}
-              initial={{ opacity: 0, scale: 1.02 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-              className={`relative h-full w-full transition-opacity duration-700 ${turning && ready3D ? 'opacity-0' : ''}`}
-            >
-              <Image
-                src={images[currentIndex] || '/placeholder-product.jpg'}
-                loader={loaderFor(images[currentIndex])}
-                alt={`${productName} - Image ${currentIndex + 1}`}
-                fill
-                className="object-cover"
-                // Full width on phones, about half of the page from the two-column layout up
-                sizes="(max-width: 1023px) 92vw, 560px"
-                preload={currentIndex === 0}
-                fetchPriority={currentIndex === 0 ? 'high' : undefined}
-              />
-            </m.div>
-          </AnimatePresence>
+        <div className="group sf-arch relative h-full w-full bg-ivory-deep" onPointerEnter={() => void loadViewer()}>
+          <div
+            ref={trackRef}
+            onScroll={onTrackScroll}
+            // A scrolling region a keyboard can reach: the arrow keys move between photos
+            tabIndex={0}
+            role="region"
+            aria-label={`Photos of ${productName}: use the arrow keys or swipe`}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowRight') {
+                event.preventDefault();
+                show(currentIndex + 1);
+              } else if (event.key === 'ArrowLeft') {
+                event.preventDefault();
+                show(currentIndex - 1);
+              } else if (event.key === 'Enter') {
+                event.preventDefault();
+                openViewer();
+              }
+            }}
+            className={`flex h-full w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden transition-opacity duration-700 ${turning && ready3D ? 'opacity-0' : ''}`}
+            data-testid="gallery-track"
+          >
+            {images.map((url, index) => (
+              <div
+                key={`${url}-${index}`}
+                className="relative h-full w-full shrink-0 snap-center cursor-zoom-in"
+                // Pointer only: keyboard users have the "Zoom image" button
+                onClick={openViewer}
+                aria-hidden={index !== currentIndex ? true : undefined}
+              >
+                <Image
+                  src={url || '/placeholder-product.jpg'}
+                  loader={loaderFor(url)}
+                  alt={`${productName} - Image ${index + 1}`}
+                  fill
+                  className="object-cover"
+                  // Full width on phones, about half of the page from the two-column layout up
+                  sizes="(max-width: 1023px) 92vw, 560px"
+                  preload={index === 0}
+                  fetchPriority={index === 0 ? 'high' : undefined}
+                  loading={index === 0 ? undefined : 'lazy'}
+                  draggable={false}
+                />
+              </div>
+            ))}
+          </div>
 
           {turning && (
             <div
@@ -137,43 +171,43 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
             </div>
           )}
 
-          {images.length > 1 && !turning && (
+          {count > 1 && !turning && (
             <>
-              <button onClick={goToPrevious} className={`${roundButton} absolute left-3 top-1/2 -translate-y-1/2 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`} aria-label="Previous image">
+              <button onClick={() => show(currentIndex - 1)} className={`${roundButton} absolute left-3 top-1/2 -translate-y-1/2 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`} aria-label="Previous image">
                 <ChevronLeft className="h-5 w-5" {...ICON} />
               </button>
-              <button onClick={goToNext} className={`${roundButton} absolute right-3 top-1/2 -translate-y-1/2 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`} aria-label="Next image">
+              <button onClick={() => show(currentIndex + 1)} className={`${roundButton} absolute right-3 top-1/2 -translate-y-1/2 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`} aria-label="Next image">
                 <ChevronRight className="h-5 w-5" {...ICON} />
               </button>
             </>
           )}
 
           {!turning && (
-            <button onClick={() => setIsZoomed(true)} className={`${roundButton} absolute bottom-4 right-4`} aria-label="Zoom image">
+            <button onClick={openViewer} onFocus={() => void loadViewer()} className={`${roundButton} absolute bottom-4 right-4`} aria-label="Zoom image">
               <Expand className="h-[18px] w-[18px]" {...ICON} />
             </button>
           )}
 
-          {images.length > 1 && !turning && (
-            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 bg-jade-800/85 px-3 py-1 font-label text-xs tracking-[0.14em] text-ivory tabular-nums">
-              {currentIndex + 1} / {images.length}
+          {count > 1 && !turning && (
+            <div className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 bg-jade-800/85 px-3 py-1 font-label text-xs tracking-[0.14em] text-ivory tabular-nums">
+              {currentIndex + 1} / {count}
             </div>
           )}
         </div>
       </div>
 
-      {(images.length > 1 || can3D) && (
-        <div className="mx-auto flex max-w-[560px] items-end justify-center gap-3">
-          {images.length > 1 &&
+      {(count > 1 || can3D) && (
+        <div className="mx-auto flex max-w-[560px] items-end justify-center gap-2.5 sm:gap-3">
+          {count > 1 &&
             images.map((image, index) => (
               <button
                 key={`${image}-${index}`}
                 onClick={() => {
                   stop3D();
-                  setCurrentIndex(index);
+                  show(index);
                 }}
                 aria-current={index === currentIndex ? 'true' : undefined}
-                className={`relative h-[78px] w-[62px] shrink-0 rounded-t-full border p-[3px] transition-colors ${
+                className={`relative h-[66px] w-[53px] shrink-0 rounded-t-full border p-[3px] transition-colors sm:h-[78px] sm:w-[62px] ${
                   index === currentIndex && !turning ? 'border-gilt-700' : 'border-rule hover:border-gilt-500'
                 }`}
               >
@@ -194,7 +228,7 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
               type="button"
               onClick={() => (turning ? stop3D() : setTurning(true))}
               aria-pressed={turning}
-              className="ml-1 flex h-[78px] w-[78px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-t-full border border-gilt-500 bg-jade-800 font-label text-xs uppercase tracking-[0.16em] text-gilt-300 transition-colors hover:bg-jade-700"
+              className="ml-1 flex h-[66px] w-[66px] shrink-0 flex-col items-center justify-center gap-1 rounded-t-full border border-gilt-500 bg-jade-800 font-label text-xs uppercase tracking-[0.16em] text-gilt-300 transition-colors hover:bg-jade-700 sm:h-[78px] sm:w-[78px] sm:gap-1.5"
             >
               {turning ? <Images className="h-5 w-5" {...ICON} /> : <Rotate3d className="h-5 w-5" {...ICON} />}
               {turning ? 'Photos' : 'Turn in 3D'}
@@ -203,70 +237,17 @@ export function ProductImageGallery({ images, productName }: ProductImageGallery
         </div>
       )}
 
-      <AnimatePresence>
-        {isZoomed && (
-          <m.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${productName}, enlarged`}
-            className="on-jade fixed inset-0 z-[60] flex items-center justify-center bg-jade-950/95 p-4"
-            onClick={() => setIsZoomed(false)}
-          >
-            <button
-              ref={closeZoomRef}
-              type="button"
-              aria-label="Close enlarged image"
-              className="absolute right-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-gilt-500/60 text-gilt-300 hover:bg-gilt-500 hover:text-jade-900"
-              onClick={() => setIsZoomed(false)}
-            >
-              <X className="h-5 w-5" {...ICON} />
-            </button>
-
-            <div className="relative h-full max-h-screen w-full max-w-6xl">
-              <Image
-                src={images[currentIndex] || '/placeholder-product.jpg'}
-                loader={loaderFor(images[currentIndex])}
-                alt={`${productName} - Zoomed`}
-                fill
-                sizes="100vw"
-                className="object-contain"
-                onClick={(e) => e.stopPropagation()}
-              />
-            </div>
-
-            {images.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  aria-label="Previous enlarged image"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    goToPrevious();
-                  }}
-                  className="absolute left-4 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-gilt-500/60 text-gilt-300 hover:bg-gilt-500 hover:text-jade-900"
-                >
-                  <ChevronLeft className="h-6 w-6" {...ICON} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next enlarged image"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    goToNext();
-                  }}
-                  className="absolute right-4 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-gilt-500/60 text-gilt-300 hover:bg-gilt-500 hover:text-jade-900"
-                >
-                  <ChevronRight className="h-6 w-6" {...ICON} />
-                </button>
-              </>
-            )}
-          </m.div>
-        )}
-      </AnimatePresence>
+      {viewerOpen && (
+        <ImageViewer
+          images={images}
+          productName={productName}
+          startIndex={currentIndex}
+          onClose={(index) => {
+            setViewerOpen(false);
+            show(index);
+          }}
+        />
+      )}
     </div>
   );
 }

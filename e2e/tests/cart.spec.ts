@@ -60,9 +60,10 @@ test.describe('cart', () => {
       { slug: 'coral-beaded-bracelet', quantity: 1 },
     ]);
     await page.goto('/cart');
-    await expect(page.getByText('2 items')).toBeVisible();
+    // Counted in pieces, as the header's bag count and the drawer count them
+    await expect(page.getByText('2 pieces', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Remove item' }).first().click();
-    await expect(page.getByText('1 item', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 piece', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Remove item' }).first().click();
     await expect(page.getByRole('heading', { name: 'Your bag is empty' })).toBeVisible();
     expect((await cartInStorage(page)).items).toEqual([]);
@@ -206,7 +207,7 @@ test.describe('the bag follows the shop after a piece was added', () => {
 
     await page.goto('/cart');
     await expect(page.getByText(`${piece.name} is no longer sold and was taken out of your bag.`)).toBeVisible();
-    await expect(page.getByText('1 item', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 piece', { exact: true })).toBeVisible();
     expect((await cartInStorage(page)).items.map((i: { product: { slug: string } }) => i.product.slug)).toEqual(['coral-beaded-bracelet']);
   });
 

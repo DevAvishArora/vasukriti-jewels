@@ -9,6 +9,7 @@ const {
 } = require('../controllers/addressController');
 const { protect } = require('../middleware/auth.middleware');
 const { validate } = require('../middleware/validate.middleware');
+const { phoneField, pincodeField } = require('../validators/contactFields');
 
 const router = express.Router();
 
@@ -20,12 +21,8 @@ const validateAddress = [
     .withMessage('Full name is required')
     .isLength({ min: 2 })
     .withMessage('Full name must be at least 2 characters'),
-  body('phone')
-    .trim()
-    .notEmpty()
-    .withMessage('Phone is required')
-    .matches(/^[6-9]\d{9}$/)
-    .withMessage('Please provide a valid 10-digit Indian phone number'),
+  // A mobile number, stored as E.164 (+919876543210); 10-digit Indian numbers are accepted
+  phoneField('phone'),
   body('addressLine1')
     .trim()
     .notEmpty()
@@ -38,12 +35,7 @@ const validateAddress = [
     .trim()
     .notEmpty()
     .withMessage('State is required'),
-  body('pincode')
-    .trim()
-    .notEmpty()
-    .withMessage('Pincode is required')
-    .matches(/^[1-9]\d{5}$/)
-    .withMessage('Please provide a valid 6-digit pincode'),
+  pincodeField('pincode'),
   body('label')
     .optional()
     .isIn(['home', 'work', 'other'])

@@ -27,8 +27,8 @@ export default function WishlistPage() {
   const handleAddToCart = (product: typeof items[0]) => {
     addToCart(product, 1);
     removeItem(product._id);
-    toast.success('Added to cart!', {
-      description: `${product.name} moved from wishlist to cart`,
+    toast.success('Moved to your bag', {
+      description: `${product.name} moved from your wishlist`,
     });
   };
 
@@ -39,7 +39,7 @@ export default function WishlistPage() {
     for (const product of items) {
       removeItem(product._id);
     }
-    toast.success('All items added to cart!', {
+    toast.success('All moved to your bag', {
       description: `${items.length} items moved from wishlist`,
     });
   };

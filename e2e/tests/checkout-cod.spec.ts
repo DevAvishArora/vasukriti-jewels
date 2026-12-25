@@ -169,7 +169,7 @@ test.describe('checkout with cash on delivery', () => {
     await page.getByLabel('Pincode *').fill('12');
     await page.getByRole('button', { name: 'Continue to Payment' }).click();
     await expect(page.getByRole('button', { name: 'Review Order' })).toHaveCount(0);
-    await expect(page.getByText(/valid.*phone|phone.*10/i).first()).toBeVisible();
+    await expect(page.getByText('Please enter a valid 10-digit mobile number')).toBeVisible();
     await expect(page.getByText(/valid.*pincode|pincode.*6/i).first()).toBeVisible();
   });
 

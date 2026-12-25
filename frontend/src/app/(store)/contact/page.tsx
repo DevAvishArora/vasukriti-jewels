@@ -2,18 +2,26 @@
 
 import { useState } from 'react';
 import { Phone, Mail, MapPin, Send } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import axiosInstance from '@/lib/axios';
 import { FadeIn, StaggerContainer, StaggerItem, SlideIn } from '@/components/transitions';
 import { useStoreSettings } from '@/hooks/use-store-settings';
+import { PhoneField } from '@/components/client/forms/phone-field';
+import { phoneValueProblem, phoneValueToE164 } from '@/lib/phone';
+import { EMAIL_MESSAGE, isValidEmail } from '@/lib/email';
+import { errorMessage } from '@/lib/api-error';
 
 const contactSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email({ message: 'Invalid email address' }),
-  phone: z.string().min(10, 'Phone number must be at least 10 digits').optional().or(z.literal('')),
+  // The server's checks (validator's isEmail; an optional mobile number, sent as E.164)
+  email: z.string().trim().refine(isValidEmail, EMAIL_MESSAGE),
+  phone: z.string().superRefine((value, ctx) => {
+    const problem = phoneValueProblem(value, false);
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+  }),
   subject: z.string().min(3, 'Subject must be at least 3 characters'),
   message: z.string().min(10, 'Message must be at least 10 characters'),
 });
@@ -29,20 +37,24 @@ export default function ContactPage() {
     register,
     handleSubmit,
     reset,
+    control,
     formState: { errors },
   } = useForm<ContactFormData>({
     resolver: zodResolver(contactSchema),
+    mode: 'onTouched',
+    defaultValues: { name: '', email: '', phone: '', subject: '', message: '' },
   });
 
   const onSubmit = async (data: ContactFormData) => {
     setIsSubmitting(true);
     try {
-      await axiosInstance.post('/contact', data);
+      const phone = phoneValueToE164(data.phone);
+      await axiosInstance.post('/contact', { ...data, email: data.email.trim(), phone: phone ?? undefined });
       toast.success('Message sent successfully! We\'ll get back to you soon.');
       reset();
     } catch (error) {
       console.error('Contact form error:', error);
-      toast.error('Failed to send message. Please try again.');
+      toast.error(errorMessage(error, 'Failed to send message. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -183,22 +195,21 @@ export default function ContactPage() {
                         )}
                       </div>
 
-                      <div>
-                        <label htmlFor="phone" className="sf-label">
-                          Phone Number
-                        </label>
-                        <input
-                          id="phone"
-                          type="tel"
-                          {...register('phone')}
-                          autoComplete="tel-national"
-                          placeholder="10-digit mobile number"
-                          className="sf-field"
-                        />
-                        {errors.phone && (
-                          <p className="text-sm text-ruby mt-1">{errors.phone.message}</p>
+                      <Controller
+                        control={control}
+                        name="phone"
+                        render={({ field }) => (
+                          <PhoneField
+                            id="phone"
+                            label="Phone Number"
+                            value={field.value ?? ''}
+                            onChange={field.onChange}
+                            onBlur={field.onBlur}
+                            error={errors.phone?.message}
+                            hint="Optional, if you would like a call back."
+                          />
                         )}
-                      </div>
+                      />
 
                       <div>
                         <label htmlFor="subject" className="sf-label">
@@ -234,7 +245,7 @@ export default function ContactPage() {
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="w-full bg-jade-800 text-white px-10 py-4 uppercase tracking-wider text-sm hover:bg-opacity-90 transition-colors disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                        className="sf-btn sf-btn-jade w-full"
                       >
                         {isSubmitting ? (
                           'Sending...'

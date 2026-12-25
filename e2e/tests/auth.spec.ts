@@ -41,7 +41,7 @@ test.describe('register', () => {
     ['passwords that differ', { confirm: 'Different1!' }, 'Passwords do not match'],
     ['a short password', { password: 'Ab1!', confirm: 'Ab1!' }, 'Password must be at least 8 characters long'],
     ['markup in the name', { name: '<b>Meera</b>' }, 'Please use letters only in your name'],
-    ['a phone that is not an Indian mobile', { phone: '12345' }, 'Please enter a valid 10-digit Indian mobile number'],
+    ['a phone that is not an Indian mobile', { phone: '12345' }, 'Please enter a valid 10-digit mobile number'],
   ] as const) {
     test(`refuses ${why} before sending`, async ({ page }) => {
       let sent = false;

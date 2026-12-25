@@ -9,6 +9,7 @@ import EmailVerificationBanner from './email-verification-banner';
 import { useAuthStore } from '@/store/auth-store';
 import { PageTransition } from '@/components/emerald/page-transition';
 import type { Category } from '@/types';
+import { AddedToBag } from './cart/added-to-bag';
 
 interface ClientLayoutProps {
   children: React.ReactNode;
@@ -63,6 +64,7 @@ export function ClientLayout({ children, promoBar, categories: unsorted, codOffe
         <PageTransition>{children}</PageTransition>
       </main>
       <Footer categories={categories} />
+      <AddedToBag />
     </div>
   );
 }

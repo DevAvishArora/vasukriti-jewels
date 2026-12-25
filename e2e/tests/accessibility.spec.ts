@@ -141,7 +141,9 @@ test.describe('keyboard', () => {
     await fillCart(context, api, [{ slug: product.slug, quantity: 1 }]);
     await page.goto('/checkout');
     await page.getByLabel('Full Name *').focus();
-    for (const value of ['Meera Shopper', '9876501234', '14 Lotus Street', '', 'Jaipur', 'Rajasthan', '302001']) {
+    // Name, country code (India by default), phone, "Use my current location", PIN, address lines,
+    // city, state and "Save this address to my account", in that order
+    for (const value of ['Meera Shopper', '', '9876501234', '', '302001', '14 Lotus Street', '', 'Jaipur', 'Rajasthan', '']) {
       if (value) await page.keyboard.type(value);
       await page.keyboard.press('Tab');
     }

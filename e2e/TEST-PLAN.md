@@ -21,7 +21,7 @@ in `frontend/test/`. A scenario with no automated test says why. The admin panel
 | Shop | Sort (price, newest, name) | Order follows the sort, from the URL too | e2e: shop |
 | Shop | Empty category, no match | Empty state, Clear All Filters recovers | e2e: shop, responsive |
 | Shop | Unknown category or sort, API failure | No crash; an error message, never "No products found" | e2e: shop |
-| Shop | Add from a card | Added without opening the product | e2e: shop |
+| Shop | Add from a card | Added without opening the product; the "Added to your bag" panel confirms it | e2e: shop, journey |
 | Search | Live results, results page | Matches as you type; Enter opens every match | e2e: search |
 | Search | No match, special characters, case | Says so; characters searched as text; case and spaces ignored | e2e: search |
 | Search | Retired products, recent searches | Never found; recent searches remembered | e2e: search |
@@ -31,7 +31,9 @@ in `frontend/test/`. A scenario with no automated test says why. The admin panel
 | Area | Scenario | Expected | Test |
 |---|---|---|---|
 | Product | Details, GST and shipping line | Name, price incl. GST, description, owner-kept claim | e2e: product |
-| Product | Gallery and full screen | Next, previous, thumbnails, zoom | e2e: product |
+| Product | Gallery and full screen | Next, previous, thumbnails, swipe; full screen fits the screen with no page scroll; click, wheel, double-tap and pinch zoom; swipe and arrows change photo; focus trapped and returned; still with reduced motion | e2e: product, journey |
+| Product | Phone buy bar | Price and Add to bag fixed at the foot of the screen in the bottom bar's place; the confirmation sits above it | e2e: journey, responsive |
+| Product | Delivery dates | "Usually delivered" dates from the window in admin Settings, near the button; none without a window | unit: phone-email (delivery) |
 | Product | 3D view | Never loads before attention or with reduced motion; falls back to photos | e2e: design |
 | Product | Colourway switch | Swatch opens the same design in another colour | e2e: design |
 | Product | Quantity vs stock | Stops at stock; stock 1 once; sold out cannot be added | e2e: product |
@@ -48,7 +50,9 @@ in `frontend/test/`. A scenario with no automated test says why. The admin panel
 
 | Area | Scenario | Expected | Test |
 |---|---|---|---|
-| Bag | Add, change quantity, remove | Totals follow; last item leaves the empty state | e2e: cart |
+| Bag | Added to your bag | A panel with the piece, the bag's pieces and subtotal, free-shipping distance, View bag (opens the drawer) and Checkout; persistent until closed, Escape, the bag opened or a page change; never takes focus | e2e: journey |
+| Bag | Phone checkout bar | The total and Checkout fixed at the foot of the screen | e2e: journey, responsive |
+| Bag | Add, change quantity, remove | Totals follow; counted in pieces; last item leaves the empty state | e2e: cart |
 | Bag | Quantity at stock | Stepper stops (page and drawer) | e2e: cart |
 | Bag | Reload, new tab | Bag kept (it lives in the browser) | e2e: cart |
 | Bag | Sign in with a guest bag | The same bag after logging in (bags are per device: nothing to merge) | e2e: auth |
@@ -70,7 +74,11 @@ in `frontend/test/`. A scenario with no automated test says why. The admin panel
 |---|---|---|---|
 | Checkout | Guest | Sent to login and back, bag kept | e2e: cart, auth |
 | Checkout | Empty bag | Sent to the bag | e2e: checkout-cod |
-| Checkout | Address validation | Bad phone and pincode refused on the page | e2e: checkout-cod |
+| Checkout | Address validation | Bad phone and pincode refused on the page; the server refuses them too | e2e: checkout-cod, backend: phone-fields |
+| Checkout | New address kept | "Save this address to my account" ticked by default; the address is in the account after Continue | e2e: journey |
+| Address | Phone with country code | India +91 by default, searchable country list, pasted "+44 ..." moves the country, mobile numbers only, stored as E.164; old 10-digit numbers accepted | e2e: journey, unit: phone-email, backend: phone-fields |
+| Address | PIN code autofill | Six digits fill city and state and offer the post offices; a typed city is kept; lookup down: a message, typed by hand | e2e: journey, backend: location |
+| Address | Use my current location | Fills street, area, city, state and PIN; permission refused, failed lookup and a point outside India explained; the point goes in a POST body, never a URL or a log | e2e: journey, backend: location |
 | Checkout | Saved addresses | Default pre-filled; chosen with the keyboard | e2e: checkout-cod |
 | Checkout | COD end to end | Totals equal the server quote; order placed, listed, stock taken | e2e: checkout-cod, design |
 | Checkout | Last piece, two buyers | Second buyer told it has gone | e2e: checkout-cod |
@@ -92,15 +100,16 @@ in `frontend/test/`. A scenario with no automated test says why. The admin panel
 
 | Area | Scenario | Expected | Test |
 |---|---|---|---|
-| Register | New shopper, plus-address, validation, duplicate | Signed in; refused before sending; server message | e2e: auth |
+| Register | New shopper, plus-address, validation, duplicate | Signed in; refused before sending (email checked with the server's isEmail, under the field); server message | e2e: auth, journey |
 | Verify email | Good, bad and missing token | Confirmed; reason shown; link incomplete | e2e: auth, backend: routes-auth |
 | Login | Success, wrong password, empty fields | Goes home; message that does not reveal the account | e2e: auth |
 | Login | Redirect back, open redirect | Back to the page asked for; other sites ignored | e2e: auth |
 | Password | Forgot and reset | Mail link, new password works; unknown email same answer; used or forged token refused | e2e: auth |
-| Profile | Edit name and phone, cancel, email change | Saved; thrown away; current password needed | e2e: account |
+| Profile | Edit name and phone, cancel, email change | Saved (phone as E.164); thrown away; current password needed | e2e: account |
 | Password | Change | Old one stops working; wrong current refused; mismatch caught | e2e: account |
 | Addresses | Add, edit, default, delete, decline delete | CRUD works; first is default | e2e: account |
-| Addresses | Validation, another customer | Bad phone/pincode caught; IDOR refused | e2e: account |
+| Addresses | Validation, another customer | Bad phone/pincode caught on the page and the server; IDOR refused | e2e: account, backend: phone-fields |
+| Account | Sections on a phone | A row of tabs under the title (no floating menu button) | e2e: account |
 | Orders | History and detail | Items, address, total, delivery window | e2e: orders |
 | Orders | Awaiting payment, cancelled, delivered | Each says so | e2e: orders |
 | Orders | Another customer's, unknown id, guest | Not shown; not found; login | e2e: orders |
@@ -111,7 +120,7 @@ in `frontend/test/`. A scenario with no automated test says why. The admin panel
 
 | Area | Scenario | Expected | Test |
 |---|---|---|---|
-| Contact | Fields from Settings | Only the fields Settings holds; form sends and validates | e2e: pages |
+| Contact | Fields from Settings | Only the fields Settings holds; form sends and validates (email, optional phone) on the page and on the server | e2e: pages, journey, backend: phone-fields |
 | Contact | Business hours | Waiting on the owner (fixed text, not in Settings) | e2e: pages (fixme) |
 | Policies | Every policy, old URLs | Open with contact from Settings; old pages redirect | e2e: pages |
 | Policies | No returns | Says plainly that returns are not offered | e2e: pages, home |
@@ -131,9 +140,10 @@ in `frontend/test/`. A scenario with no automated test says why. The admin panel
 | A11y | Key pages | No axe-core WCAG 2.1 A/AA violation | e2e: accessibility |
 | A11y | Keyboard: header, drawer, checkout | Reachable in order, visible focus, focus trapped in the drawer, Escape closes, whole COD order by keyboard | e2e: accessibility |
 | A11y | Search dialog focus | Opens with the field focused, Escape returns focus | e2e: accessibility, overlays |
-| A11y | Reduced motion | Content shown, no 3D, overlays open without sliding | e2e: design, overlays |
+| A11y | Reduced motion | Content shown, no 3D, overlays open without sliding, the photo viewer does not slide | e2e: design, overlays, journey |
 | Responsive | Every page at 320, 768, 1024, 1920 | No sideways scrolling (measured against the screen, as a phone zooms a too-wide page out), main element visible | e2e: responsive |
 | Responsive | Main button on a phone | Not covered by the bottom bar | e2e: responsive |
+| Responsive | 360, 390, 412, 430 px | No sideways scrolling with the bars, the panel and the country list open | e2e: journey |
 | Responsive | Ten sizes, tap targets, text size, stretched images | No overflow, 44 px targets, no text under 12 px | scripts/responsive-audit.mjs (run by hand) |
 | Speed | Search dialog and phone menu | In the page within 100 ms of the tap, painted within 200 ms | e2e: overlays |
 | Speed | A slow phone that taps before the code | Shell at once; typed search carried on | e2e: overlays |

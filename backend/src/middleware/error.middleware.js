@@ -59,7 +59,10 @@ const errorHandler = (err, req, res, next) => {
   const isDevelopment = process.env.NODE_ENV === 'development';
   const { status, message, errors, expected } = classify(err, res);
 
-  const logEntry = { message: err.message, status, url: redactUrl(req.originalUrl), method: req.method };
+  // A body that failed to parse is never logged: Node's JSON error quotes a piece of it, which
+  // can be a password or a shopper's location
+  const bodyError = err.type === 'entity.parse.failed' || err.type === 'entity.too.large';
+  const logEntry = { message: bodyError ? message : err.message, status, url: redactUrl(req.originalUrl), method: req.method };
   if (status >= 500) {
     logger.error({ ...logEntry, stack: err.stack });
   } else {

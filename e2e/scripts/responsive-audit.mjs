@@ -33,6 +33,9 @@ const VIEWPORTS = [
   { name: '360x740', width: 360, height: 740, touch: true },
   { name: '390x844', width: 390, height: 844, touch: true },
   { name: '414x896', width: 414, height: 896, touch: true },
+  // The owner's Galaxy S26 Ultra (CSS viewport about 412x915) and the widest common phone
+  { name: '412x915', width: 412, height: 915, touch: true },
+  { name: '430x932', width: 430, height: 932, touch: true },
   { name: '844x390', width: 844, height: 390, touch: true },
   { name: '768x1024', width: 768, height: 1024, touch: true },
   { name: '1024x768', width: 1024, height: 768, touch: true },

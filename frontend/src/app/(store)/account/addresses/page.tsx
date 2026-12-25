@@ -10,16 +10,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import axiosInstance from '@/lib/axios-instance';
 import { toast } from 'sonner';
+import type { UseFormReturn } from 'react-hook-form';
+import { AddressFields } from '@/components/client/forms/address-fields';
+import { addressFieldsSchema, addressForApi, EMPTY_ADDRESS, type AddressFieldsValues } from '@/lib/address-form';
+import { formatPhone } from '@/lib/phone';
 
-const addressSchema = z.object({
+// The same address rules as the checkout and the server (lib/address-form.ts), plus a label
+const addressSchema = addressFieldsSchema.extend({
   label: z.enum(['home', 'work', 'other']),
-  fullName: z.string().min(2, 'Full name must be at least 2 characters'),
-  phone: z.string().regex(/^[6-9]\d{9}$/, 'Please provide a valid 10-digit phone number'),
-  addressLine1: z.string().min(5, 'Address must be at least 5 characters'),
-  addressLine2: z.string().optional(),
-  city: z.string().min(2, 'City is required'),
-  state: z.string().min(2, 'State is required'),
-  pincode: z.string().regex(/^[1-9]\d{5}$/, 'Please provide a valid 6-digit pincode'),
   isDefault: z.boolean().optional(),
 });
 
@@ -35,19 +33,18 @@ export default function AddressesPage() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
+  const addressForm = useForm<AddressFormData>({
+    resolver: zodResolver(addressSchema),
+    // Checked when the shopper leaves a field, then as they correct it
+    mode: 'onTouched',
+    defaultValues: { ...EMPTY_ADDRESS, label: 'home', isDefault: false },
+  });
   const {
     register,
     handleSubmit,
     reset,
-    setValue,
     formState: { errors, isSubmitting },
-  } = useForm<AddressFormData>({
-    resolver: zodResolver(addressSchema),
-    defaultValues: {
-      label: 'home',
-      isDefault: false,
-    },
-  });
+  } = addressForm;
 
   const { ready } = useRequireAuth();
   useEffect(() => {
@@ -86,15 +83,17 @@ export default function AddressesPage() {
   };
 
   const handleEdit = (address: Address) => {
-    setValue('label', address.label);
-    setValue('fullName', address.fullName);
-    setValue('phone', address.phone);
-    setValue('addressLine1', address.addressLine1);
-    setValue('addressLine2', address.addressLine2 || '');
-    setValue('city', address.city);
-    setValue('state', address.state);
-    setValue('pincode', address.pincode);
-    setValue('isDefault', address.isDefault);
+    reset({
+      label: address.label,
+      fullName: address.fullName,
+      phone: address.phone,
+      addressLine1: address.addressLine1,
+      addressLine2: address.addressLine2 || '',
+      city: address.city,
+      state: address.state,
+      pincode: address.pincode,
+      isDefault: address.isDefault,
+    });
     setEditingId(address._id);
     setShowForm(true);
   };
@@ -105,7 +104,8 @@ export default function AddressesPage() {
     reset();
   };
 
-  const onSubmit = async (data: AddressFormData) => {
+  const onSubmit = async (form: AddressFormData) => {
+    const data = addressForApi(form);
     try {
       if (editingId) {
         // Update existing address
@@ -206,7 +206,7 @@ export default function AddressesPage() {
             {!showForm && (
               <button
                 onClick={handleAddNew}
-                className="min-h-11 bg-jade-800 text-white px-6 py-2.5 uppercase tracking-wider text-sm hover:bg-jade-700 transition-colors flex items-center gap-2"
+                className="sf-btn sf-btn-jade sf-btn-sm"
               >
                 <Plus className="h-4 w-4" strokeWidth={1.5} />
                 Add New Address
@@ -222,7 +222,7 @@ export default function AddressesPage() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className="bg-paper border border-rule p-6 overflow-hidden"
+              className="bg-paper border border-rule p-4 sm:p-6 overflow-hidden"
             >
               <h3 className="font-display font-normal text-jade-800 text-lg mb-6">
                 {editingId ? 'Edit Address' : 'Add New Address'}
@@ -231,19 +231,17 @@ export default function AddressesPage() {
               <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                 {/* Address Label */}
                 <div>
-                  <label className="text-xs uppercase tracking-wider text-ink mb-3 block">
-                    Address Label
-                  </label>
-                  <div className="flex gap-4">
+                  <span className="sf-label" id="address-label-heading">
+                    Save as
+                  </span>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="address-label-heading">
                     {['home', 'work', 'other'].map((type) => (
-                      <label key={type} className="flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="radio"
-                          {...register('label')}
-                          value={type}
-                          className="h-4 w-4 text-jade-800 focus:ring-[var(--color-jade-800)]"
-                        />
-                        <span className="text-sm capitalize">{type}</span>
+                      <label
+                        key={type}
+                        className="flex min-h-11 cursor-pointer items-center gap-2 border border-rule bg-paper px-4 text-sm capitalize has-[:checked]:border-jade-800 has-[:checked]:bg-ivory has-[:checked]:text-jade-800"
+                      >
+                        <input type="radio" {...register('label')} value={type} className="h-4 w-4 accent-jade-800" />
+                        {type}
                       </label>
                     ))}
                   </div>
@@ -252,163 +250,24 @@ export default function AddressesPage() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Full Name */}
-                  <div>
-                    <label htmlFor="fullName" className="text-xs uppercase tracking-wider text-ink mb-2 block">
-                      Full Name *
-                    </label>
-                    <input
-                      id="fullName"
-                      {...register('fullName')}
-                      autoComplete="name"
-                      placeholder="John Doe"
-                      className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
-                    />
-                    {errors.fullName && (
-                      <p className="text-sm text-ruby mt-1">{errors.fullName.message}</p>
-                    )}
-                  </div>
-
-                  {/* Phone */}
-                  <div>
-                    <label htmlFor="phone" className="text-xs uppercase tracking-wider text-ink mb-2 block">
-                      Phone Number *
-                    </label>
-                    <input
-                      id="phone"
-                      {...register('phone')}
-                      type="tel"
-                      inputMode="numeric"
-                      autoComplete="tel-national"
-                      placeholder="9876543210"
-                      maxLength={10}
-                      className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
-                    />
-                    {errors.phone && (
-                      <p className="text-sm text-ruby mt-1">{errors.phone.message}</p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Address Line 1 */}
-                <div>
-                  <label htmlFor="addressLine1" className="text-xs uppercase tracking-wider text-ink mb-2 block">
-                    Address Line 1 *
-                  </label>
-                  <input
-                    id="addressLine1"
-                    {...register('addressLine1')}
-                    autoComplete="address-line1"
-                    placeholder="House No., Building Name"
-                    className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
-                  />
-                  {errors.addressLine1 && (
-                    <p className="text-sm text-ruby mt-1">{errors.addressLine1.message}</p>
-                  )}
-                </div>
-
-                {/* Address Line 2 */}
-                <div>
-                  <label htmlFor="addressLine2" className="text-xs uppercase tracking-wider text-ink mb-2 block">
-                    Address Line 2 (Optional)
-                  </label>
-                  <input
-                    id="addressLine2"
-                    {...register('addressLine2')}
-                    autoComplete="address-line2"
-                    placeholder="Road Name, Area, Colony"
-                    className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* City */}
-                  <div>
-                    <label htmlFor="city" className="text-xs uppercase tracking-wider text-ink mb-2 block">
-                      City *
-                    </label>
-                    <input
-                      id="city"
-                      {...register('city')}
-                      autoComplete="address-level2"
-                      placeholder="Mumbai"
-                      className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
-                    />
-                    {errors.city && (
-                      <p className="text-sm text-ruby mt-1">{errors.city.message}</p>
-                    )}
-                  </div>
-
-                  {/* State */}
-                  <div>
-                    <label htmlFor="state" className="text-xs uppercase tracking-wider text-ink mb-2 block">
-                      State *
-                    </label>
-                    <input
-                      id="state"
-                      {...register('state')}
-                      autoComplete="address-level1"
-                      placeholder="Maharashtra"
-                      className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
-                    />
-                    {errors.state && (
-                      <p className="text-sm text-ruby mt-1">{errors.state.message}</p>
-                    )}
-                  </div>
-
-                  {/* Pincode */}
-                  <div>
-                    <label htmlFor="pincode" className="text-xs uppercase tracking-wider text-ink mb-2 block">
-                      Pincode *
-                    </label>
-                    <input
-                      id="pincode"
-                      {...register('pincode')}
-                      inputMode="numeric"
-                      autoComplete="postal-code"
-                      placeholder="400001"
-                      maxLength={6}
-                      className="w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-jade-800 transition-colors"
-                    />
-                    {errors.pincode && (
-                      <p className="text-sm text-ruby mt-1">{errors.pincode.message}</p>
-                    )}
-                  </div>
-                </div>
+                <AddressFields form={addressForm as unknown as UseFormReturn<AddressFieldsValues>} />
 
                 {/* Set as Default */}
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="isDefault"
-                    {...register('isDefault')}
-                    className="h-4 w-4 border-rule text-jade-800 focus:ring-[var(--color-jade-800)]"
-                  />
-                  <label htmlFor="isDefault" className="cursor-pointer text-sm">
-                    Set as default address
-                  </label>
-                </div>
+                <label htmlFor="isDefault" className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-ink">
+                  <input type="checkbox" id="isDefault" {...register('isDefault')} className="h-5 w-5 accent-jade-800" />
+                  Set as default address
+                </label>
 
                 {/* Form Actions */}
-                <div className="flex gap-3 pt-4">
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="bg-jade-800 text-white px-6 py-2.5 uppercase tracking-wider text-sm hover:bg-jade-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
+                <div className="grid grid-cols-2 gap-3 pt-2 sm:flex">
+                  <button type="submit" disabled={isSubmitting} className="sf-btn sf-btn-jade">
                     {(() => {
                       if (isSubmitting) return 'Saving...';
                       if (editingId) return 'Update Address';
                       return 'Add Address';
                     })()}
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleCancel}
-                    disabled={isSubmitting}
-                    className="border border-jade-800 text-ink px-6 py-2.5 uppercase tracking-wider text-sm hover:bg-ivory transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
+                  <button type="button" onClick={handleCancel} disabled={isSubmitting} className="sf-btn sf-btn-line">
                     Cancel
                   </button>
                 </div>
@@ -433,7 +292,7 @@ export default function AddressesPage() {
             </p>
             <button
               onClick={handleAddNew}
-              className="bg-jade-800 text-white px-6 py-2.5 uppercase tracking-wider text-sm hover:bg-jade-700 transition-colors inline-flex items-center gap-2"
+              className="sf-btn sf-btn-jade"
             >
               <Plus className="h-4 w-4" strokeWidth={1.5} />
               Add Your First Address
@@ -447,15 +306,15 @@ export default function AddressesPage() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.05 }}
-                className="bg-paper border border-rule p-6 hover:border-jade-800 transition-colors"
+                className="bg-paper border border-rule p-4 sm:p-6 hover:border-jade-800 transition-colors"
               >
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-2">
-                    <span className={`px-3 py-1 text-xs  uppercase tracking-wider ${getLabelColor(address.label)}`}>
+                    <span className={`px-3 py-1 font-label text-xs uppercase tracking-[0.16em] ${getLabelColor(address.label)}`}>
                       {address.label}
                     </span>
                     {address.isDefault && (
-                      <span className="px-3 py-1 text-xs uppercase tracking-wider bg-jade-200/30 text-jade-700 border border-jade-300 flex items-center gap-1">
+                      <span className="flex items-center gap-1 bg-jade-800 px-3 py-1 font-label text-xs uppercase tracking-[0.16em] text-gilt-300">
                         <Check className="h-3 w-3" strokeWidth={2} />
                         Default
                       </span>
@@ -486,13 +345,13 @@ export default function AddressesPage() {
                   <p>
                     {address.city}, {address.state} - {address.pincode}
                   </p>
-                  <p className="text-sm">Phone: {address.phone}</p>
+                  <p className="text-sm">Phone: {formatPhone(address.phone)}</p>
                 </div>
 
                 {!address.isDefault && (
                   <button
                     onClick={() => handleSetDefault(address._id)}
-                    className="w-full mt-4 border border-jade-800 text-ink py-2 uppercase tracking-wider text-sm hover:bg-ivory transition-colors"
+                    className="sf-btn sf-btn-line sf-btn-sm mt-4 w-full"
                   >
                     Set as Default
                   </button>

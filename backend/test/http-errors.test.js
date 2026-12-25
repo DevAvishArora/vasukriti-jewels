@@ -41,6 +41,33 @@ describe('BE-06 client errors are 4xx, not 500', () => {
     assert.equal(res.body.message, 'Malformed JSON in request body');
   });
 
+  it('never logs a piece of a body that failed to parse (it can be a password)', async () => {
+    const Transport = require('winston-transport');
+    const logger = require('../src/utils/logger');
+    const lines = [];
+    const capture = new (class extends Transport {
+      log(info, done) {
+        lines.push(JSON.stringify(info));
+        done();
+      }
+    })({ level: 'silly' });
+    const level = logger.level;
+    logger.level = 'silly';
+    logger.add(capture);
+    try {
+      const res = await api(app)
+        .post('/api/auth/login')
+        .set('Content-Type', 'application/json')
+        .send('{"email":"a@b.co","password":"Sup3rSecretPw!"');
+      assert.equal(res.status, 400);
+    } finally {
+      logger.remove(capture);
+      logger.level = level;
+    }
+    assert.ok(lines.some((line) => line.includes('Malformed JSON')), 'the error handler logged the refusal');
+    for (const line of lines) assert.ok(!line.includes('Sup3rSecretPw'), `the body leaked into a log: ${line}`);
+  });
+
   it('answers 413 for an oversized body', async () => {
     const res = await api(app)
       .post('/api/auth/refresh-token')

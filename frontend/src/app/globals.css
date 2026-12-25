@@ -599,6 +599,9 @@ html:has(.sf) {
     }
   }
 
+  /* The "Added to your bag" panel rises into place */
+  .sf-added-in { animation: sf-added-in 320ms var(--ease-darbar) both; }
+
   /* A page arriving after a navigation inside the shop (not the first load) */
   .sf-page-enter { animation: sf-page-in 520ms var(--ease-darbar) both; }
 
@@ -608,6 +611,10 @@ html:has(.sf) {
 }
 
 @keyframes sf-sheen { to { background-position: -150% 0; } }
+@keyframes sf-added-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
 @keyframes sf-rise {
   from { opacity: 0.001; transform: translateY(28px); }
   to { opacity: 1; transform: none; }

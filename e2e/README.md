@@ -49,6 +49,9 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
   `window.Razorpay` themselves (`checkout-online.spec.ts`), so the real script never loads.
 - **Blocked hosts**: every test aborts requests to `onrender.com`, `vasukriti.store` and
   `checkout.razorpay.com`.
+- **Address lookups**: the backend runs with `LOCATION_LOOKUP=off`, so it never calls India Post
+  or OpenStreetMap: `/api/location/*` answers 503, as when those services are down. Tests that
+  need an answer stub the browser's call to `/api/location/...` (`journey.spec.ts`).
 
 ## Writing tests
 
@@ -85,6 +88,7 @@ E2E_REUSE_STACK=1 npx playwright test tests/cart.spec.ts
 | `admin-journeys` | toasts on every page, in-page delete confirmation (cancel, Escape, confirm), a product created with three images and edited, inline form errors, a large photo shrunk before upload, a refused upload and a failed token refresh that keep the admin signed in, an order found and confirmed; on a phone, the menu drawer and no admin page wider than 360 px |
 | `overlays` | the bag drawer, search dialog and phone menu answer the tap within 100 ms (painted within 200, open within 450); their shells when the code has not arrived; reduced motion |
 | `responsive` | every storefront page at 320, 768 (phone project), 1024 and 1920 px (desktop project): no sideways scrolling, main content visible, main button not covered |
+| `journey` | the UX pass: the "Added to your bag" panel (persistent, View bag, Checkout, from a card, stock limits), the phone buy bar and checkout bar, the full-screen photo viewer (fits the screen, no page scroll, click, wheel, double-tap, pinch, swipe, keyboard, focus), phone numbers with a country code (+91 default, an international one, pasted numbers), email checks, PIN code autofill (stubbed) and the lookup being down, "use my current location" (geolocation mocked; the point sent in a POST body), the checkout keeping a new address, no overflow at 360 to 430 px |
 | `accessibility` | axe-core WCAG 2.1 A/AA on key pages, keyboard use of header, cart drawer, cart and a whole checkout |
 
 The scenarios these cover, with the expected result of each, are listed in [TEST-PLAN.md](TEST-PLAN.md).

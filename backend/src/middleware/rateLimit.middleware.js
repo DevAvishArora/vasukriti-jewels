@@ -116,7 +116,9 @@ const forgotPasswordKey = (ip, email) => `forgot:${ipKeyGenerator(ip || '')}|${S
 const forgotPasswordEmailLimiter = limiter({
   windowMs: HOUR,
   limit: 3,
-  keyGenerator: (req) => forgotPasswordKey(req.ip, loginEmail(req)),
+  // Spelled out (not forgotPasswordKey(req.ip, …)) so express-rate-limit sees ipKeyGenerator applied
+  // to the address: an IPv6 visitor counts per /56 network, not per address it can rotate
+  keyGenerator: (req) => `forgot:${ipKeyGenerator(req.ip || '')}|${String(loginEmail(req) || '').trim().toLowerCase()}`,
   onLimit: (req, res) =>
     res.status(200).json({
       success: true,
