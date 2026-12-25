@@ -13,6 +13,7 @@ const {
 const { protect } = require('../middleware/auth.middleware');
 const { loginLimiter, verificationEmailLimiter } = require('../middleware/rateLimit.middleware');
 const { validate } = require('../middleware/validate.middleware');
+const { phoneField } = require('../validators/contactFields');
 const { assertSafeName } = require('../utils/nameRules');
 
 const router = express.Router();
@@ -40,13 +41,8 @@ const validateRegister = [
     .withMessage('Password is required')
     .isLength({ min: 6, max: 128 })
     .withMessage('Password must be between 6 and 128 characters'),
-  body('phone')
-    .optional({ values: 'falsy' })
-    .trim()
-    // The signup form allows spaces, dashes and brackets: drop them before checking
-    .customSanitizer((value) => (typeof value === 'string' ? value.replace(/[\s()-]/g, '') : value))
-    .isMobilePhone('en-IN')
-    .withMessage('Please provide a valid phone number'),
+  // Optional; a mobile number stored as E.164 (validators/contactFields.js)
+  phoneField('phone', { optional: true }),
 ];
 
 const validateLogin = [

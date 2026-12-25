@@ -13,6 +13,8 @@ process.env.RAZORPAY_KEY_ID = 'rzp_test_dummykey';
 process.env.RAZORPAY_KEY_SECRET = 'dummy-razorpay-key-secret';
 process.env.RAZORPAY_WEBHOOK_SECRET = 'dummy-razorpay-webhook-secret';
 process.env.FRONTEND_URL = 'http://localhost:3000';
+// The address help services (PIN code, current location) never reach the internet in tests
+process.env.LOCATION_LOOKUP = 'off';
 delete process.env.EMAIL_HOST;
 delete process.env.AUTO_VERIFY_EMAIL;
 delete process.env.MONGODB_URI;

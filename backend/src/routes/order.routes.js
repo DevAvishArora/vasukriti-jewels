@@ -14,6 +14,7 @@ const {
 const { protect, admin } = require('../middleware/auth.middleware');
 const { body, param } = require('express-validator');
 const { validate } = require('../middleware/validate.middleware');
+const { phoneField, pincodeField } = require('../validators/contactFields');
 const { ORDER_TRANSITIONS } = require('../controllers/orderController');
 
 const validateOrderId = [param('id').isMongoId().withMessage('Invalid order ID')];
@@ -48,11 +49,12 @@ router.post(
     ...validateOrderLines,
     body('shippingAddress').isObject().withMessage('Shipping address is required'),
     body('shippingAddress.fullName').trim().notEmpty().withMessage('Full name is required'),
-    body('shippingAddress.phone').trim().notEmpty().withMessage('Phone is required'),
+    // Stored as E.164; the 10-digit numbers of addresses saved before that are accepted
+    phoneField('shippingAddress.phone'),
     body('shippingAddress.addressLine1').trim().notEmpty().withMessage('Address is required'),
     body('shippingAddress.city').trim().notEmpty().withMessage('City is required'),
     body('shippingAddress.state').trim().notEmpty().withMessage('State is required'),
-    body('shippingAddress.pincode').trim().notEmpty().withMessage('Pincode is required'),
+    pincodeField('shippingAddress.pincode'),
     paymentMethodField(),
   ],
   validate,

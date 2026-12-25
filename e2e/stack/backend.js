@@ -17,6 +17,9 @@ const frontendUrl = process.env.E2E_BASE_URL;
 Object.assign(process.env, {
   NODE_ENV: 'development',
   AUTO_VERIFY_EMAIL: 'true',
+  // PIN code and location lookups answer 503 (as when the services are down); the tests that
+  // need an answer stub the browser's call to /api/location instead
+  LOCATION_LOOKUP: 'off',
   PORT: String(port),
   FRONTEND_URL: frontendUrl,
   JWT_SECRET: 'e2e-dummy-jwt-secret',

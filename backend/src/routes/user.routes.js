@@ -17,6 +17,7 @@ const { verificationEmailLimiter } = require('../middleware/rateLimit.middleware
 const { body, param } = require('express-validator');
 const { protect, adminOnly } = require('../middleware/auth.middleware');
 const { validate } = require('../middleware/validate.middleware');
+const { phoneField } = require('../validators/contactFields');
 const { USER_ROLES } = require('../models/User');
 const { assertSafeName } = require('../utils/nameRules');
 
@@ -36,7 +37,8 @@ const validateProfile = [
     .isEmail()
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
-  body('phone').optional({ values: 'null' }).isString().trim().isLength({ max: 20 }),
+  // Optional: a mobile number stored as E.164, or empty to clear it (validators/contactFields.js)
+  phoneField('phone', { optional: true }),
   body('currentPassword').optional().isString(),
 ];
 
