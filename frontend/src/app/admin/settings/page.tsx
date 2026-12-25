@@ -49,15 +49,19 @@ interface Settings {
       minOrderAmount: number;
       maxOrderAmount: number;
     };
+    // Secrets are write-only: the server says whether each is set (keySecretSet) and never sends
+    // it. keySecret here is only a replacement typed into the form; empty keeps the stored one.
     razorpay: {
       enabled: boolean;
       keyId?: string;
       keySecret?: string;
+      keySecretSet?: boolean;
     };
     stripe: {
       enabled: boolean;
       publishableKey?: string;
       secretKey?: string;
+      secretKeySet?: boolean;
     };
   };
   email: {
@@ -68,7 +72,8 @@ interface Settings {
       port: number;
       secure: boolean;
       user: string;
-      password: string;
+      password?: string;
+      passwordSet?: boolean;
     };
     fromEmail: string;
     fromName: string;
@@ -156,13 +161,13 @@ export default function SettingsPage() {
         },
         paymentGateways: data.paymentGateways || {
           cod: { enabled: true, minOrderAmount: 0, maxOrderAmount: 50000 },
-          razorpay: { enabled: false, keyId: '', keySecret: '' },
-          stripe: { enabled: false, publishableKey: '', secretKey: '' },
+          razorpay: { enabled: false, keyId: '', keySecretSet: false },
+          stripe: { enabled: false, publishableKey: '', secretKeySet: false },
         },
         email: data.email || {
           enabled: false,
           provider: 'smtp',
-          smtp: { host: '', port: 587, secure: false, user: '', password: '' },
+          smtp: { host: '', port: 587, secure: false, user: '', passwordSet: false },
           fromEmail: '',
           fromName: '',
         },
@@ -220,7 +225,12 @@ export default function SettingsPage() {
     }
     try {
       setSaving(true);
-      await axiosInstance.put('/settings', settings);
+      const response = await axiosInstance.put('/settings', settings);
+      // The answer says which secrets are now set; the typed replacements are cleared from the form
+      const saved = response.data?.data;
+      if (saved?.paymentGateways) {
+        setSettings((current) => (current ? { ...current, paymentGateways: { ...current.paymentGateways, ...saved.paymentGateways } } : current));
+      }
       // The storefront re-reads the contact details instead of showing the old ones
       forgetPublicSettings();
       toast.success('Settings saved successfully');
@@ -280,6 +290,36 @@ export default function SettingsPage() {
           placeholder={options.placeholder}
           aria-invalid={fieldError ? true : undefined}
           aria-describedby={fieldError ? `${id}-error` : undefined}
+        />
+      </Field>
+    );
+  };
+
+  /**
+   * A write-only secret: shows whether one is stored, and takes a replacement. Left empty, the
+   * stored value is kept; the stored value is never sent to the browser.
+   */
+  const secret = (path: string, label: string, id: string) => {
+    const isSet = valueAt(settings, `${path}Set`) === true;
+    const statusId = `${id}-status`;
+    return (
+      <Field
+        label={label}
+        htmlFor={id}
+        help={
+          <span id={statusId} data-testid={`${id}-status`}>
+            {isSet ? 'Set. Type a new value to replace it, or leave empty to keep it.' : 'Not set.'}
+          </span>
+        }
+      >
+        <Input
+          id={id}
+          type="password"
+          autoComplete="new-password"
+          value={(valueAt(settings, path) as string | undefined) ?? ''}
+          onChange={(e) => updateField(path, e.target.value)}
+          placeholder={isSet ? 'Saved (hidden)' : 'Not set'}
+          aria-describedby={statusId}
         />
       </Field>
     );
@@ -399,12 +439,15 @@ export default function SettingsPage() {
           <FormSection title="Razorpay" description="Online payment by card, UPI and net banking.">
             {toggle('paymentGateways.razorpay.enabled', 'Enable Razorpay')}
             {text('paymentGateways.razorpay.keyId', 'Key ID', { placeholder: 'rzp_live_xxxxx', id: 'settings-key-id' })}
-            {text('paymentGateways.razorpay.keySecret', 'Key Secret', { type: 'password', placeholder: '••••••••', id: 'settings-key-secret' })}
+            {secret('paymentGateways.razorpay.keySecret', 'Key Secret', 'settings-key-secret')}
+            <p className="text-sm text-muted-foreground">
+              Checkout uses the keys set on the server (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Render), not these fields.
+            </p>
           </FormSection>
           <FormSection title="Stripe">
             {toggle('paymentGateways.stripe.enabled', 'Enable Stripe')}
             {text('paymentGateways.stripe.publishableKey', 'Publishable Key', { placeholder: 'pk_live_xxxxx', id: 'settings-publishable-key' })}
-            {text('paymentGateways.stripe.secretKey', 'Secret Key', { type: 'password', placeholder: '••••••••', id: 'settings-secret-key' })}
+            {secret('paymentGateways.stripe.secretKey', 'Secret Key', 'settings-secret-key')}
           </FormSection>
         </TabsContent>
 

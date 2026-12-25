@@ -95,13 +95,51 @@ describe('admin settings', () => {
     assert.equal((await api(app, staff.token).post('/api/settings/reset')).status, 403);
   });
 
-  it(
-    'GET /settings does not send stored gateway and mail secrets to the browser',
-    { todo: 'owner/Tech decision: masking needs the settings form to keep a secret it is not shown' },
-    async () => {
-      await seedSecrets();
-      const res = await api(app, admin.token).get('/api/settings');
-      assert.ok(!JSON.stringify(res.body).includes(DUMMY_SECRET));
-    }
-  );
+  it('GET /settings does not send stored gateway and mail secrets to the browser, only whether each is set', async () => {
+    await Settings.create({
+      paymentGateways: { razorpay: { enabled: true, keyId: 'rzp_test_public', keySecret: DUMMY_SECRET } },
+      email: { smtp: { host: 'smtp.example.com', password: DUMMY_SECRET } },
+    });
+    const res = await api(app, admin.token).get('/api/settings');
+    assert.equal(res.status, 200);
+    assert.ok(!JSON.stringify(res.body).includes(DUMMY_SECRET));
+    assert.equal(res.body.data.paymentGateways.razorpay.keyId, 'rzp_test_public', 'public ids are still shown');
+    assert.equal(res.body.data.paymentGateways.razorpay.keySecretSet, true);
+    assert.equal(res.body.data.paymentGateways.stripe.secretKeySet, false);
+    assert.equal(res.body.data.email.smtp.passwordSet, true);
+    assert.equal(res.body.data.email.smtp.password, undefined);
+  });
+
+  it('a save that leaves a secret empty keeps it, a new value replaces it, and no answer contains it', async () => {
+    await seedSecrets();
+    // The form sends back what it loaded (no secret, a Set flag) with other changes
+    const loaded = (await api(app, admin.token).get('/api/settings')).body.data;
+    loaded.paymentGateways.razorpay.enabled = false;
+    const put = await api(app, admin.token).put('/api/settings').send(loaded);
+    assert.equal(put.status, 200);
+    assert.ok(!JSON.stringify(put.body).includes(DUMMY_SECRET));
+    let stored = await Settings.findOne().lean();
+    assert.equal(stored.paymentGateways.razorpay.keySecret, DUMMY_SECRET, 'kept');
+    assert.equal(stored.paymentGateways.razorpay.enabled, false);
+    assert.equal(stored.paymentGateways.razorpay.keySecretSet, undefined, 'the flag is never stored');
+
+    const blank = await api(app, admin.token)
+      .patch('/api/settings/paymentGateways')
+      .send({ ...loaded.paymentGateways, razorpay: { enabled: true, keyId: 'rzp_test_public', keySecret: '' } });
+    assert.equal(blank.status, 200);
+    assert.ok(!JSON.stringify(blank.body).includes(DUMMY_SECRET));
+    stored = await Settings.findOne().lean();
+    assert.equal(stored.paymentGateways.razorpay.keySecret, DUMMY_SECRET, 'blank keeps it');
+    assert.equal(stored.paymentGateways.stripe.secretKey, DUMMY_SECRET, 'a secret in a sibling gateway is kept too');
+
+    const replaced = await api(app, admin.token)
+      .patch('/api/settings/paymentGateways')
+      .send({ razorpay: { enabled: true, keySecret: 'dummy-replacement-value' } });
+    assert.equal(replaced.status, 200);
+    assert.ok(!JSON.stringify(replaced.body).includes('dummy-replacement-value'));
+    assert.equal((await Settings.findOne().lean()).paymentGateways.razorpay.keySecret, 'dummy-replacement-value');
+
+    const reset = await api(app, admin.token).post('/api/settings/reset');
+    assert.equal(reset.body.data.paymentGateways.razorpay.keySecretSet, false);
+  });
 });
