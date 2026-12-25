@@ -101,6 +101,10 @@ test.describe('navigation', () => {
     expect(hrefs.length).toBeGreaterThan(0);
     for (const href of hrefs) {
       const slug = new URL(href as string, 'http://x').searchParams.get('category') as string;
+      // Admin tests running alongside create their own categories (slugs starting "e2e-"), and
+      // may empty them again at any moment: only the seeded ones are stable enough to check here.
+      // That a category without products is never offered is covered by the backend's ?stocked test.
+      if (slug.startsWith('e2e-')) continue;
       expect(slugs, `${href} is not a category of the shop`).toContain(slug);
       const res = await api.get(`/products?category=${slug}&limit=1`);
       expect(res.status).toBe(200);

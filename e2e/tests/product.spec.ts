@@ -165,7 +165,11 @@ test.describe('product page', () => {
     const admin = api.as((await adminLogin(api)).token);
     const piece = await createProduct(admin, { price: 1100, comparePrice: 0, stock: 2 });
     await page.goto(`/products/${piece.slug}`);
-    await expect(page.getByRole('main').getByText(/% OFF/)).toHaveCount(0);
+    // The piece's own price row (right after its title): the related pieces below may be on sale
+    const priceRow = page.getByRole('heading', { level: 1, name: piece.name }).locator('xpath=following-sibling::div[1]');
+    await expect(priceRow).toContainText('₹1,100');
+    await expect(priceRow.getByText(/% OFF/)).toHaveCount(0);
+    await expect(priceRow.locator('.line-through')).toHaveCount(0);
     // The wishlist used to print a stray "0" after the price for such a piece
     const fresh = (await api.get(`/products/${piece.slug}`)).body.data.product;
     await context.addInitScript((item) => localStorage.setItem('wishlist-storage', JSON.stringify({ state: { items: [item] }, version: 0 })), fresh);
