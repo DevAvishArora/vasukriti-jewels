@@ -22,6 +22,7 @@ interface Product {
   materials?: string;
   purity?: string;
   weight?: number;
+  dimensions?: { length?: number | null; width?: number | null; height?: number | null } | null;
   stock: number;
   sku: string;
   images: ProductImage[];
@@ -42,6 +43,9 @@ function toFormValues(product: Product): ProductFormValues {
     material: product.materials || '',
     purity: product.purity || '',
     weight: product.weight?.toString() || '',
+    lengthCm: product.dimensions?.length ? String(product.dimensions.length) : '',
+    breadthCm: product.dimensions?.width ? String(product.dimensions.width) : '',
+    heightCm: product.dimensions?.height ? String(product.dimensions.height) : '',
     stockQuantity: String(product.stock ?? 0),
     sku: product.sku ?? '',
     images: product.images ?? [],

@@ -42,6 +42,12 @@ interface Settings {
       min: number;
       max: number;
     };
+    /** Days needed to pack an order, added to Shiprocket's courier estimate */
+    dispatchDays: number;
+    /** Book the Shiprocket shipment by itself when an order is confirmed */
+    autoCreateShipment: boolean;
+    /** The parcel Shiprocket is told about, for pieces without their own weight or size */
+    package: { defaultWeightGrams: number; packagingWeightGrams: number; lengthCm: number; breadthCm: number; heightCm: number };
   };
   paymentGateways: {
     cod: {
@@ -89,7 +95,11 @@ interface ServerKeys {
   razorpayWebhook: boolean;
   email: boolean;
   googleSignIn: boolean;
+  shiprocket?: boolean;
+  shiprocketWebhook?: boolean;
 }
+
+const DEFAULT_PACKAGE = { defaultWeightGrams: 100, packagingWeightGrams: 50, lengthCm: 15, breadthCm: 12, heightCm: 6 };
 
 /** The value at a dotted path ('address.city'). */
 function valueAt(settings: Settings, path: string): unknown {
@@ -133,11 +143,15 @@ export default function SettingsPage() {
         ...data,
         address: data.address || { street: '', city: '', state: '', zipCode: '', country: '' },
         tax: data.tax || { enabled: true, gstRate: 3, includedInPrice: false },
-        shipping: data.shipping || {
+        shipping: {
           enabled: true,
           freeShippingThreshold: 5000,
           defaultShippingCharge: 100,
           estimatedDeliveryDays: { min: 3, max: 7 },
+          dispatchDays: 1,
+          autoCreateShipment: false,
+          ...data.shipping,
+          package: { ...DEFAULT_PACKAGE, ...data.shipping?.package },
         },
         paymentGateways: data.paymentGateways?.cod
           ? data.paymentGateways
@@ -365,6 +379,23 @@ export default function SettingsPage() {
               {number('shipping.estimatedDeliveryDays.max', 'Max Delivery Days', { min: 1, integer: true, id: 'settings-max-delivery-days' })}
             </div>
           </FormSection>
+          <FormSection
+            title="Shiprocket"
+            description="Used once Shiprocket is set up on the server. Shoppers then see the courier's delivery dates for their PIN code; the days above stay the fallback."
+          >
+            <div className="sm:max-w-[280px]">
+              {number('shipping.dispatchDays', 'Days to pack an order', { min: 0, max: 10, integer: true, help: "Added to the courier's estimate.", id: 'settings-dispatch-days' })}
+            </div>
+            {toggle('shipping.autoCreateShipment', 'Book the shipment when an order is confirmed', 'Books the recommended courier, pickup and label by itself, charging your Shiprocket wallet.')}
+            <p className="text-sm font-bold">Parcel for pieces without their own weight or size</p>
+            <div className="adm-fields-2">
+              {number('shipping.package.defaultWeightGrams', 'Weight of one piece (g)', { min: 1, max: 30000, id: 'settings-package-weight' })}
+              {number('shipping.package.packagingWeightGrams', 'Packaging weight (g)', { min: 0, max: 5000, id: 'settings-package-packaging' })}
+              {number('shipping.package.lengthCm', 'Box length (cm)', { min: 0.5, max: 200, step: 0.5, id: 'settings-package-length' })}
+              {number('shipping.package.breadthCm', 'Box breadth (cm)', { min: 0.5, max: 200, step: 0.5, id: 'settings-package-breadth' })}
+              {number('shipping.package.heightCm', 'Box height (cm)', { min: 0.5, max: 200, step: 0.5, id: 'settings-package-height' })}
+            </div>
+          </FormSection>
         </TabsContent>
 
         <TabsContent value="payment" className="adm-panel">
@@ -375,7 +406,7 @@ export default function SettingsPage() {
               {number('paymentGateways.cod.maxOrderAmount', 'Max Order Amount (₹)', { min: 0, id: 'settings-max-order-amount' })}
             </div>
           </FormSection>
-          <FormSection title="Payment and email keys" description="Payment and email keys are set on the server (Render), not here.">
+          <FormSection title="Payment, email and shipping keys" description="These keys are set on the server (Render), not here.">
             <ServerKeyStatus keys={settings.serverKeys} />
           </FormSection>
         </TabsContent>
@@ -444,6 +475,8 @@ const SERVER_KEY_ROWS: Array<[keyof ServerKeys, string, string]> = [
   ['razorpayWebhook', 'Razorpay payment confirmations (webhook)', 'RAZORPAY_WEBHOOK_SECRET'],
   ['email', 'Order and account emails', 'EMAIL_HOST, EMAIL_USER and EMAIL_PASS'],
   ['googleSignIn', 'Sign in with Google', 'GOOGLE_CLIENT_ID'],
+  ['shiprocket', 'Shipping (Shiprocket)', 'SHIPROCKET_EMAIL, SHIPROCKET_PASSWORD, SHIPROCKET_PICKUP_LOCATION and SHIPROCKET_PICKUP_PINCODE'],
+  ['shiprocketWebhook', 'Shiprocket tracking updates (webhook)', 'SHIPROCKET_WEBHOOK_TOKEN'],
 ];
 
 /** Which keys the server has, read-only: values are never shown or sent to the browser. */

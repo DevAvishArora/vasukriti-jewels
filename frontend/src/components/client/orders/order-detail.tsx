@@ -28,6 +28,7 @@ import { productFrom } from '@/lib/storefront-payloads';
 import { toast } from 'sonner';
 import { formatRupees, gstIncludedLine } from '@/lib/pricing';
 import { useStoreSettings } from '@/hooks/use-store-settings';
+import { TrackingTimeline } from '@/components/client/orders/tracking-timeline';
 
 const longDate = (date: Date | string) =>
   new Date(date).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -271,6 +272,9 @@ export function OrderDetail({ order, guest = false }: { readonly order: Order; r
                 </div>
               </div>
             </m.div>
+
+            {/* Courier, tracking number and scans (or what happens next, before shipping) */}
+            <TrackingTimeline tracking={order.tracking} orderStatus={order.orderStatus} />
 
             {/* Order Items */}
             <m.div

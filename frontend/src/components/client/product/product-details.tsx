@@ -19,6 +19,8 @@ import { errorStatus } from '@/lib/api-error';
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { freeShippingLine, priceDisplayOf } from '@/lib/pricing';
 import { deliveryRange } from '@/lib/delivery';
+import { DeliveryCheckLine } from '@/components/client/product/delivery-check';
+import type { DeliveryCheck } from '@/lib/shipping';
 import { productFrom, productPageFrom } from '@/lib/storefront-payloads';
 import { loaderFor } from '@/lib/image-loader';
 import { Ornament } from '@/components/emerald/section-heading';
@@ -68,6 +70,9 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
     setToday(new Date());
   }, []);
   const deliveryBy = today ? deliveryRange(today, settings?.shipping?.estimatedDeliveryDays) : null;
+  // With Shiprocket set up, a PIN code check gives this shopper's own dates (they replace the window)
+  const [pinCheck, setPinCheck] = useState<DeliveryCheck | null>(null);
+  const pinDates = pinCheck?.source === 'shiprocket' && pinCheck.serviceable === true && pinCheck.estimate !== null;
   const { addItem: addToWishlist, removeItem: removeFromWishlist, isInWishlist } = useWishlistStore();
 
   const [product, setProduct] = useState<Product | null>(initialProduct ?? null);
@@ -469,7 +474,7 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
             {/* Delivery and trust next to the button: most shoppers look for shipping before adding
                 (Baymard), and read a date as the promise */}
             <ul className="mt-6 space-y-3 border-t border-rule pt-5 text-sm text-ink sm:mt-8 sm:pt-6" aria-label="Delivery and payment">
-              {deliveryBy && !isSoldOut && (
+              {deliveryBy && !isSoldOut && !pinDates && (
                 <li className="flex items-start gap-3" data-testid="delivery-estimate">
                   <Truck className="mt-0.5 h-[18px] w-[18px] shrink-0 text-gilt-700" {...ICON} />
                   <span>
@@ -477,8 +482,11 @@ export function ProductDetails({ slug, initialProduct, initialRelated }: Product
                   </span>
                 </li>
               )}
+              {settings?.deliveryCheck === true && !isSoldOut && product && (
+                <DeliveryCheckLine productId={product._id} quantity={quantity} onResult={setPinCheck} />
+              )}
               <li className="flex items-center gap-3">
-                {deliveryBy && !isSoldOut ? <span className="w-[18px] shrink-0" aria-hidden="true" /> : <Truck className="h-[18px] w-[18px] text-gilt-700" {...ICON} />}
+                {deliveryBy && !isSoldOut && !pinDates ? <span className="w-[18px] shrink-0" aria-hidden="true" /> : <Truck className="h-[18px] w-[18px] text-gilt-700" {...ICON} />}
                 <span>{freeShippingLine(rules) ?? 'Shipping calculated at checkout'}</span>
               </li>
               <li className="flex items-center gap-3">

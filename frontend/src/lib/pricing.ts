@@ -17,6 +17,8 @@ export interface PublicSettings extends PublicContactSettings {
     defaultShippingCharge?: number;
     estimatedDeliveryDays?: { min?: number; max?: number };
   };
+  /** Shoppers can check delivery to their PIN code (Shiprocket set up on the server). */
+  deliveryCheck?: boolean;
   paymentGateways?: {
     cod?: { enabled?: boolean; minOrderAmount?: number; maxOrderAmount?: number };
     razorpay?: { enabled?: boolean };

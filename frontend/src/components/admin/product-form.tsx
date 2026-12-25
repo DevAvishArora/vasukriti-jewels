@@ -35,6 +35,10 @@ export interface ProductFormValues {
   material: string;
   purity: string;
   weight: string;
+  /** Parcel size in cm, for Shiprocket (all three, or none: the Settings box is used) */
+  lengthCm: string;
+  breadthCm: string;
+  heightCm: string;
   stockQuantity: string;
   sku: string;
   images: ProductImage[];
@@ -53,6 +57,9 @@ export const EMPTY_PRODUCT: ProductFormValues = {
   material: '',
   purity: '',
   weight: '',
+  lengthCm: '',
+  breadthCm: '',
+  heightCm: '',
   stockQuantity: '',
   sku: '',
   images: [],
@@ -81,6 +88,16 @@ function validate(values: ProductFormValues): Errors {
   const stock = Number(values.stockQuantity);
   if (values.stockQuantity.trim() === '' || !Number.isInteger(stock) || stock < 0) errors.stockQuantity = 'Enter how many are in stock (0 or more, whole numbers).';
   if (values.weight.trim() !== '' && !(Number(values.weight) > 0)) errors.weight = 'The weight must be more than 0 grams.';
+  const sides = (['lengthCm', 'breadthCm', 'heightCm'] as const).filter((key) => values[key].trim() !== '');
+  for (const key of sides) {
+    const size = Number(values[key]);
+    if (!(size > 0) || size > 200) errors[key] = 'Between 0.5 and 200 cm.';
+  }
+  if (sides.length > 0 && sides.length < 3) {
+    for (const key of ['lengthCm', 'breadthCm', 'heightCm'] as const) {
+      if (values[key].trim() === '') errors[key] = 'Fill in all three sides, or leave all three empty.';
+    }
+  }
   return errors;
 }
 
@@ -99,6 +116,9 @@ const API_FIELDS: Record<string, keyof ProductFormValues> = {
   images: 'images',
   tags: 'tags',
   precautions: 'precautions',
+  'dimensions.length': 'lengthCm',
+  'dimensions.width': 'breadthCm',
+  'dimensions.height': 'heightCm',
 };
 
 /**
@@ -168,6 +188,12 @@ export function ProductForm({
         materials: values.material,
         purity: values.purity || undefined,
         weight: values.weight ? Number(values.weight) : undefined,
+        // All three sides, or none (cleared on an edit): Shiprocket then uses the Settings box
+        dimensions: values.lengthCm.trim()
+          ? { length: Number(values.lengthCm), width: Number(values.breadthCm), height: Number(values.heightCm) }
+          : mode === 'edit'
+            ? { length: null, width: null, height: null }
+            : undefined,
         stock: Number(values.stockQuantity),
         sku: values.sku.trim(),
         images: values.images.filter((img) => img.url),
@@ -286,8 +312,19 @@ export function ProductForm({
             <Field label="Purity" htmlFor="purity">
               <Input id="purity" value={values.purity} onChange={(e) => set('purity', e.target.value)} placeholder="e.g. 925 silver" />
             </Field>
-            <Field label="Weight (grams)" htmlFor="weight" error={errors.weight}>
+            <Field label="Weight (grams)" htmlFor="weight" error={errors.weight} help="Shipping uses it; empty uses the weight in Settings.">
               <Input id="weight" type="number" inputMode="decimal" step="0.01" min={0} value={values.weight} onChange={(e) => set('weight', e.target.value)} placeholder="e.g. 25.5" {...invalid('weight')} />
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Parcel length (cm)" htmlFor="lengthCm" error={errors.lengthCm} help="For shipping. Leave the three sizes empty to use the box in Settings.">
+              <Input id="lengthCm" type="number" inputMode="decimal" step="0.5" min={0} value={values.lengthCm} onChange={(e) => set('lengthCm', e.target.value)} {...invalid('lengthCm')} />
+            </Field>
+            <Field label="Parcel breadth (cm)" htmlFor="breadthCm" error={errors.breadthCm}>
+              <Input id="breadthCm" type="number" inputMode="decimal" step="0.5" min={0} value={values.breadthCm} onChange={(e) => set('breadthCm', e.target.value)} {...invalid('breadthCm')} />
+            </Field>
+            <Field label="Parcel height (cm)" htmlFor="heightCm" error={errors.heightCm}>
+              <Input id="heightCm" type="number" inputMode="decimal" step="0.5" min={0} value={values.heightCm} onChange={(e) => set('heightCm', e.target.value)} {...invalid('heightCm')} />
             </Field>
           </div>
           <Field label="Tags" htmlFor="tags" help="Separate with commas, e.g. festive, gift, bangle.">

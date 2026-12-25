@@ -1,5 +1,6 @@
 import { Product } from './product';
 import { Address } from './user';
+import type { OrderTracking } from '@/lib/shipping';
 
 export interface Order {
   _id: string;
@@ -30,6 +31,8 @@ export interface Order {
   cancelledAt?: string;
   cancellationReason?: string;
   notes?: string;
+  /** Courier, AWB, tracking link and scans, once the order is with a courier (null before). */
+  tracking?: OrderTracking | null;
   createdAt: string;
   updatedAt: string;
 }

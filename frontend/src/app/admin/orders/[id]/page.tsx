@@ -23,6 +23,8 @@ import {
   formatDate,
   formatINR,
 } from '@/components/admin/kit';
+import { ShipmentPanel } from '@/components/admin/shipment-panel';
+import type { AdminShipment } from '@/lib/shipping';
 
 interface OrderItem {
   product: string;
@@ -65,6 +67,8 @@ interface Order {
   trackingNumber?: string;
   courier?: string;
   estimatedDelivery?: string;
+  /** The Shiprocket shipment, when the order is shipped through Shiprocket */
+  shipment?: AdminShipment;
   statusHistory: Array<{
     status: string;
     timestamp: string;
@@ -325,7 +329,19 @@ export default function OrderDetailsPage() {
             </div>
           </Panel>
 
-          {order.orderStatus === 'processing' && (
+          <ShipmentPanel
+            order={order}
+            onOrder={(next) => {
+              // Only what shipping changes: the shipping answers do not carry the customer's details
+              const { shipment, orderStatus, statusHistory, trackingNumber, courier, estimatedDelivery } = next as Partial<Order>;
+              setOrder((current) =>
+                current ? { ...current, shipment, orderStatus: orderStatus ?? current.orderStatus, statusHistory: statusHistory ?? current.statusHistory, trackingNumber, courier, estimatedDelivery } : current
+              );
+              setNewStatus(next.orderStatus);
+            }}
+          />
+
+          {order.orderStatus === 'processing' && !(order.shipment && order.shipment.status !== 'cancelled') && (
             <Panel title="Add tracking" description="Adding tracking marks the order shipped.">
               <div className="grid gap-4">
                 <Field label="Tracking Number" htmlFor="tracking-number" error={trackingErrors.trackingNumber}>
@@ -367,7 +383,7 @@ export default function OrderDetailsPage() {
             </Panel>
           )}
 
-          {order.trackingNumber && (
+          {order.trackingNumber && !(order.shipment && order.shipment.status !== 'cancelled') && (
             <Panel title="Tracking">
               <dl className="grid gap-2 text-sm">
                 <div className="flex justify-between gap-4">

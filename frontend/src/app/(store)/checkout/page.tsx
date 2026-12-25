@@ -40,6 +40,8 @@ import type { Address } from '@/types/user';
 import { AddressFields } from '@/components/client/forms/address-fields';
 import { addressFieldsSchema, addressForApi, EMPTY_ADDRESS, type AddressFieldsValues } from '@/lib/address-form';
 import { formatPhone } from '@/lib/phone';
+import { checkDelivery } from '@/lib/shipping-api';
+import { DeliveryNotice, type DeliveryState } from '@/components/client/checkout/delivery-notice';
 
 // The new-address form checks what the server checks (lib/address-form.ts)
 const shippingSchema = addressFieldsSchema;
@@ -93,7 +95,9 @@ export default function CheckoutPage() {
   const [guestEmail, setGuestEmail] = useState('');
   const [guestEmailError, setGuestEmailError] = useState<string | null>(null);
   const [guestContact, setGuestContact] = useState<string | null>(null);
-  const { rules, codOffered } = useStoreSettings();
+  const { rules, codOffered, settings: storeSettings } = useStoreSettings();
+  // With Shiprocket set up: does a courier deliver to the address's PIN code, and take COD there?
+  const [delivery, setDelivery] = useState<DeliveryState>({ status: 'idle' });
   const { pay } = useRazorpay();
   const [currentStep, setCurrentStep] = useState<CheckoutStep>('shipping');
   // No default: the shopper chooses how to pay
@@ -136,7 +140,12 @@ export default function CheckoutPage() {
   const pieceCount = cartCount(items);
   const estimate = priceOrder({ subtotal }, rules);
   const totals = quote ?? { ...estimate, couponCode: null };
-  const codUnavailableReason = quote ? quote.cod.reason : codRefusal(estimate.totalAmount, rules);
+  const deliveryResult = delivery.status === 'done' ? delivery.result : null;
+  // No courier delivers there: the order cannot be placed (the server refuses it too)
+  const deliveryBlocked = deliveryResult?.serviceable === false;
+  const codUnavailableReason =
+    (quote ? quote.cod.reason : codRefusal(estimate.totalAmount, rules)) ??
+    (deliveryResult && deliveryResult.cod.available === false ? deliveryResult.cod.reason : null);
 
   // Pieces the bag now knows are sold out (useFreshCart keeps the stock current): they are named
   // at the top with a Remove button, and no order can be placed until they are gone
@@ -184,6 +193,29 @@ export default function CheckoutPage() {
     // itemsKey stands for items: the effect re-runs when a product or quantity changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemsKey, couponCode, isAuthenticated, isGuest, guestContact, shippingPhone, orderCompleted, quoteAttempt]);
+
+  // The delivery check runs once the address is chosen, for this PIN code and these pieces
+  const deliveryPincode = shippingData?.pincode ?? '';
+  const deliveryCheckOn = storeSettings?.deliveryCheck === true;
+  useEffect(() => {
+    if (!deliveryCheckOn || !deliveryPincode || orderCompleted) return;
+    let active = true;
+    const lines = items.map((item) => ({ product: item.product._id, quantity: item.quantity }));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the check is under way
+    setDelivery({ status: 'checking', pincode: deliveryPincode });
+    checkDelivery(deliveryPincode, lines)
+      .then((result) => {
+        if (active) setDelivery({ status: 'done', result });
+      })
+      .catch(() => {
+        // Not known: placing the order checks again on the server
+        if (active) setDelivery({ status: 'failed', pincode: deliveryPincode });
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the pieces are in itemsKey
+  }, [deliveryCheckOn, deliveryPincode, itemsKey, orderCompleted]);
 
   // A coupon the server will not take is dropped, after telling the shopper why
   const removeCoupon = () => {
@@ -468,6 +500,10 @@ export default function CheckoutPage() {
     }
     if (paymentMethod === 'cod' && codUnavailableReason) {
       setOrderError(codUnavailableReason);
+      return;
+    }
+    if (deliveryBlocked) {
+      setOrderError(`We do not deliver to PIN code ${shippingData.pincode} yet. Please use another delivery address.`);
       return;
     }
 
@@ -864,6 +900,7 @@ export default function CheckoutPage() {
                   </Label>
                 </RadioGroup>
                 {!paymentMethod && <p className="mt-4 text-sm text-ink-muted">Choose how you want to pay.</p>}
+                <DeliveryNotice state={delivery} onChangeAddress={() => backToStep('shipping')} />
 
                 <div className="mt-8 grid grid-cols-2 gap-3">
                   <button onClick={() => backToStep('shipping')} className="sf-btn sf-btn-line">
@@ -871,7 +908,7 @@ export default function CheckoutPage() {
                   </button>
                   <button
                     onClick={() => goToStep('review')}
-                    disabled={!paymentMethod || (paymentMethod === 'cod' && !!codUnavailableReason)}
+                    disabled={!paymentMethod || (paymentMethod === 'cod' && !!codUnavailableReason) || deliveryBlocked}
                     className="sf-btn sf-btn-jade"
                   >
                     Review Order
@@ -950,6 +987,8 @@ export default function CheckoutPage() {
                   </ul>
                 </div>
 
+                {deliveryBlocked && <DeliveryNotice state={delivery} onChangeAddress={() => backToStep('shipping')} />}
+
                 {(orderError || quoteError) && (
                   <div role="alert" className="border border-ruby/40 bg-ruby/5 p-4 text-sm text-ruby">
                     {orderError || quoteError}
@@ -973,7 +1012,7 @@ export default function CheckoutPage() {
                   <button
                     onClick={handlePlaceOrder}
                     className="sf-btn sf-btn-jade"
-                    disabled={isProcessing || !isUserVerified || !paymentMethod || !!quoteError || soldOut.length > 0}
+                    disabled={isProcessing || !isUserVerified || !paymentMethod || !!quoteError || soldOut.length > 0 || deliveryBlocked}
                     title={!isUserVerified ? 'Please verify your email to place an order' : ''}
                   >
                     {isProcessing ? (
