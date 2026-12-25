@@ -1,8 +1,9 @@
 const logger = require('../utils/logger');
+const { redactUrl } = require('../utils/redact');
 
 // Not Found Middleware
 const notFound = (req, res, next) => {
-  const error = new Error(`Not Found - ${req.originalUrl}`);
+  const error = new Error(`Not Found - ${redactUrl(req.originalUrl)}`);
   error.status = 404;
   next(error);
 };
@@ -58,7 +59,7 @@ const errorHandler = (err, req, res, next) => {
   const isDevelopment = process.env.NODE_ENV === 'development';
   const { status, message, errors, expected } = classify(err, res);
 
-  const logEntry = { message: err.message, status, url: req.originalUrl, method: req.method };
+  const logEntry = { message: err.message, status, url: redactUrl(req.originalUrl), method: req.method };
   if (status >= 500) {
     logger.error({ ...logEntry, stack: err.stack });
   } else {

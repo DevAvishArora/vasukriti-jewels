@@ -14,6 +14,7 @@ const {
 const { body, param } = require('express-validator');
 const { protect, admin } = require('../middleware/auth.middleware');
 const { validate } = require('../middleware/validate.middleware');
+const { reviewLimiter } = require('../middleware/rateLimit.middleware');
 
 const validateReviewId = [param('id').isMongoId().withMessage('Invalid review ID'), validate];
 
@@ -29,6 +30,7 @@ router.get(
 router.use(protect);
 router.post(
   '/',
+  reviewLimiter,
   [
     body('product').isMongoId().withMessage('Invalid product ID'),
     body('rating').isInt({ min: 1, max: 5 }).withMessage('Rating must be between 1 and 5').toInt(),

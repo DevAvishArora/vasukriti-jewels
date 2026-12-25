@@ -25,8 +25,12 @@ const logger = winston.createLogger({
   ],
 });
 
-// If we're not in production, log to the console with colorized output
-if (process.env.NODE_ENV !== 'production') {
+// Production logs to the console as JSON too: the host (Render) only shows what reaches stdout,
+// so an error written only to a file inside the container would never be seen
+if (process.env.NODE_ENV === 'production') {
+  logger.add(new winston.transports.Console());
+} else {
+  // Elsewhere, to the console with colorized output
   logger.add(
     new winston.transports.Console({
       format: winston.format.combine(

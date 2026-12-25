@@ -3,6 +3,7 @@ const app = require('./src/app');
 const connectDB = require('./src/config/database');
 const logger = require('./src/utils/logger');
 const { expireUnpaidOrders } = require('./src/controllers/orderController');
+const { assertAuthSecrets } = require('./src/config/authSecrets');
 
 const PORT = process.env.PORT || 5000;
 const isProduction = process.env.NODE_ENV === 'production';
@@ -30,6 +31,12 @@ const startUnpaidOrderExpiry = () => {
 
 // Initialize server
 const startServer = async () => {
+  // Weak or missing token secrets stop production and staging here (development only warns)
+  try {
+    assertAuthSecrets(logger);
+  } catch {
+    process.exit(1);
+  }
   console.log('🚀 Starting server initialization...');
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`Port: ${PORT}`);

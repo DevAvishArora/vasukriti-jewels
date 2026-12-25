@@ -13,6 +13,7 @@ const {
 } = require('./middleware/rateLimit.middleware');
 const { invalidateCacheOnWrite } = require('./middleware/cache.middleware');
 const logger = require('./utils/logger');
+const { redactUrl } = require('./utils/redact');
 
 const app = express();
 
@@ -27,30 +28,16 @@ app.use(compression());
 // Middleware
 app.use(helmet()); // Security headers
 
-// CORS configuration - allow multiple origins
-const allowedOrigins = [
-  'http://localhost:3000',
-  'http://localhost:3002',
-  'https://vasukriti.vercel.app',
-  'https://vasukriti.store',
-  'https://www.vasukriti.store',
-  'https://staging.vasukriti.store',
-  'https://dev.vasukriti.store',
-  process.env.FRONTEND_URL
-].filter(Boolean);
-
+// CORS: the shop's own sites only (config/cors.js)
+const { isAllowedOrigin } = require('./config/cors');
 app.use(cors({
   origin: function (origin, callback) {
-    // Allow requests with no origin (like mobile apps or curl requests)
+    // No Origin header: not a browser page (server-side rendering, curl, Razorpay's webhook)
     if (!origin) return callback(null, true);
-    
-    if (allowedOrigins.indexOf(origin) !== -1 || origin.endsWith('.vercel.app') || origin.endsWith('.vasukriti.store')) {
-      callback(null, true);
-    } else {
-      const error = new Error('Not allowed by CORS');
-      error.status = 403;
-      callback(error);
-    }
+    if (isAllowedOrigin(origin)) return callback(null, true);
+    const error = new Error('Not allowed by CORS');
+    error.status = 403;
+    return callback(error);
   },
   credentials: true,
 }));
@@ -73,7 +60,8 @@ app.use(express.urlencoded({ extended: true }));
 app.use(require('./middleware/rejectOperatorKeys.middleware').rejectOperatorKeys);
 app.use(cookieParser()); // Cookie parser
 
-// Logging
+// Logging. The logged URL has one-time tokens removed (email verification links)
+morgan.token('url', (req) => redactUrl(req.originalUrl || req.url));
 if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 } else {

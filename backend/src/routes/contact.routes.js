@@ -9,9 +9,10 @@ const {
   getContactStats,
 } = require('../controllers/contactController');
 const { protect, admin } = require('../middleware/auth.middleware');
+const { contactLimiter } = require('../middleware/rateLimit.middleware');
 
 // Public route
-router.post('/', submitContactForm);
+router.post('/', contactLimiter, submitContactForm);
 
 // Admin routes
 router.get('/', protect, admin, getAllContacts);

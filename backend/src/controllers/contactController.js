@@ -1,6 +1,7 @@
 const Contact = require('../models/Contact');
 const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
 const { sendError } = require('../utils/sendError');
+const logger = require('../utils/logger');
 
 // @desc    Submit contact form
 // @route   POST /api/contact
@@ -31,11 +32,13 @@ exports.submitContactForm = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Contact form submission error:', error);
-    res.status(400).json({
-      success: false,
-      message: error.message || 'Failed to submit contact form',
-    });
+    // Only a validation problem is the sender's to fix; anything else is ours, and its message
+    // (and the message the sender typed) stays out of the response and the log
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+    logger.error(`Contact form submission failed: ${error.name}`);
+    res.status(500).json({ success: false, message: 'Your message could not be sent. Please try again later.' });
   }
 };
 

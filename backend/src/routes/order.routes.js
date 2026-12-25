@@ -14,6 +14,7 @@ const {
 const { protect, admin } = require('../middleware/auth.middleware');
 const { body, param } = require('express-validator');
 const { validate } = require('../middleware/validate.middleware');
+const { orderLimiter } = require('../middleware/rateLimit.middleware');
 const { ORDER_TRANSITIONS } = require('../controllers/orderController');
 
 const validateOrderId = [param('id').isMongoId().withMessage('Invalid order ID')];
@@ -44,6 +45,7 @@ const paymentMethodField = () =>
 router.post(
   '/',
   protect,
+  orderLimiter,
   [
     ...validateOrderLines,
     body('shippingAddress').isObject().withMessage('Shipping address is required'),
