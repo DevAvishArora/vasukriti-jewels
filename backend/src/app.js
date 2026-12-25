@@ -113,6 +113,8 @@ app.use('/api/page-content', require('./routes/pageContent'));
 app.use('/api/why-choose-us', require('./routes/whyChooseUs.routes'));
 // Address help for the forms: PIN code and current location lookups
 app.use('/api/location', require('./routes/location.routes'));
+// Shiprocket: admin shipment actions, the tracking webhook, the shoppers' delivery check
+app.use('/api/shipping', require('./routes/shipping.routes'));
 
 // Root route
 app.get('/', (req, res) => {

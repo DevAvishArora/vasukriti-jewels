@@ -238,6 +238,7 @@ module.exports = {
   lookupPincode,
   reverseGeocode,
   LookupError,
+  TtlCache,
   setFetchForTests,
   resetForTests,
   USER_AGENT,

@@ -135,7 +135,7 @@ describe('admin settings', () => {
     assert.equal(res.body.data.email, undefined);
     assert.ok(!/keySecret|secretKey|password|apiKey|smtp/i.test(body), 'no credential field names');
     // The status comes from the environment: the test setup sets dummy Razorpay and mail keys
-    assert.deepEqual(res.body.data.serverKeys, { razorpay: true, razorpayWebhook: true, email: true, googleSignIn: false });
+    assert.deepEqual(res.body.data.serverKeys, { razorpay: true, razorpayWebhook: true, email: true, googleSignIn: false, shiprocket: false, shiprocketWebhook: false });
   });
 
   it('PUT and PATCH store no credential, whatever the body holds, and the email section is gone', async () => {

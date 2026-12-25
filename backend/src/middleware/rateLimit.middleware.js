@@ -180,6 +180,22 @@ const findOrderEmailLimiter = limiter({
   onLimit: (req, res) => res.status(200).json(FIND_ORDER_RESPONSE),
 });
 
+// "Do you deliver to my PIN code?" per client address. Answers are cached on the server, so this
+// mostly keeps one address from walking through every PIN code (utils/deliveryCheck.js).
+const deliveryCheckLimiter = limiter({
+  windowMs: MINUTE,
+  limit: 30,
+  message: 'Too many delivery checks. Please wait a minute and try again.',
+});
+
+// Shiprocket tracking webhooks, per sending address, before the token is checked: a burst of
+// tracking updates is normal, a flood of wrong tokens is not
+const shippingWebhookLimiter = limiter({
+  windowMs: MINUTE,
+  limit: 120,
+  message: 'Too many requests, please try again later.',
+});
+
 /** The one answer "Find my order" gives, whatever happened. */
 const FIND_ORDER_RESPONSE = Object.freeze({
   success: true,
@@ -188,6 +204,8 @@ const FIND_ORDER_RESPONSE = Object.freeze({
 
 module.exports = {
   FIND_ORDER_RESPONSE,
+  deliveryCheckLimiter,
+  shippingWebhookLimiter,
   guestOrderLimiter,
   guestLinkLimiter,
   findOrderLimiter,

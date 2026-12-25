@@ -80,6 +80,19 @@ const settingsSchema = new mongoose.Schema(
         min: { type: Number, default: 3 },
         max: { type: Number, default: 7 },
       },
+      // Days the shop needs to pack an order before the courier collects it. Added to the
+      // courier's delivery estimate when Shiprocket gives the dates (utils/deliveryCheck.js).
+      dispatchDays: { type: Number, default: 1, min: 0, max: 10 },
+      // Book the Shiprocket shipment by itself (default courier) when an order is confirmed
+      autoCreateShipment: { type: Boolean, default: false },
+      // The parcel Shiprocket is told about, for pieces without their own weight or size
+      package: {
+        defaultWeightGrams: { type: Number, default: 100, min: 1, max: 30000 },
+        packagingWeightGrams: { type: Number, default: 50, min: 0, max: 5000 },
+        lengthCm: { type: Number, default: 15, min: 0.5, max: 200 },
+        breadthCm: { type: Number, default: 12, min: 0.5, max: 200 },
+        heightCm: { type: Number, default: 6, min: 0.5, max: 200 },
+      },
     },
 
     // Payment options shown at checkout. The Razorpay and mail credentials are not settings:

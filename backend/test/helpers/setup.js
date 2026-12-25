@@ -26,6 +26,8 @@ delete process.env.GOOGLE_CLIENT_ID;
 process.env.LOCATION_LOOKUP = 'off';
 delete process.env.AUTO_VERIFY_EMAIL;
 delete process.env.MONGODB_URI;
+// Shiprocket is not set up unless a test sets it (and then its fetch is always a fake)
+for (const key of Object.keys(process.env)) if (key.startsWith('SHIPROCKET_')) delete process.env[key];
 
 const mongoose = require('mongoose');
 const request = require('supertest');

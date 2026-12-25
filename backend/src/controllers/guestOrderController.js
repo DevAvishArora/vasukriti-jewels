@@ -49,6 +49,8 @@ const { couponCustomer, redeemCoupon, releaseCoupon } = require('../utils/coupon
 const { toE164 } = require('../utils/phone');
 const { issueGuestToken, findOrderByGuestLink, addGuestLink, guestOrderLink } = require('../utils/guestAccess');
 const { FIND_ORDER_RESPONSE } = require('../middleware/rateLimit.middleware');
+const { deliveryRefusal } = require('../utils/deliveryCheck');
+const { customerTracking } = require('../utils/shipments');
 const {
   httpError,
   priceCart,
@@ -119,6 +121,8 @@ const guestOrderView = (order) => ({
   cancelledAt: order.cancelledAt,
   cancellationReason: order.cancellationReason,
   createdAt: order.createdAt,
+  // Courier, AWB, tracking link and scans only: never the label, manifest or Shiprocket ids
+  tracking: customerTracking(order),
 });
 
 /** Answers an error thrown with a status (priceCart, reserveStock, httpError); anything else goes on. */
@@ -159,6 +163,10 @@ const createGuestOrder = async (req, res, next) => {
       const refusal = codRefusal(totalAmount, rules);
       if (refusal) throw httpError(400, refusal);
     }
+
+    // With Shiprocket set up: a courier must deliver to the PIN code (and take COD for a COD order)
+    const undeliverable = await deliveryRefusal({ pincode: shippingAddress.pincode, lines, paymentMethod });
+    if (undeliverable) throw httpError(400, undeliverable);
 
     // Take the stock, then the coupon use, then save; undo the earlier steps if a later one fails
     const reserved = await reserveStock(lines);

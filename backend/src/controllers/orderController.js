@@ -11,6 +11,15 @@ const { generateOrderNumber } = require('../utils/orderNumber');
 const { evaluateCoupon, redeemCoupon, releaseCoupon, couponCustomer } = require('../utils/couponRules');
 const { loadPricingRules, priceOrder, codRefusal } = require('../utils/orderPricing');
 const { isPanelUser } = require('../middleware/auth.middleware');
+const { ORDER_TRANSITIONS, canTransition, canMoveOrder, fulfilmentRefusal } = require('../utils/orderStatus');
+const { deliveryRefusal } = require('../utils/deliveryCheck');
+const {
+  toCustomerOrder,
+  hasActiveShipment,
+  shipmentBlocksCancel,
+  cancelShipment,
+  autoShipOnConfirm,
+} = require('../utils/shipments');
 
 const ORDER_SORT_FIELDS = ['createdAt', 'updatedAt', 'totalAmount', 'orderNumber', 'orderStatus', 'paymentStatus'];
 const MAX_ORDER_NUMBER_ATTEMPTS = 5;
@@ -19,34 +28,6 @@ const MAX_ORDER_NUMBER_ATTEMPTS = 5;
 /** What the shopper is told when a piece has fewer left than asked for: sold out, or how many. */
 const stockShortMessage = (name, stock) =>
   stock > 0 ? `Only ${stock} left of ${name}` : `${name} is sold out. Remove it from your bag to continue.`;
-
-/**
- * The order status moves an admin may make. 'cancelled' and 'delivered' are final:
- * leaving 'cancelled' would need the stock taken again, so it is not allowed.
- */
-const ORDER_TRANSITIONS = Object.freeze({
-  pending: ['confirmed', 'processing', 'shipped', 'cancelled'],
-  confirmed: ['processing', 'shipped', 'cancelled'],
-  processing: ['shipped', 'cancelled'],
-  shipped: ['delivered'],
-  delivered: [],
-  cancelled: [],
-});
-
-const canTransition = (from, to) => (ORDER_TRANSITIONS[from] || []).includes(to);
-
-/** Statuses that commit to sending the order; an online order must be paid first. */
-const FULFILMENT_STATUSES = new Set(['confirmed', 'processing', 'shipped', 'delivered']);
-
-/**
- * Why an order may not move to `status` yet, or null. An online (Razorpay) order is sent only
- * once its payment is confirmed: otherwise a shopper who closed the payment window would get the
- * piece for nothing.
- */
-const fulfilmentRefusal = (order, status) =>
-  FULFILMENT_STATUSES.has(status) && order.paymentMethod === 'razorpay' && order.paymentStatus !== 'completed'
-    ? 'This order is paid online and its payment is not confirmed yet. Confirm the payment before sending it.'
-    : null;
 
 /** How many unpaid orders still awaiting the shop (status 'pending') one customer may hold. */
 const MAX_OPEN_ORDERS_PER_USER = 5;
@@ -294,9 +275,10 @@ const getOrder = async (req, res, next) => {
       });
     }
 
+    // The admin panel gets the whole order; its customer gets the shipment as a tracking summary
     res.status(200).json({
       success: true,
-      data: { order },
+      data: { order: isPanelUser(req.user) ? order : toCustomerOrder(order) },
     });
   } catch (error) {
     logger.error('Error fetching order:', error);
@@ -395,7 +377,7 @@ const getMyOrders = async (req, res, next) => {
     res.status(200).json({
       success: true,
       data: {
-        orders,
+        orders: orders.map(toCustomerOrder),
         pagination: {
           total,
           page,
@@ -460,6 +442,12 @@ const createOrder = async (req, res, next) => {
       if (refusal) {
         return res.status(400).json({ success: false, message: refusal });
       }
+    }
+
+    // With Shiprocket set up: a courier must deliver to the PIN code (and take COD for a COD order)
+    const undeliverable = await deliveryRefusal({ pincode: shippingAddress.pincode, lines, paymentMethod });
+    if (undeliverable) {
+      return res.status(400).json({ success: false, message: undeliverable });
     }
 
     // Take the stock, then the coupon use, then save; undo the earlier steps if a later one fails
@@ -616,7 +604,7 @@ const updateOrderStatus = async (req, res, next) => {
     }
 
     const from = order.orderStatus;
-    if (!canTransition(from, status)) {
+    if (!canMoveOrder(order, status)) {
       return res.status(400).json({
         success: false,
         message:
@@ -628,6 +616,21 @@ const updateOrderStatus = async (req, res, next) => {
     const unpaid = fulfilmentRefusal(order, status);
     if (unpaid) {
       return res.status(409).json({ success: false, message: unpaid });
+    }
+
+    // An order with a Shiprocket shipment: its shipment is cancelled first, while the courier
+    // does not have the parcel yet (a parcel that came back, RTO delivered, needs nothing)
+    if (status === 'cancelled' && hasActiveShipment(order)) {
+      const blocked = shipmentBlocksCancel(order);
+      if (blocked) return res.status(409).json({ success: false, message: blocked });
+      if (order.shipment.status !== 'rto_delivered') {
+        try {
+          await cancelShipment(order._id);
+        } catch (error) {
+          if (!error.status) throw error;
+          return res.status(error.status).json({ success: false, message: `The order was not cancelled: ${error.message}` });
+        }
+      }
     }
 
     const now = new Date();
@@ -664,6 +667,11 @@ const updateOrderStatus = async (req, res, next) => {
 
     if (status === 'cancelled') {
       await releaseCancelledOrder(updated);
+    }
+
+    // Settings may ask for the Shiprocket shipment to be booked as soon as an order is confirmed
+    if (status === 'confirmed') {
+      runInBackground(`Automatic Shiprocket shipment for order ${updated.orderNumber}`, () => autoShipOnConfirm(updated._id));
     }
 
     // Send shipping update email when order is shipped or delivered
@@ -770,6 +778,14 @@ const addTrackingInfo = async (req, res, next) => {
       return res.status(404).json({
         success: false,
         message: 'Order not found',
+      });
+    }
+
+    // A Shiprocket shipment keeps its own AWB and courier: typing another would contradict it
+    if (hasActiveShipment(order)) {
+      return res.status(409).json({
+        success: false,
+        message: 'This order is shipped through Shiprocket: its tracking comes from there. Cancel that shipment first to enter tracking by hand.',
       });
     }
 

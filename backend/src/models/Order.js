@@ -71,6 +71,63 @@ const statusHistorySchema = new mongoose.Schema({
   note: String,
 });
 
+/** One courier scan or status update, as the customer and the admin see it. */
+const trackingEventSchema = new mongoose.Schema(
+  {
+    code: Number, // Shiprocket shipment status id
+    label: { type: String, default: '' },
+    location: { type: String, default: '' },
+    activity: { type: String, default: '' },
+    at: { type: Date, required: true },
+  },
+  { _id: false }
+);
+
+/**
+ * The order's Shiprocket shipment. `step` records how far the admin's "Create shipment" got, so
+ * a failure between steps is resumed from there without repeating a step (utils/shipments.js).
+ */
+const shipmentSchema = new mongoose.Schema(
+  {
+    provider: { type: String, default: 'shiprocket' },
+    // 1 for the first shipment; a shipment cancelled and made again gets the next number, and the
+    // order id sent to Shiprocket becomes <orderNumber>-<attempt> (Shiprocket keeps cancelled ids)
+    attempt: { type: Number, default: 1 },
+    // The order_id sent to Shiprocket, saved before the request so a retry sends the same one
+    reference: String,
+    step: { type: String, enum: ['creating', 'created', 'awb_assigned', 'pickup_requested', 'label_ready', 'done'], default: 'creating' },
+    srOrderId: Number,
+    shipmentId: Number,
+    awb: String,
+    courierId: Number,
+    courierName: String,
+    trackUrl: String,
+    labelUrl: String,
+    manifestUrl: String,
+    pickupScheduledAt: Date,
+    etd: Date,
+    // Stage from utils/shipmentStatus.js ('created' until the courier has it)
+    status: { type: String, default: 'created' },
+    statusCode: Number,
+    statusLabel: String,
+    // When the status above was reported by Shiprocket: updates arrive out of order
+    statusAt: Date,
+    // Something the admin must look at (failed delivery, RTO, lost), cleared when it moves on
+    attention: String,
+    lastError: {
+      step: String,
+      message: String,
+      at: Date,
+    },
+    timeline: { type: [trackingEventSchema], default: [] },
+    // Bumped on every tracking write, so two updates arriving together cannot overwrite each other
+    version: { type: Number, default: 0 },
+    createdAt: Date,
+    cancelledAt: Date,
+  },
+  { _id: false }
+);
+
 const orderSchema = new mongoose.Schema(
   {
     orderNumber: {
@@ -208,6 +265,19 @@ const orderSchema = new mongoose.Schema(
     trackingNumber: String,
     courier: String,
     estimatedDelivery: Date,
+    // The Shiprocket shipment, when the order is sent through Shiprocket (utils/shipments.js).
+    // trackingNumber, courier and estimatedDelivery above are kept in step with it, so pages and
+    // emails that read those work whichever way the order was sent. Customers never get this
+    // sub-document: they get a tracking summary (customerTracking in utils/shipments.js).
+    shipment: {
+      type: shipmentSchema,
+      default: undefined,
+    },
+    // Held while an admin action talks to Shiprocket, so a double click cannot run it twice
+    shipmentLockUntil: {
+      type: Date,
+      select: false,
+    },
     deliveredAt: Date,
     cancelledAt: Date,
     cancellationReason: String,
@@ -226,6 +296,9 @@ orderSchema.index({ user: 1, createdAt: -1 });
 // Guest limits count recent and open orders per email and per phone
 orderSchema.index({ 'guest.email': 1, createdAt: -1 }, { partialFilterExpression: { 'guest.email': { $exists: true } } });
 orderSchema.index({ 'guest.phone': 1, createdAt: -1 }, { partialFilterExpression: { 'guest.phone': { $exists: true } } });
+// Tracking webhooks find their order by AWB; the refresh-all sync finds shipments still moving
+orderSchema.index({ 'shipment.awb': 1 }, { partialFilterExpression: { 'shipment.awb': { $exists: true } } });
+orderSchema.index({ 'shipment.status': 1 }, { partialFilterExpression: { 'shipment.status': { $exists: true } } });
 orderSchema.index({ orderStatus: 1 });
 orderSchema.index({ paymentStatus: 1 });
 orderSchema.index({ createdAt: -1 });

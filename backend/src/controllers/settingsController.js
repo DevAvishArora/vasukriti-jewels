@@ -1,6 +1,7 @@
 const Settings = require('../models/Settings');
 const { pickFields } = require('../utils/bodyFields');
 const { isMailConfigured } = require('../config/email');
+const { isShiprocketConfigured, isWebhookConfigured } = require('../utils/shiprocket');
 
 /**
  * Whether each server-side credential is set in the environment (Render), never its value.
@@ -11,6 +12,8 @@ const serverKeyStatus = (env = process.env) => ({
   razorpayWebhook: Boolean(env.RAZORPAY_WEBHOOK_SECRET),
   email: isMailConfigured(),
   googleSignIn: Boolean(env.GOOGLE_CLIENT_ID),
+  shiprocket: isShiprocketConfigured(env),
+  shiprocketWebhook: isWebhookConfigured(env),
 });
 
 /**
@@ -118,6 +121,8 @@ exports.getPublicSettings = async (req, res, next) => {
         defaultShippingCharge: settings.shipping.defaultShippingCharge,
         estimatedDeliveryDays: settings.shipping.estimatedDeliveryDays,
       },
+      // Whether shoppers can check delivery to their PIN code (Shiprocket set up on the server)
+      deliveryCheck: isShiprocketConfigured(),
       paymentGateways: {
         cod: {
           enabled: settings.paymentGateways.cod.enabled,

@@ -99,14 +99,16 @@ const productSchema = new mongoose.Schema(
     specifications: [specificationSchema],
     materials: String,
     precautions: String,
+    // Grams, and centimetres: the parcel Shiprocket is told about (utils/shippingPackage.js).
+    // Pieces without them use the shop-wide defaults in Settings (shipping.package).
     weight: {
       type: Number,
       min: 0,
     },
     dimensions: {
-      length: Number,
-      width: Number,
-      height: Number,
+      length: { type: Number, min: 0 },
+      width: { type: Number, min: 0 },
+      height: { type: Number, min: 0 },
     },
     tags: [String],
     isFeatured: {
