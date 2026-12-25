@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Category = require('../models/Category');
 const Product = require('../models/Product');
 const logger = require('../utils/logger');
@@ -19,7 +20,11 @@ const getCategories = async (req, res, next) => {
     // ?stocked=true (the storefront's menus): only categories with at least one active product,
     // so a category the admin has just created, or emptied, never leads a shopper to an empty page
     if (req.query.stocked === 'true') {
-      filter._id = { $in: await Product.distinct('category', { isActive: true }) };
+      // Read the raw stored values: older products keep their category id as a string (until
+      // scripts/migrate-string-ids.js has run), which a mongoose distinct would not match
+      const stored = await Product.collection.distinct('category', { isActive: true });
+      const ids = [...new Set(stored.map(String))].filter((id) => mongoose.isValidObjectId(id));
+      filter._id = { $in: ids.map((id) => new mongoose.Types.ObjectId(id)) };
     }
     const categories = await Category.find(filter)
       .populate('parentCategory', 'name slug')

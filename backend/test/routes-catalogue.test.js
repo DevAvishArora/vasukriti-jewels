@@ -337,6 +337,13 @@ describe('categories', () => {
     assert.deepEqual(await names('?stocked=true'), ['Earrings']);
     // Without the flag (the admin panel) every active category is still listed
     assert.deepEqual(await names(''), ['Anklets', 'Earrings', 'Nose pins']);
+
+    // A product whose category id is still stored as a string (before migrate-string-ids) counts
+    const legacy = await createCategory({ name: 'Bangles' });
+    const product = await createProduct();
+    await Product.collection.updateOne({ _id: product._id }, { $set: { category: legacy._id.toString() } });
+    require('../src/middleware/cache.middleware').cacheService.clear();
+    assert.ok((await names('?stocked=true')).includes('Bangles'));
   });
 
   it('customers cannot write categories or products', async () => {
