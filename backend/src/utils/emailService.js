@@ -2,6 +2,7 @@ const transporter = require('../config/email');
 const { isMailConfigured } = transporter;
 const logger = require('./logger');
 const {
+  guestOrderLinkTemplate,
   orderConfirmationTemplate,
   shippingUpdateTemplate,
   passwordResetTemplate,
@@ -41,14 +42,15 @@ const contactDetails = async () => {
  * Send order confirmation email
  * @param {Object} order - Order document with populated items
  * @param {Object} user - User document
+ * @param {{ orderLink?: string }} [options] a guest order's private link, for its button
  */
-const sendOrderConfirmation = async (order, user) => {
+const sendOrderConfirmation = async (order, user, { orderLink } = {}) => {
   try {
     const mailOptions = {
       from: `"Vasukriti" <${process.env.EMAIL_USER}>`,
       to: user.email,
       subject: `Order Confirmation - #${order.orderNumber}`,
-      html: orderConfirmationTemplate(order, await contactDetails()),
+      html: orderConfirmationTemplate(order, await contactDetails(), { orderLink }),
     };
 
     const info = await send(mailOptions);
@@ -82,6 +84,23 @@ const sendShippingUpdate = async (order, user, trackingInfo = null) => {
     logger.error(`Error sending shipping update email: ${error.message}`);
     // Don't throw error - email failure shouldn't break order flow
   }
+};
+
+/**
+ * Sends a guest order's private link (Find my order, or the shop sending it again). Throws when it
+ * cannot be sent, so the caller can log it and say so.
+ * @param {{ orderNumber: string }} order
+ * @param {{ email: string, name?: string }} to
+ * @param {string} orderLink
+ */
+const sendGuestOrderLink = async (order, to, orderLink) => {
+  const info = await send({
+    to: to.email,
+    subject: `Your order ${order.orderNumber} - Vasukriti`,
+    html: guestOrderLinkTemplate(order, orderLink, to.name, await contactDetails()),
+  });
+  logger.info(`Guest order link email sent for ${order.orderNumber}: ${info.messageId}`);
+  return info;
 };
 
 /**
@@ -162,6 +181,7 @@ const sendVerificationEmail = async (user, verificationToken, verificationUrl) =
 };
 
 module.exports = {
+  sendGuestOrderLink,
   sendOrderConfirmation,
   sendShippingUpdate,
   sendPasswordReset,

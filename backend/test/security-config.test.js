@@ -81,6 +81,7 @@ describe('log redaction', () => {
     assert.equal(redactUrl('/api/auth/verify-email/abc123def?x=1'), '/api/auth/verify-email/[redacted]?x=1');
     assert.equal(redactUrl('/reset-password?token=s3cr3t&next=/'), '/reset-password?token=[redacted]&next=/');
     assert.equal(redactUrl('/api/products?search=ring'), '/api/products?search=ring');
+    assert.equal(redactUrl('/order-status?accessToken=s3cr3t'), '/order-status?accessToken=[redacted]');
   });
 });
 

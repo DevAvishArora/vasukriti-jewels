@@ -78,11 +78,45 @@ const orderSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
+    // The customer's account. A guest order has none at first (see `guest`); it is linked to an
+    // account later only by utils/guestOrders.js, when that account's verified email is the
+    // order's email.
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
     },
+    // Set on an order placed without an account (guest checkout), and kept once it is linked.
+    // email is normalised exactly as signup stores account emails (express-validator's
+    // normalizeEmail), phone is E.164: the limits and coupon rules count guests by both.
+    guest: {
+      type: new mongoose.Schema(
+        {
+          email: { type: String, required: true, lowercase: true, trim: true },
+          phone: { type: String, required: true, trim: true },
+          name: { type: String, trim: true },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
+    // The private links that open a guest order (utils/guestAccess.js): the SHA-256 of each
+    // token, never the token. select: false keeps them out of every query and response.
+    guestAccess: {
+      type: [
+        new mongoose.Schema(
+          {
+            hash: { type: String, required: true },
+            createdAt: { type: Date, required: true },
+            expiresAt: { type: Date, required: true },
+          },
+          { _id: false }
+        ),
+      ],
+      default: undefined,
+      select: false,
+    },
+    // When the guest order was linked to `user`
+    guestLinkedAt: Date,
     items: [orderItemSchema],
     shippingAddress: {
       type: shippingAddressSchema,
@@ -145,6 +179,15 @@ const orderSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Coupon',
     },
+    // The customer keys the coupon use was counted under (utils/couponRules.js): 'user:<id>',
+    // 'email:<email>', 'phone:<e164>'. Giving the use back releases exactly these, so an order
+    // linked to an account later never takes a use from the account that it never counted.
+    // Unset on orders from before guest checkout: those counted only their user.
+    couponKeys: {
+      type: [String],
+      default: undefined,
+      select: false,
+    },
     // Set once the coupon use has been given back, so it is never given back twice
     couponReleased: {
       type: Boolean,
@@ -180,9 +223,19 @@ orderSchema.index({ 'paymentDetails.razorpayOrderId': 1 }, { sparse: true });
 // Finds unpaid online orders to expire
 orderSchema.index({ paymentMethod: 1, paymentStatus: 1, orderStatus: 1, createdAt: 1 });
 orderSchema.index({ user: 1, createdAt: -1 });
+// Guest limits count recent and open orders per email and per phone
+orderSchema.index({ 'guest.email': 1, createdAt: -1 }, { partialFilterExpression: { 'guest.email': { $exists: true } } });
+orderSchema.index({ 'guest.phone': 1, createdAt: -1 }, { partialFilterExpression: { 'guest.phone': { $exists: true } } });
 orderSchema.index({ orderStatus: 1 });
 orderSchema.index({ paymentStatus: 1 });
 orderSchema.index({ createdAt: -1 });
+
+// Every order belongs to an account or to a guest
+orderSchema.pre('validate', function () {
+  if (!this.user && !this.guest?.email) {
+    this.invalidate('user', 'An order needs a customer account or guest details');
+  }
+});
 
 // Generate order number before saving
 orderSchema.pre('save', async function () {

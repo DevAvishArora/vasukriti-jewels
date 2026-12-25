@@ -27,6 +27,14 @@ const TEST_DIR = __dirname;
 
 /** Requests whose URL is built at run time, per test file and test name fragment. */
 const EXTRA = [
+  // guest-checkout.test.js reaches the guest routes through placeGuest(), view() and verify()
+  { file: 'guest-checkout.test.js', test: 'charges the database price, never a price sent by the client', method: 'POST', url: '/api/guest/orders' },
+  { file: 'guest-checkout.test.js', test: 'holds at most 3 open orders per email', method: 'POST', url: '/api/guest/orders', kind: 'failure' },
+  { file: 'guest-checkout.test.js', test: 'opens the order only with its id AND its token', method: 'POST', url: '/api/guest/orders/view' },
+  { file: 'guest-checkout.test.js', test: 'a link stops working once it expires', method: 'POST', url: '/api/guest/orders/view', kind: 'failure' },
+  { file: 'guest-checkout.test.js', test: 'emails a new working link when the email and order number match', method: 'POST', url: '/api/guest/orders/find' },
+  { file: 'guest-checkout.test.js', test: 'marks a guest order paid on a valid signature', method: 'POST', url: '/api/guest/payment/verify' },
+  { file: 'guest-checkout.test.js', test: "refuses a forged signature, another Razorpay order", method: 'POST', url: '/api/guest/payment/verify', kind: 'failure' },
   // signup() in routes-auth.test.js posts to /api/auth/register
   { file: 'routes-auth.test.js', test: 'registers an unverified customer with tokens, then logs in and reads /me', method: 'POST', url: '/api/auth/register' },
   { file: 'routes-auth.test.js', test: 'refuses a duplicate email, a short password, a missing name and a bad phone with 400', method: 'POST', url: '/api/auth/register', kind: 'failure' },

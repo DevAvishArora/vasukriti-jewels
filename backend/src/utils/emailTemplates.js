@@ -34,7 +34,13 @@ const contactLine = (contact, color, lead = 'Questions?') => {
               </p>`;
 };
 
-const orderConfirmationTemplate = (order, contact = {}) => {
+/**
+ * @param {object} order
+ * @param {{ email?: string, phone?: string }} [contact]
+ * @param {{ orderLink?: string }} [options] a guest order's private link: the button opens it
+ *   instead of the account's order page
+ */
+const orderConfirmationTemplate = (order, contact = {}, { orderLink } = {}) => {
   const itemsHtml = order.items
     .map(
       (item) => `
@@ -134,10 +140,17 @@ const orderConfirmationTemplate = (order, contact = {}) => {
 
               <!-- CTA Button -->
               <div style="text-align: center; margin-top: 32px;">
-                <a href="${esc(process.env.FRONTEND_URL)}/account/orders/${esc(order._id)}" style="display: inline-block; background: linear-gradient(135deg, #d97706 0%, #e11d48 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px;">
-                  Track Your Order
+                <a href="${esc(orderLink || `${process.env.FRONTEND_URL}/account/orders/${order._id}`)}" style="display: inline-block; background: linear-gradient(135deg, #d97706 0%, #e11d48 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px;">
+                  ${orderLink ? 'View your order' : 'Track Your Order'}
                 </a>
-              </div>
+              </div>${
+                orderLink
+                  ? `
+              <p style="margin: 16px 0 0 0; color: #6b7280; font-size: 14px; line-height: 1.6; text-align: center;">
+                This link is private to your order: anyone with it can see the order, so please do not share it.
+              </p>`
+                  : ''
+              }
             </td>
           </tr>
 
@@ -462,8 +475,66 @@ const emailVerificationTemplate = (verificationUrl, userName, contact = {}) => {
   `;
 };
 
+/**
+ * A guest order's private link, sent by "Find my order" or by the shop.
+ * @param {{ orderNumber: string }} order
+ * @param {string} orderLink
+ * @param {string} name
+ * @param {{ email?: string, phone?: string }} [contact]
+ */
+const guestOrderLinkTemplate = (order, orderLink, name, contact = {}) => `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your order link</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f3f4f6;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f3f4f6; padding: 40px 20px;">
+    <tr>
+      <td align="center">
+        <table width="600" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border-radius: 8px; overflow: hidden;">
+          <tr>
+            <td style="background-color: #0f3d33; padding: 32px 30px; text-align: center;">
+              <h1 style="margin: 0; color: #ffffff; font-size: 26px; font-weight: 700;">Vasukriti</h1>
+              <p style="margin: 8px 0 0 0; color: #e8d9a8; font-size: 16px;">Your order ${esc(order.orderNumber)}</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 36px 30px;">
+              <p style="margin: 0 0 16px 0; color: #374151; font-size: 16px; line-height: 1.6;">Hi ${esc(name || 'there')},</p>
+              <p style="margin: 0 0 24px 0; color: #374151; font-size: 16px; line-height: 1.6;">
+                Here is the link to see your order ${esc(order.orderNumber)}: its status, the pieces and when it should arrive.
+              </p>
+              <div style="text-align: center; margin: 28px 0;">
+                <a href="${esc(orderLink)}" style="display: inline-block; background-color: #0f3d33; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-weight: 600; font-size: 16px;">
+                  View your order
+                </a>
+              </div>
+              <p style="margin: 0; color: #6b7280; font-size: 14px; line-height: 1.6;">
+                This link is private to your order: anyone with it can see the order, so please do not share it.
+                If you did not ask for it, you can ignore this email.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #f9fafb; padding: 24px 30px; text-align: center; border-top: 1px solid #e5e7eb;">
+              ${contactLine(contact, '#0f3d33')}
+              <p style="margin: 0; color: #9ca3af; font-size: 12px;">© ${new Date().getFullYear()} Vasukriti. All rights reserved.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+`;
+
 module.exports = {
   contactLine,
+  guestOrderLinkTemplate,
   orderConfirmationTemplate,
   shippingUpdateTemplate,
   passwordResetTemplate,

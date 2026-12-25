@@ -145,7 +145,53 @@ const orderLimiter = limiter({
   keyGenerator: (req) => `user:${req.user?._id}`,
 });
 
+// Guest checkout: orders placed without an account, per client address. The per-email and
+// per-phone limits are counted in the database (controllers/guestOrderController.js).
+const guestOrderLimiter = limiter({
+  windowMs: HOUR,
+  limit: 10,
+  message: 'Too many orders from this network, please try again later.',
+});
+
+// Guest order private links (view, payment), per client address. A token is 256 bits, so this is
+// not what stops guessing; it keeps one address from hammering the lookups.
+const guestLinkLimiter = limiter({
+  windowMs: 15 * MINUTE,
+  limit: 60,
+  message: 'Too many requests, please try again later.',
+});
+
+// "Find my order", per client address
+const findOrderLimiter = limiter({
+  windowMs: HOUR,
+  limit: 10,
+  message: 'Too many requests, please try again in an hour.',
+});
+
+/**
+ * "Find my order", per email from every address: at most 5 link emails an hour reach one inbox.
+ * Past it the request gets the usual answer (the same whether or not an order matched), and no
+ * email is sent.
+ */
+const findOrderEmailLimiter = limiter({
+  windowMs: HOUR,
+  limit: 5,
+  keyGenerator: (req) => `find-order:${typeof req.body?.email === 'string' ? req.body.email : ''}`,
+  onLimit: (req, res) => res.status(200).json(FIND_ORDER_RESPONSE),
+});
+
+/** The one answer "Find my order" gives, whatever happened. */
+const FIND_ORDER_RESPONSE = Object.freeze({
+  success: true,
+  message: 'If an order with that number was placed with that email, we have emailed its link there.',
+});
+
 module.exports = {
+  FIND_ORDER_RESPONSE,
+  guestOrderLimiter,
+  guestLinkLimiter,
+  findOrderLimiter,
+  findOrderEmailLimiter,
   resetRateLimits,
   apiLimiter,
   loginIpLimiter,

@@ -1,12 +1,14 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const logger = require('../utils/logger');
-const { sendOrderConfirmation, sendShippingUpdate } = require('../utils/emailService');
+const { sendOrderConfirmation, sendShippingUpdate, sendGuestOrderLink } = require('../utils/emailService');
+const { isMailConfigured } = require('../config/email');
+const { addGuestLink, guestOrderLink } = require('../utils/guestAccess');
 const { runInBackground } = require('../utils/backgroundTask');
 const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
 const { roundMoney } = require('../utils/money');
 const { generateOrderNumber } = require('../utils/orderNumber');
-const { evaluateCoupon, redeemCoupon, releaseCoupon } = require('../utils/couponRules');
+const { evaluateCoupon, redeemCoupon, releaseCoupon, couponCustomer } = require('../utils/couponRules');
 const { loadPricingRules, priceOrder, codRefusal } = require('../utils/orderPricing');
 const { isPanelUser } = require('../middleware/auth.middleware');
 
@@ -132,7 +134,9 @@ const releaseCancelledOrder = async (order) => {
     { $set: { couponReleased: true } }
   );
   if (claimed.modifiedCount === 1) {
-    await releaseCoupon(order.coupon, order.user).catch((error) =>
+    // The keys the use was counted under; an order from before guest checkout counted its user
+    const counted = await Order.findById(order._id).select('+couponKeys user').lean();
+    await releaseCoupon(order.coupon, counted?.couponKeys ?? counted?.user ?? order.user).catch((error) =>
       logger.error(`Coupon use for order ${order.orderNumber} could not be released: ${error.message}`)
     );
   }
@@ -225,6 +229,7 @@ const getOrders = async (req, res, next) => {
       query.$or = [
         { orderNumber: { $regex: pattern, $options: 'i' } },
         { 'shippingAddress.fullName': { $regex: pattern, $options: 'i' } },
+        { 'guest.email': { $regex: pattern, $options: 'i' } },
       ];
     }
 
@@ -306,7 +311,7 @@ const getOrder = async (req, res, next) => {
  * use it, so the checkout can show the amount the order will be charged.
  * Throws an error with a `status` (400 or 404) and, for a coupon problem, `field: 'couponCode'`.
  */
-const priceCart = async ({ items, couponCode, userId }) => {
+const priceCart = async ({ items, couponCode, customer = {} }) => {
   // One line per product, so two lines of the same piece cannot each pass the stock check
   const lines = mergeOrderLines(items);
 
@@ -351,7 +356,7 @@ const priceCart = async ({ items, couponCode, userId }) => {
   let discount = 0;
   if (couponCode !== undefined && couponCode !== null && couponCode !== '') {
     try {
-      const result = await evaluateCoupon(couponCode, subtotal, new Date(), { userId });
+      const result = await evaluateCoupon(couponCode, subtotal, new Date(), customer);
       coupon = result.coupon;
       discount = result.discountAmount;
     } catch (error) {
@@ -445,8 +450,10 @@ const createOrder = async (req, res, next) => {
       });
     }
 
+    // Per-customer coupon limits: the account and its email; the order's phone is recorded
+    const customer = couponCustomer({ userId: req.user._id, email: req.user.email, phone: shippingAddress?.phone });
     const { lines, orderItems, subtotal, coupon, discount, rules, shippingCharge, tax, totalAmount } =
-      await priceCart({ items, couponCode, userId: req.user._id });
+      await priceCart({ items, couponCode, customer });
 
     if (paymentMethod === 'cod') {
       const refusal = codRefusal(totalAmount, rules);
@@ -458,10 +465,11 @@ const createOrder = async (req, res, next) => {
     // Take the stock, then the coupon use, then save; undo the earlier steps if a later one fails
     const reserved = await reserveStock(lines);
     let couponRedeemed = false;
+    let couponKeys;
     let order;
     try {
       if (coupon) {
-        couponRedeemed = await redeemCoupon(coupon, req.user._id);
+        ({ redeemed: couponRedeemed, keys: couponKeys } = await redeemCoupon(coupon, customer));
         if (!couponRedeemed) {
           throw httpError(400, 'This coupon can no longer be used');
         }
@@ -474,6 +482,7 @@ const createOrder = async (req, res, next) => {
         paymentMethod,
         couponCode: coupon ? coupon.code : undefined,
         coupon: coupon ? coupon._id : undefined,
+        couponKeys,
         subtotal,
         discount,
         shippingCharge,
@@ -499,7 +508,7 @@ const createOrder = async (req, res, next) => {
     } catch (error) {
       await restoreStock(reserved);
       if (couponRedeemed) {
-        await releaseCoupon(coupon._id, req.user._id).catch((releaseError) =>
+        await releaseCoupon(coupon._id, couponKeys).catch((releaseError) =>
           logger.error(`Coupon ${coupon.code} use could not be released: ${releaseError.message}`)
         );
       }
@@ -545,38 +554,42 @@ const createOrder = async (req, res, next) => {
 const quoteOrder = async (req, res, next) => {
   try {
     const { items, couponCode } = req.body;
-    const { orderItems, subtotal, coupon, discount, rules, shippingCharge, tax, totalAmount } =
-      await priceCart({ items, couponCode, userId: req.user._id });
-    const refusal = codRefusal(totalAmount, rules);
-
-    res.status(200).json({
-      success: true,
-      data: {
-        items: orderItems.map(({ product, name, price, quantity, subtotal: lineTotal }) => ({
-          product,
-          name,
-          price,
-          quantity,
-          subtotal: lineTotal,
-        })),
-        subtotal,
-        discount,
-        couponCode: coupon ? coupon.code : null,
-        shippingCharge,
-        tax,
-        totalAmount,
-        cod: { available: refusal === null, reason: refusal },
-      },
-    });
+    const customer = couponCustomer({ userId: req.user._id, email: req.user.email });
+    const priced = await priceCart({ items, couponCode, customer });
+    res.status(200).json({ success: true, data: quoteBody(priced) });
   } catch (error) {
-    if (error.status) {
-      const body = { success: false, message: error.message };
-      if (error.field) body.errors = [{ field: error.field, message: error.message }];
-      return res.status(error.status).json(body);
-    }
+    if (error.status) return res.status(error.status).json(quoteErrorBody(error));
     logger.error('Error quoting order:', error);
     next(error);
   }
+};
+
+/** The answer to a quote: what the order would be charged (signed-in and guest quotes alike). */
+const quoteBody = ({ orderItems, subtotal, coupon, discount, rules, shippingCharge, tax, totalAmount }) => {
+  const refusal = codRefusal(totalAmount, rules);
+  return {
+    items: orderItems.map(({ product, name, price, quantity, subtotal: lineTotal }) => ({
+      product,
+      name,
+      price,
+      quantity,
+      subtotal: lineTotal,
+    })),
+    subtotal,
+    discount,
+    couponCode: coupon ? coupon.code : null,
+    shippingCharge,
+    tax,
+    totalAmount,
+    cod: { available: refusal === null, reason: refusal },
+  };
+};
+
+/** The body of a refused quote; a coupon problem names its field. */
+const quoteErrorBody = (error) => {
+  const body = { success: false, message: error.message };
+  if (error.field) body.errors = [{ field: error.field, message: error.message }];
+  return body;
 };
 
 // @desc    Update order status
@@ -657,10 +670,16 @@ const updateOrderStatus = async (req, res, next) => {
     if (status === 'shipped' || status === 'delivered') {
       runInBackground('Shipping update email', async () => {
         await updated.populate('user', 'email fullName');
-        if (!updated.user) return;
+        // A guest order (not linked to an account) goes to the email the guest gave
+        const to = updated.user
+          ? { email: updated.user.email, name: updated.user.fullName }
+          : updated.guest?.email
+            ? { email: updated.guest.email, name: updated.guest.name || updated.shippingAddress?.fullName }
+            : null;
+        if (!to) return;
         await sendShippingUpdate(
           updated,
-          { email: updated.user.email, name: updated.user.fullName },
+          to,
           updated.trackingNumber ? { carrier: updated.courier, trackingNumber: updated.trackingNumber } : null
         );
       });
@@ -799,6 +818,38 @@ const addTrackingInfo = async (req, res, next) => {
   }
 };
 
+// @desc    Email a guest order's private link to the guest's email again (Admin panel)
+// @route   POST /api/orders/:id/guest-link
+// @access  Private/Admin
+// Response: 200 { success, message } once the email is sent. The link (its token) is never in the
+//           answer: only the order's own email receives it.
+// Errors:   400 (not a guest order), 404, 502 (mail failed), 503 (mail not configured)
+const resendGuestLink = async (req, res, next) => {
+  try {
+    const order = await Order.findById(req.params.id).select('orderNumber guest shippingAddress');
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+    if (!order.guest?.email) {
+      return res.status(400).json({ success: false, message: 'This order was placed with an account: the customer sees it there.' });
+    }
+    if (!isMailConfigured()) {
+      logger.error(`Guest order link for ${order.orderNumber} NOT sent: mail is not configured (EMAIL_HOST, EMAIL_USER, EMAIL_PASS)`);
+      return res.status(503).json({ success: false, message: 'Email is not configured on the server, so the link cannot be sent.' });
+    }
+    const token = await addGuestLink(order._id);
+    if (!token) return res.status(409).json({ success: false, message: 'The order changed meanwhile. Reload it and try again.' });
+    try {
+      await sendGuestOrderLink(order, { email: order.guest.email, name: order.guest.name }, guestOrderLink(order._id, token));
+    } catch (error) {
+      logger.error(`Guest order link for ${order.orderNumber} could not be emailed: ${error.message}`);
+      return res.status(502).json({ success: false, message: 'The email could not be sent. Please try again later.' });
+    }
+    logger.info(`Guest order link for ${order.orderNumber} sent again by ${req.user.role} ${req.user._id}`);
+    res.status(200).json({ success: true, message: 'The order link was emailed to the customer.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Get order statistics (Admin)
 // @route   GET /api/orders/stats
 // @access  Private/Admin
@@ -849,6 +900,15 @@ const getOrderStats = async (req, res, next) => {
 
 module.exports = {
   ORDER_TRANSITIONS,
+  MAX_OPEN_ORDERS_PER_USER,
+  httpError,
+  priceCart,
+  quoteBody,
+  quoteErrorBody,
+  reserveStock,
+  restoreStock,
+  createWithUniqueOrderNumber,
+  resendGuestLink,
   expireUnpaidOrders,
   getOrders,
   getOrder,

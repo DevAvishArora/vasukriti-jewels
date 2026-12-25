@@ -9,6 +9,7 @@ const { isMailConfigured } = require('../config/email');
 const { runInBackground } = require('../utils/backgroundTask');
 const { verifyGoogleIdToken, googleOwnsAddress } = require('../utils/googleAuth');
 const { nameProblem } = require('../utils/nameRules');
+const { linkGuestOrdersQuietly } = require('../utils/guestOrders');
 const normalizeEmail = require('validator/lib/normalizeEmail');
 
 /**
@@ -195,6 +196,9 @@ const login = async (req, res, next) => {
       throw new Error('Invalid email or password');
     }
 
+    // A verified account gets the guest orders placed with its email (utils/guestOrders.js)
+    await linkGuestOrdersQuietly(user);
+
     logger.info(`User logged in: ${user._id}`);
     res.status(200).json({
       success: true,
@@ -340,6 +344,8 @@ const googleLogin = async (req, res, next) => {
     const session = await createSession(user, { method: 'google' });
     // Google proved the owner: a password-sign-in pause on this email no longer applies
     clearLoginFailures(user.email);
+    // Google proved the address: guest orders placed with it join the account
+    await linkGuestOrdersQuietly(user);
     logger.info(`User signed in with Google: ${user._id}`);
     res.status(200).json({
       success: true,
@@ -560,6 +566,8 @@ const resetPassword = async (req, res, next) => {
     }
     clearLoginFailures(user.email);
     await forgotPasswordEmailLimiter.resetKey(forgotPasswordKey(req.ip, user.email));
+    // The reset link proved the inbox: guest orders placed with this address join the account
+    if (linkReachedCurrentEmail) await linkGuestOrdersQuietly({ ...user.toObject(), isVerified: true });
 
     // Whoever knew the old password is signed out everywhere
     const ended = await revokeUserSessions(user._id, { reason: 'password-reset' });
@@ -611,6 +619,8 @@ const verifyEmail = async (req, res, next) => {
     }
 
     logger.info(`Email verified for user ${user._id}`);
+    // The address is proved now: guest orders placed with it join the account
+    await linkGuestOrdersQuietly({ _id: user._id, email: user.email, isVerified: true, isActive: user.isActive });
 
     res.status(200).json({
       success: true,

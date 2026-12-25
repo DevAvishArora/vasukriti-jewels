@@ -10,38 +10,18 @@ const {
   updatePaymentStatus,
   addTrackingInfo,
   getOrderStats,
+  resendGuestLink,
 } = require('../controllers/orderController');
 const { protect, admin } = require('../middleware/auth.middleware');
 const { body, param } = require('express-validator');
 const { validate } = require('../middleware/validate.middleware');
 const { orderLimiter } = require('../middleware/rateLimit.middleware');
-const { phoneField, pincodeField } = require('../validators/contactFields');
+const { orderLineFields, shippingAddressFields, paymentMethodField } = require('../validators/orderFields');
 const { ORDER_TRANSITIONS } = require('../controllers/orderController');
 
 const validateOrderId = [param('id').isMongoId().withMessage('Invalid order ID')];
 
-const validateOrderLines = [
-  body('items')
-    .isArray({ min: 1, max: 50 })
-    .withMessage('Order must have between 1 and 50 items'),
-  body('items.*.product').isMongoId().withMessage('Invalid product ID'),
-  // Whole numbers only: '1.5' or 1.5 is refused, not rounded
-  body('items.*.quantity')
-    .isInt({ min: 1, max: 100 })
-    .withMessage('Quantity must be a whole number between 1 and 100')
-    .toInt(),
-  body('couponCode')
-    .optional({ values: 'falsy' })
-    .isString()
-    .withMessage('Coupon code must be text')
-    .trim()
-    .isLength({ max: 50 })
-    .withMessage('Coupon code is too long'),
-];
-
-// A factory: express-validator chains are mutable, so each route needs its own
-const paymentMethodField = () =>
-  body('paymentMethod').isIn(['razorpay', 'cod']).withMessage('Payment method must be razorpay or cod');
+const validateOrderLines = orderLineFields();
 
 router.post(
   '/',
@@ -49,14 +29,8 @@ router.post(
   orderLimiter,
   [
     ...validateOrderLines,
-    body('shippingAddress').isObject().withMessage('Shipping address is required'),
-    body('shippingAddress.fullName').trim().notEmpty().withMessage('Full name is required'),
     // Stored as E.164; the 10-digit numbers of addresses saved before that are accepted
-    phoneField('shippingAddress.phone'),
-    body('shippingAddress.addressLine1').trim().notEmpty().withMessage('Address is required'),
-    body('shippingAddress.city').trim().notEmpty().withMessage('City is required'),
-    body('shippingAddress.state').trim().notEmpty().withMessage('State is required'),
-    pincodeField('shippingAddress.pincode'),
+    ...shippingAddressFields(),
     paymentMethodField(),
   ],
   validate,
@@ -112,6 +86,9 @@ router.put(
   validate,
   updatePaymentStatus
 );
+
+// Emails a guest order's private link to the guest's email again (never returns the link)
+router.post('/:id/guest-link', protect, admin, validateOrderId, validate, resendGuestLink);
 
 router.put(
   '/:id/tracking',

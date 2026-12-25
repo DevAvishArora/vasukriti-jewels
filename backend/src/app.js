@@ -105,6 +105,8 @@ app.use('/api/reviews', require('./routes/review.routes'));
 app.use('/api/addresses', require('./routes/address.routes'));
 app.use('/api/contact', require('./routes/contact.routes'));
 app.use('/api/payment', require('./routes/payment.routes'));
+// Guest checkout and private order links: no login, JSON only (routes/guest.routes.js)
+app.use('/api/guest', require('./routes/guest.routes'));
 app.use('/api/cms', require('./routes/cmsRoutes'));
 app.use('/api/upload', require('./routes/upload.routes'));
 app.use('/api/page-content', require('./routes/pageContent'));

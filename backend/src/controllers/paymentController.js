@@ -38,6 +38,12 @@
  * GET /api/payment/status/:orderId  (Bearer token; the order's owner or the admin panel)
  *   Response: 200 { success, data: { paymentStatus, paymentMethod, razorpayOrderId, razorpayPaymentId, paidAt } }
  *
+ * POST /api/guest/payment/create-order and /api/guest/payment/verify  (no account; guest orders)
+ *   The same requests and answers as above, plus { token }: the order's private-link token
+ *   (utils/guestAccess.js). The order is found by orderId AND that token, never by an id alone;
+ *   anything else (unknown order, wrong or expired token, not a guest order) answers 404. Every
+ *   other check (amount, currency, Razorpay order binding, signature, replay) is the same code.
+ *
  * POST /api/payment/webhook  (Razorpay; X-Razorpay-Signature over the raw body)
  *   Configure in the Razorpay dashboard with the secret in RAZORPAY_WEBHOOK_SECRET and the events
  *   payment.captured, order.paid, payment.failed and refund.processed.
@@ -53,6 +59,7 @@ const Order = require('../models/Order');
 const logger = require('../utils/logger');
 const { toPaise } = require('../utils/money');
 const { isPanelUser } = require('../middleware/auth.middleware');
+const { findOrderByGuestLink } = require('../utils/guestAccess');
 
 let razorpayClient = null;
 
@@ -234,6 +241,72 @@ const findOrderToPay = (body) => {
 };
 
 /**
+ * Starts (or resumes) the Razorpay payment of an order the caller may pay: answers with the
+ * Razorpay order for the order's own total. Shared by the signed-in and guest routes.
+ */
+const startPayment = async (order, res) => {
+  if (order.paymentMethod !== 'razorpay') return fail(res, 400, 'This order is not paid online');
+  if (order.orderStatus === 'cancelled') return fail(res, 400, 'This order has been cancelled');
+  if (order.paymentStatus === 'completed') return fail(res, 400, 'This order is already paid');
+  if (order.paymentStatus !== 'pending') return fail(res, 400, 'This order cannot be paid online');
+
+  const amount = toPaise(order.totalAmount);
+  if (!Number.isInteger(amount) || amount <= 0) return fail(res, 400, 'This order has no amount to pay');
+  const currency = 'INR';
+  const receipt = order.orderNumber;
+
+  const respond = (razorpayOrderId) =>
+    res.status(200).json({
+      success: true,
+      data: { id: razorpayOrderId, amount, currency, receipt, orderId: order._id },
+      keyId: process.env.RAZORPAY_KEY_ID, // Send key ID to frontend
+    });
+
+  // Reuse the Razorpay order from an earlier attempt while the amount is unchanged
+  const existing = order.paymentDetails?.razorpayOrderId;
+  if (existing && order.paymentDetails.razorpayAmount === amount) {
+    return respond(existing);
+  }
+
+  const razorpayOrder = await getRazorpay().orders.create({
+    amount,
+    currency,
+    receipt,
+    payment_capture: 1, // auto-capture: an authorized payment is captured without our call
+    notes: { orderId: order._id.toString() },
+  });
+
+  // Store it only if no other request stored one meanwhile; otherwise answer with the stored one
+  const stored = await Order.findOneAndUpdate(
+    {
+      _id: order._id,
+      paymentStatus: 'pending',
+      'paymentDetails.razorpayOrderId': existing ?? { $exists: false },
+    },
+    {
+      $set: {
+        'paymentDetails.razorpayOrderId': razorpayOrder.id,
+        'paymentDetails.razorpayAmount': amount,
+      },
+    },
+    { returnDocument: 'after' }
+  );
+  if (stored) return respond(razorpayOrder.id);
+
+  const current = await Order.findById(order._id);
+  if (current?.paymentStatus === 'completed') return fail(res, 400, 'This order is already paid');
+  if (current?.paymentDetails?.razorpayOrderId) return respond(current.paymentDetails.razorpayOrderId);
+  return fail(res, 409, 'The order changed while starting the payment. Please try again.');
+};
+
+/** A Razorpay error while starting a payment: logged, answered 502. */
+const startPaymentFailed = (error, res, next) => {
+  logger.error(`Create Razorpay order error: ${error.message}`);
+  res.status(502);
+  next(new Error('Failed to create payment order'));
+};
+
+/**
  * Create Razorpay order
  * @route POST /api/payment/create-order
  * @access Private
@@ -246,63 +319,128 @@ exports.createOrder = async (req, res, next) => {
     const order = await query;
     if (!order) return fail(res, 404, 'Order not found');
     if (!isOwner(order, req.user)) return fail(res, 403, 'Not authorized to pay for this order');
-    if (order.paymentMethod !== 'razorpay') return fail(res, 400, 'This order is not paid online');
-    if (order.orderStatus === 'cancelled') return fail(res, 400, 'This order has been cancelled');
-    if (order.paymentStatus === 'completed') return fail(res, 400, 'This order is already paid');
-    if (order.paymentStatus !== 'pending') return fail(res, 400, 'This order cannot be paid online');
+    return await startPayment(order, res);
+  } catch (error) {
+    startPaymentFailed(error, res, next);
+  }
+};
 
-    const amount = toPaise(order.totalAmount);
-    if (!Number.isInteger(amount) || amount <= 0) return fail(res, 400, 'This order has no amount to pay');
-    const currency = 'INR';
-    const receipt = order.orderNumber;
+/**
+ * Create the Razorpay order of a guest order, opened by its private link
+ * @route POST /api/guest/payment/create-order
+ * @access Public: { orderId, token }
+ */
+exports.createGuestOrderPayment = async (req, res, next) => {
+  try {
+    const { orderId, token } = req.body || {};
+    const order = await findOrderByGuestLink(orderId, token);
+    if (!order) return fail(res, 404, 'Order not found');
+    return await startPayment(order, res);
+  } catch (error) {
+    startPaymentFailed(error, res, next);
+  }
+};
 
-    const respond = (razorpayOrderId) =>
-      res.status(200).json({
-        success: true,
-        data: { id: razorpayOrderId, amount, currency, receipt, orderId: order._id },
-        keyId: process.env.RAZORPAY_KEY_ID, // Send key ID to frontend
-      });
+/**
+ * Verifies a payment Razorpay reported for an order. `findOrder` finds the order the caller may
+ * verify, after the signature is checked, as { order } or { status, message } to refuse with.
+ * Shared by the signed-in and guest routes, so every check below holds for both.
+ */
+const verifyPaymentFor = async (req, res, findOrder) => {
+  const {
+    razorpay_order_id: razorpayOrderId,
+    razorpay_payment_id: paymentId,
+    razorpay_signature: signature,
+    orderId, // Our database order ID
+  } = req.body || {};
 
-    // Reuse the Razorpay order from an earlier attempt while the amount is unchanged
-    const existing = order.paymentDetails?.razorpayOrderId;
-    if (existing && order.paymentDetails.razorpayAmount === amount) {
-      return respond(existing);
-    }
+  if (![razorpayOrderId, paymentId, signature].every((value) => typeof value === 'string' && value)) {
+    return fail(res, 400, 'Missing payment verification parameters');
+  }
+  if (orderId !== undefined && !mongoose.isValidObjectId(orderId)) {
+    return fail(res, 400, 'Invalid order ID');
+  }
 
-    const razorpayOrder = await getRazorpay().orders.create({
-      amount,
-      currency,
-      receipt,
-      payment_capture: 1, // auto-capture: an authorized payment is captured without our call
-      notes: { orderId: order._id.toString() },
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  if (!keySecret) {
+    // Without the secret no signature can be checked: refuse rather than accept anything
+    logger.error('Payment verification refused: RAZORPAY_KEY_SECRET is not configured');
+    return fail(res, 503, 'Online payments are not configured');
+  }
+  const expected = crypto
+    .createHmac('sha256', keySecret)
+    .update(`${razorpayOrderId}|${paymentId}`)
+    .digest('hex');
+  if (!signaturesMatch(expected, signature)) {
+    return fail(res, 400, 'Invalid payment signature');
+  }
+
+  const found = await findOrder({ orderId, razorpayOrderId });
+  if (!found.order) return fail(res, found.status, found.message);
+  const { order } = found;
+
+  // A valid signature only proves Razorpay saw this payment for this Razorpay order:
+  // it must be the Razorpay order create-order made for this order (and so for its amount)
+  if (order.paymentDetails?.razorpayOrderId !== razorpayOrderId) {
+    return fail(res, 400, 'Payment does not belong to this order');
+  }
+
+  const respond = (status, message, paymentStatus) =>
+    res.status(status).json({
+      success: true,
+      message,
+      data: {
+        razorpay_order_id: razorpayOrderId,
+        razorpay_payment_id: paymentId,
+        orderId: order._id,
+        paymentStatus,
+      },
     });
 
-    // Store it only if no other request stored one meanwhile; otherwise answer with the stored one
-    const stored = await Order.findOneAndUpdate(
-      {
-        _id: order._id,
-        paymentStatus: 'pending',
-        'paymentDetails.razorpayOrderId': existing ?? { $exists: false },
-      },
-      {
-        $set: {
-          'paymentDetails.razorpayOrderId': razorpayOrder.id,
-          'paymentDetails.razorpayAmount': amount,
-        },
-      },
-      { returnDocument: 'after' }
-    );
-    if (stored) return respond(razorpayOrder.id);
-
-    const current = await Order.findById(order._id);
-    if (current?.paymentStatus === 'completed') return fail(res, 400, 'This order is already paid');
-    if (current?.paymentDetails?.razorpayOrderId) return respond(current.paymentDetails.razorpayOrderId);
-    return fail(res, 409, 'The order changed while starting the payment. Please try again.');
+  // The signature proves the ids came from Razorpay checkout; Razorpay itself says whether the
+  // money was taken, and for which order and amount
+  let payment;
+  try {
+    payment = await getRazorpay().payments.fetch(paymentId);
   } catch (error) {
-    logger.error(`Create Razorpay order error: ${error.message}`);
-    res.status(502);
-    next(new Error('Failed to create payment order'));
+    logger.error(`Razorpay payment fetch failed for ${paymentId}: ${error.message}`);
+    return fail(res, 502, 'Could not confirm the payment with Razorpay. Please try again.');
   }
+  if (
+    payment?.order_id !== razorpayOrderId ||
+    payment?.amount !== order.paymentDetails.razorpayAmount ||
+    payment?.currency !== 'INR'
+  ) {
+    logger.error(`Payment ${paymentId} does not match order ${order.orderNumber} (order, amount or currency)`);
+    return fail(res, 400, 'Payment does not match this order');
+  }
+  if (payment.status === 'authorized') {
+    // Auto-capture is on: the payment.captured webhook completes the order shortly
+    return respond(202, 'Payment received and being confirmed', 'pending');
+  }
+  if (payment.status !== 'captured') {
+    return fail(res, 400, 'Payment was not completed');
+  }
+
+  const outcome = await applyConfirmedPayment(order, razorpayOrderId, {
+    paymentId,
+    signature,
+    confirmedBy: 'checkout',
+  });
+  if (outcome === 'paid') return respond(200, 'Payment verified successfully', 'completed');
+  if (outcome === 'refund') {
+    return fail(res, 409, 'This order was cancelled before the payment arrived. The payment will be refunded.');
+  }
+
+  // Nothing changed: already paid by this payment (a retried verify, or the webhook got there first)
+  const current = await Order.findById(order._id);
+  if (current?.paymentStatus === 'completed' && current.paymentDetails?.razorpayOrderId === razorpayOrderId) {
+    return respond(200, 'Payment verified successfully', 'completed');
+  }
+  if (current?.refundRequired) {
+    return fail(res, 409, 'This order was cancelled before the payment arrived. The payment will be refunded.');
+  }
+  return fail(res, 409, 'This order can no longer be paid. Please contact support.');
 };
 
 /**
@@ -312,102 +450,30 @@ exports.createOrder = async (req, res, next) => {
  */
 exports.verifyPayment = async (req, res, next) => {
   try {
-    const {
-      razorpay_order_id: razorpayOrderId,
-      razorpay_payment_id: paymentId,
-      razorpay_signature: signature,
-      orderId, // Our database order ID
-    } = req.body || {};
-
-    if (![razorpayOrderId, paymentId, signature].every((value) => typeof value === 'string' && value)) {
-      return fail(res, 400, 'Missing payment verification parameters');
-    }
-    if (orderId !== undefined && !mongoose.isValidObjectId(orderId)) {
-      return fail(res, 400, 'Invalid order ID');
-    }
-
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    if (!keySecret) {
-      // Without the secret no signature can be checked: refuse rather than accept anything
-      logger.error('Payment verification refused: RAZORPAY_KEY_SECRET is not configured');
-      return fail(res, 503, 'Online payments are not configured');
-    }
-    const expected = crypto
-      .createHmac('sha256', keySecret)
-      .update(`${razorpayOrderId}|${paymentId}`)
-      .digest('hex');
-    if (!signaturesMatch(expected, signature)) {
-      return fail(res, 400, 'Invalid payment signature');
-    }
-
-    const order = orderId
-      ? await Order.findById(orderId)
-      : await Order.findOne({ 'paymentDetails.razorpayOrderId': razorpayOrderId });
-    if (!order) return fail(res, 404, 'Order not found');
-    if (!isOwner(order, req.user)) return fail(res, 403, 'Not authorized to verify this order');
-
-    // A valid signature only proves Razorpay saw this payment for this Razorpay order:
-    // it must be the Razorpay order create-order made for this order (and so for its amount)
-    if (order.paymentDetails?.razorpayOrderId !== razorpayOrderId) {
-      return fail(res, 400, 'Payment does not belong to this order');
-    }
-
-    const respond = (status, message, paymentStatus) =>
-      res.status(status).json({
-        success: true,
-        message,
-        data: {
-          razorpay_order_id: razorpayOrderId,
-          razorpay_payment_id: paymentId,
-          orderId: order._id,
-          paymentStatus,
-        },
-      });
-
-    // The signature proves the ids came from Razorpay checkout; Razorpay itself says whether the
-    // money was taken, and for which order and amount
-    let payment;
-    try {
-      payment = await getRazorpay().payments.fetch(paymentId);
-    } catch (error) {
-      logger.error(`Razorpay payment fetch failed for ${paymentId}: ${error.message}`);
-      return fail(res, 502, 'Could not confirm the payment with Razorpay. Please try again.');
-    }
-    if (
-      payment?.order_id !== razorpayOrderId ||
-      payment?.amount !== order.paymentDetails.razorpayAmount ||
-      payment?.currency !== 'INR'
-    ) {
-      logger.error(`Payment ${paymentId} does not match order ${order.orderNumber} (order, amount or currency)`);
-      return fail(res, 400, 'Payment does not match this order');
-    }
-    if (payment.status === 'authorized') {
-      // Auto-capture is on: the payment.captured webhook completes the order shortly
-      return respond(202, 'Payment received and being confirmed', 'pending');
-    }
-    if (payment.status !== 'captured') {
-      return fail(res, 400, 'Payment was not completed');
-    }
-
-    const outcome = await applyConfirmedPayment(order, razorpayOrderId, {
-      paymentId,
-      signature,
-      confirmedBy: 'checkout',
+    await verifyPaymentFor(req, res, async ({ orderId, razorpayOrderId }) => {
+      const order = orderId
+        ? await Order.findById(orderId)
+        : await Order.findOne({ 'paymentDetails.razorpayOrderId': razorpayOrderId });
+      if (!order) return { status: 404, message: 'Order not found' };
+      if (!isOwner(order, req.user)) return { status: 403, message: 'Not authorized to verify this order' };
+      return { order };
     });
-    if (outcome === 'paid') return respond(200, 'Payment verified successfully', 'completed');
-    if (outcome === 'refund') {
-      return fail(res, 409, 'This order was cancelled before the payment arrived. The payment will be refunded.');
-    }
+  } catch (error) {
+    next(error);
+  }
+};
 
-    // Nothing changed: already paid by this payment (a retried verify, or the webhook got there first)
-    const current = await Order.findById(order._id);
-    if (current?.paymentStatus === 'completed' && current.paymentDetails?.razorpayOrderId === razorpayOrderId) {
-      return respond(200, 'Payment verified successfully', 'completed');
-    }
-    if (current?.refundRequired) {
-      return fail(res, 409, 'This order was cancelled before the payment arrived. The payment will be refunded.');
-    }
-    return fail(res, 409, 'This order can no longer be paid. Please contact support.');
+/**
+ * Verify the payment of a guest order, opened by its private link
+ * @route POST /api/guest/payment/verify
+ * @access Public: { orderId, token, razorpay_order_id, razorpay_payment_id, razorpay_signature }
+ */
+exports.verifyGuestOrderPayment = async (req, res, next) => {
+  try {
+    await verifyPaymentFor(req, res, async ({ orderId }) => {
+      const order = await findOrderByGuestLink(orderId, req.body?.token);
+      return order ? { order } : { status: 404, message: 'Order not found' };
+    });
   } catch (error) {
     next(error);
   }

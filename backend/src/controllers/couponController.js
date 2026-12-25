@@ -1,5 +1,5 @@
 const Coupon = require('../models/Coupon');
-const { evaluateCoupon } = require('../utils/couponRules');
+const { evaluateCoupon, couponCustomer } = require('../utils/couponRules');
 const { escapeRegex, parsePagination } = require('../utils/queryHelpers');
 
 const COUPON_SORT_FIELDS = ['createdAt', 'updatedAt', 'code', 'validFrom', 'validUntil', 'usedCount', 'discountValue'];
@@ -292,7 +292,9 @@ exports.validateCoupon = async (req, res, next) => {
     const { code, orderAmount } = req.body;
 
     // A CouponError carries its HTTP status (404 unknown code, 400 otherwise) to the error handler
-    const { coupon, discountAmount } = await evaluateCoupon(code, orderAmount, new Date(), { userId: req.user._id });
+    // The account's own limit, and uses under its email (a guest order with that email counts)
+    const customer = couponCustomer({ userId: req.user._id, email: req.user.email });
+    const { coupon, discountAmount } = await evaluateCoupon(code, orderAmount, new Date(), customer);
 
     const finalAmount = Math.max(0, orderAmount - discountAmount);
 
