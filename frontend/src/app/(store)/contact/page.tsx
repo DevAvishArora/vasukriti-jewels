@@ -89,7 +89,7 @@ export default function ContactPage() {
                         </div>
                         <div>
                           <h3 className="font-display font-normal text-jade-800 text-sm mb-2">Phone</h3>
-                          <a href={contact.phoneHref} className="text-ink-muted text-lg hover:text-jade-800">
+                          <a href={contact.phoneHref} className="sf-hit text-ink-muted text-lg hover:text-jade-800">
                             {contact.phone}
                           </a>
                         </div>
@@ -107,7 +107,7 @@ export default function ContactPage() {
                           <h3 className="font-display font-normal text-jade-800 text-sm mb-2">Email</h3>
                           <a
                             href={`mailto:${contact.email}`}
-                            className="text-ink-muted text-lg break-all hover:text-jade-800"
+                            className="sf-hit text-ink-muted text-lg break-all hover:text-jade-800"
                           >
                             {contact.email}
                           </a>
@@ -174,6 +174,7 @@ export default function ContactPage() {
                           id="email"
                           type="email"
                           {...register('email')}
+                          autoComplete="email"
                           placeholder="you@example.com"
                           className="sf-field"
                         />
@@ -190,6 +191,7 @@ export default function ContactPage() {
                           id="phone"
                           type="tel"
                           {...register('phone')}
+                          autoComplete="tel-national"
                           placeholder="10-digit mobile number"
                           className="sf-field"
                         />

@@ -16,6 +16,19 @@ const PRODUCT_SORTS = new Set([
 const LIST_OMITTED_FIELDS = '-description -specifications -precautions -reviews';
 
 /**
+ * What a product sells for, as a MongoDB expression: its price less its discount (the model's
+ * finalPrice virtual, and what an order charges). The shop's price filters and price sorts use
+ * it, so a discounted piece is found and ordered by the price the shopper sees.
+ */
+const SALE_PRICE = {
+  $cond: [
+    { $gt: ['$discount', 0] },
+    { $subtract: ['$price', { $divide: [{ $multiply: ['$price', '$discount'] }, 100] }] },
+    '$price',
+  ],
+};
+
+/**
  * Turns ?category= into category ids. Accepts one value or a comma-separated list
  * (the shop sends id1,id2), as ObjectIds or category slugs.
  * @returns {Promise<mongoose.Types.ObjectId[]>} empty when nothing matches, which matches no product
@@ -39,6 +52,50 @@ const resolveCategoryFilter = async (category) => {
 /** True when an admin-panel user asked to include inactive (soft-deleted) records. */
 const wantsInactive = (req) => req.query.includeInactive === 'true' && isPanelUser(req.user);
 
+/** One page of products in a stored field's order, with their category's name and slug. */
+const listQuery = (query, sort, { skip, limit, omitLongFields }) => {
+  const find = Product.find(query);
+  if (omitLongFields) find.select(LIST_OMITTED_FIELDS);
+  return find
+    .populate('category', 'name slug')
+    .sort(PRODUCT_SORTS.has(sort) ? sort : '-createdAt')
+    .limit(limit)
+    .skip(skip)
+    .lean();
+};
+
+/**
+ * One page of products by the price they sell for (SALE_PRICE), cheapest first for 1. The same
+ * answer as listQuery: lean documents, the category as { _id, name, slug } or null when its
+ * category was deleted, and the long fields left out for the public.
+ */
+const listBySalePrice = (query, direction, { skip, limit, omitLongFields }) =>
+  Product.aggregate([
+    { $match: query },
+    { $addFields: { salePriceForSort: SALE_PRICE } },
+    { $sort: { salePriceForSort: direction, _id: 1 } },
+    { $skip: skip },
+    { $limit: limit },
+    { $lookup: { from: Category.collection.name, localField: 'category', foreignField: '_id', as: 'categoryDoc' } },
+    {
+      $set: {
+        category: {
+          $let: {
+            vars: { found: { $first: '$categoryDoc' } },
+            in: { $cond: [{ $ifNull: ['$$found', false] }, { _id: '$$found._id', name: '$$found.name', slug: '$$found.slug' }, null] },
+          },
+        },
+      },
+    },
+    {
+      $project: {
+        salePriceForSort: 0,
+        categoryDoc: 0,
+        ...(omitLongFields ? { description: 0, specifications: 0, precautions: 0, reviews: 0 } : {}),
+      },
+    },
+  ]);
+
 // @desc    Get all products with filtering, sorting, and pagination
 // @route   GET /api/products
 // @access  Public
@@ -55,11 +112,12 @@ const getProducts = async (req, res, next) => {
       query.category = { $in: await resolveCategoryFilter(category) };
     }
 
-    // Price range filter
+    // Price range filter, on the price after any discount
     if (minPrice || maxPrice) {
-      query.price = {};
-      if (minPrice) query.price.$gte = Number(minPrice);
-      if (maxPrice) query.price.$lte = Number(maxPrice);
+      const bounds = [];
+      if (minPrice) bounds.push({ $gte: [SALE_PRICE, Number(minPrice)] });
+      if (maxPrice) bounds.push({ $lte: [SALE_PRICE, Number(maxPrice)] });
+      query.$expr = { $and: bounds };
     }
 
     // Material filter (the schema field is `materials`, free text)
@@ -85,15 +143,10 @@ const getProducts = async (req, res, next) => {
     // The page and the total, read in parallel. A list sends what a product card, the cart and
     // the wishlist use; the long text fields only matter on the product page (and in the admin
     // panel, which gets everything)
-    const listQuery = Product.find(query);
-    if (!isPanelUser(req.user)) listQuery.select(LIST_OMITTED_FIELDS);
+    const omitLongFields = !isPanelUser(req.user);
+    const byPrice = sort === 'price' || sort === '-price';
     const [products, count] = await Promise.all([
-      listQuery
-        .populate('category', 'name slug')
-        .sort(PRODUCT_SORTS.has(sort) ? sort : '-createdAt')
-        .limit(limit)
-        .skip(skip)
-        .lean(),
+      byPrice ? listBySalePrice(query, sort === 'price' ? 1 : -1, { skip, limit, omitLongFields }) : listQuery(query, sort, { skip, limit, omitLongFields }),
       Product.countDocuments(query),
     ]);
 
@@ -114,6 +167,34 @@ const getProducts = async (req, res, next) => {
         },
       },
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** How many products one GET /products/bag/current may ask about (a bag rarely holds more than a few). */
+const MAX_CURRENT_IDS = 50;
+
+// @desc    The current price and stock of the products in a shopper's bag
+// @route   GET /api/products/bag/current?ids=<id>,<id>
+// @access  Public
+// The bag is kept in the browser with the product as it was when added; the shop asks here for
+// what each one costs and how many are left now. Never cached: a price or stock change must show
+// at once. Products no longer on sale (inactive or deleted) are left out of the answer.
+const getCurrentProducts = async (req, res, next) => {
+  try {
+    const ids = [...new Set(String(req.query.ids || '').split(','))]
+      .map((id) => id.trim())
+      .filter((id) => mongoose.isValidObjectId(id))
+      .slice(0, MAX_CURRENT_IDS);
+    const products = ids.length
+      ? await Product.find({ _id: { $in: ids }, isActive: true })
+          .select('name slug price discount stock images category sku isActive')
+          .populate('category', 'name slug')
+          .lean()
+      : [];
+    res.set('Cache-Control', 'no-store');
+    res.status(200).json({ success: true, data: { products } });
   } catch (error) {
     next(error);
   }
@@ -710,6 +791,7 @@ const cleanupDeletedProducts = async (req, res, next) => {
 module.exports = {
   getProducts,
   getProduct,
+  getCurrentProducts,
   createProduct,
   updateProduct,
   deleteProduct,

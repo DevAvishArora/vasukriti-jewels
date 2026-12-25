@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -33,6 +33,7 @@ import { formatRupees, gstIncludedLine, priceOrder, codRefusal } from '@/lib/pri
 import { useStoreSettings } from '@/hooks/use-store-settings';
 import { useRazorpay } from '@/hooks/useRazorpay';
 import { useRequireAuth } from '@/hooks/use-require-auth';
+import { useFreshCart } from '@/hooks/use-fresh-cart';
 
 // Form validation schemas
 const shippingSchema = z.object({
@@ -48,6 +49,10 @@ const shippingSchema = z.object({
 type ShippingFormData = z.infer<typeof shippingSchema>;
 
 type CheckoutStep = 'shipping' | 'payment' | 'review';
+const STEP_ORDER: readonly CheckoutStep[] = ['shipping', 'payment', 'review'];
+const stepUrl = (step: CheckoutStep) => (step === 'shipping' ? '/checkout' : `/checkout?step=${step}`);
+/** Placing an order that takes longer than this gets a line saying it is still going. */
+const SLOW_ORDER_MS = 6000;
 type PaymentMethod = 'cod' | 'razorpay';
 
 /** The server's price for this cart (POST /orders/quote): what the order will be charged. */
@@ -85,6 +90,8 @@ export default function CheckoutPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [shippingData, setShippingData] = useState<ShippingFormData | null>(null);
   const [orderCompleted, setOrderCompleted] = useState(false);
+  // The bag's lines at today's prices and stock (the totals come from the server quote)
+  useFreshCart(!isProcessing && !orderCompleted);
   const [selectedAddressId, setSelectedAddressId] = useState<string>('');
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
   const [isResendingEmail, setIsResendingEmail] = useState(false);
@@ -93,6 +100,12 @@ export default function CheckoutPage() {
   const [couponProblem, setCouponProblem] = useState<string | null>(null);
   const [unpaidOrder, setUnpaidOrder] = useState<UnpaidOrder | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
+  // Bumped by "Try again" when the server could not be reached for the order total
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
+  // An order that is taking long (the server waking up): say it is still going
+  const [orderSlow, setOrderSlow] = useState(false);
+  // One order per press, whatever the browser does with a double tap
+  const placingRef = useRef(false);
 
   // Until the server answers, the same rules it prices with (GET /settings/public)
   const subtotal = cartSubtotal(items);
@@ -129,7 +142,7 @@ export default function CheckoutPage() {
     };
     // itemsKey stands for items: the effect re-runs when a product or quantity changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemsKey, couponCode, isAuthenticated, orderCompleted]);
+  }, [itemsKey, couponCode, isAuthenticated, orderCompleted, quoteAttempt]);
 
   // A coupon the server will not take is dropped, after telling the shopper why
   const removeCoupon = () => {
@@ -197,9 +210,41 @@ export default function CheckoutPage() {
     { id: 'review', label: 'Review', icon: Package },
   ];
 
+  // Each step is a history entry (/checkout, ?step=payment, ?step=review), so the phone's back
+  // button and the browser's go back a step instead of leaving the checkout with the form filled
+  const goToStep = (step: CheckoutStep) => {
+    setCurrentStep(step);
+    globalThis.window.history.pushState(null, '', stepUrl(step));
+  };
+  // Every step was reached by goToStep from the one before (a reload starts again at the first),
+  // so the entries below the current step are exactly the earlier steps
+  const backToStep = (step: CheckoutStep) => {
+    const back = STEP_ORDER.indexOf(currentStep) - STEP_ORDER.indexOf(step);
+    if (back > 0) globalThis.window.history.go(-back);
+  };
+
+  // A reload or an old link mid-checkout starts at the first step (the form is empty again)
+  useEffect(() => {
+    if (globalThis.window.location.search.includes('step=')) {
+      globalThis.window.history.replaceState(null, '', '/checkout');
+    }
+  }, []);
+
+  // Back and forward through the steps; a step whose earlier steps are not done falls back
+  useEffect(() => {
+    const onPopState = () => {
+      const asked = new URLSearchParams(globalThis.window.location.search).get('step');
+      if (asked === 'review' && shippingData && paymentMethod) setCurrentStep('review');
+      else if ((asked === 'payment' || asked === 'review') && shippingData) setCurrentStep('payment');
+      else setCurrentStep('shipping');
+    };
+    globalThis.window.addEventListener('popstate', onPopState);
+    return () => globalThis.window.removeEventListener('popstate', onPopState);
+  }, [shippingData, paymentMethod]);
+
   const onShippingSubmit = (data: ShippingFormData) => {
     setShippingData(data);
-    setCurrentStep('payment');
+    goToStep('payment');
   };
 
   const handleResendVerificationEmail = async () => {
@@ -268,15 +313,26 @@ export default function CheckoutPage() {
   };
 
   const handlePlaceOrder = async () => {
+    if (placingRef.current) return;
+    placingRef.current = true;
+    try {
+      await placeOrder();
+    } finally {
+      placingRef.current = false;
+      setOrderSlow(false);
+    }
+  };
+
+  const placeOrder = async () => {
     setOrderError(null);
     if (!shippingData) {
       toast.error('Please complete shipping details');
-      setCurrentStep('shipping');
+      backToStep('shipping');
       return;
     }
     if (!paymentMethod) {
       toast.error('Please choose how you want to pay');
-      setCurrentStep('payment');
+      backToStep('payment');
       return;
     }
     if (paymentMethod === 'cod' && codUnavailableReason) {
@@ -291,9 +347,11 @@ export default function CheckoutPage() {
     }
 
     setIsProcessing(true);
+    const slowTimer = setTimeout(() => setOrderSlow(true), SLOW_ORDER_MS);
 
     // An online order created earlier and not paid yet: pay that one rather than ordering twice
     if (paymentMethod === 'razorpay' && unpaidOrder) {
+      clearTimeout(slowTimer);
       await payOnline(unpaidOrder);
       return;
     }
@@ -320,6 +378,7 @@ export default function CheckoutPage() {
       };
 
       const response = await axiosInstance.post('/orders', orderData);
+      clearTimeout(slowTimer);
       const order = response.data.data.order as UnpaidOrder;
 
       if (paymentMethod === 'razorpay') {
@@ -330,6 +389,8 @@ export default function CheckoutPage() {
         goToThankYou(order);
       }
     } catch (error) {
+      clearTimeout(slowTimer);
+      // The bag is untouched: it is cleared only once the order exists
       setOrderError(errorMessage(error, 'Failed to place order'));
       setIsProcessing(false);
     }
@@ -375,7 +436,10 @@ export default function CheckoutPage() {
       )}
 
       <div className="mb-8 flex items-center justify-between">
-        <button onClick={() => router.back()} className="sf-link inline-flex items-center gap-2">
+        <button
+          onClick={() => (currentStep === 'shipping' ? router.back() : backToStep(STEP_ORDER[STEP_ORDER.indexOf(currentStep) - 1]))}
+          className="sf-link inline-flex items-center gap-2"
+        >
           <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
           Back
         </button>
@@ -403,7 +467,7 @@ export default function CheckoutPage() {
                 >
                   {isCompleted ? <CheckCircle2 className="h-5 w-5" strokeWidth={1.4} aria-hidden="true" /> : <StepIcon className="h-5 w-5" strokeWidth={1.4} aria-hidden="true" />}
                 </span>
-                <span className={`mt-2 font-label text-[0.68rem] uppercase tracking-[0.18em] ${isActive || isCompleted ? 'text-jade-800' : 'text-ink-muted'}`}>
+                <span className={`mt-2 font-label text-xs uppercase tracking-[0.18em] ${isActive || isCompleted ? 'text-jade-800' : 'text-ink-muted'}`}>
                   {step.label}
                 </span>
               </div>
@@ -457,7 +521,7 @@ export default function CheckoutPage() {
                               <div className="mb-1 flex items-center gap-2">
                                 <p className="font-display text-lg text-jade-800">{address.fullName}</p>
                                 {address.isDefault && (
-                                  <span className="bg-jade-800 px-2 py-0.5 font-label text-[0.6rem] uppercase tracking-[0.16em] text-gilt-300">Default</span>
+                                  <span className="bg-jade-800 px-2 py-0.5 font-label text-xs uppercase tracking-[0.16em] text-gilt-300">Default</span>
                                 )}
                               </div>
                               <p className="text-sm text-ink">
@@ -606,11 +670,11 @@ export default function CheckoutPage() {
                 {!paymentMethod && <p className="mt-4 text-sm text-ink-muted">Choose how you want to pay.</p>}
 
                 <div className="mt-8 grid grid-cols-2 gap-3">
-                  <button onClick={() => setCurrentStep('shipping')} className="sf-btn sf-btn-line">
+                  <button onClick={() => backToStep('shipping')} className="sf-btn sf-btn-line">
                     Back
                   </button>
                   <button
-                    onClick={() => setCurrentStep('review')}
+                    onClick={() => goToStep('review')}
                     disabled={!paymentMethod || (paymentMethod === 'cod' && !!codUnavailableReason)}
                     className="sf-btn sf-btn-jade"
                   >
@@ -633,7 +697,7 @@ export default function CheckoutPage() {
                 <div className={panel}>
                   <div className="mb-4 flex items-center justify-between">
                     <h2 className="font-display text-xl text-jade-800">Shipping Address</h2>
-                    <button onClick={() => setCurrentStep('shipping')} className="sf-link">
+                    <button onClick={() => backToStep('shipping')} className="sf-link">
                       Edit
                     </button>
                   </div>
@@ -653,7 +717,7 @@ export default function CheckoutPage() {
                 <div className={panel}>
                   <div className="mb-4 flex items-center justify-between">
                     <h2 className="font-display text-xl text-jade-800">Payment Method</h2>
-                    <button onClick={() => setCurrentStep('payment')} className="sf-link">
+                    <button onClick={() => backToStep('payment')} className="sf-link">
                       Edit
                     </button>
                   </div>
@@ -692,11 +756,21 @@ export default function CheckoutPage() {
                 {(orderError || quoteError) && (
                   <div role="alert" className="border border-ruby/40 bg-ruby/5 p-4 text-sm text-ruby">
                     {orderError || quoteError}
+                    {!orderError && quoteError && (
+                      <button type="button" onClick={() => setQuoteAttempt((n) => n + 1)} className="sf-link ml-3 text-ruby">
+                        Try again
+                      </button>
+                    )}
                   </div>
+                )}
+                {orderSlow && isProcessing && (
+                  <p role="status" className="text-sm text-ink-muted">
+                    Still placing your order: the shop is taking longer than usual. Please keep this page open.
+                  </p>
                 )}
 
                 <div className="grid grid-cols-2 gap-3">
-                  <button onClick={() => setCurrentStep('payment')} className="sf-btn sf-btn-line" disabled={isProcessing}>
+                  <button onClick={() => backToStep('payment')} className="sf-btn sf-btn-line" disabled={isProcessing}>
                     Back
                   </button>
                   <button
@@ -758,6 +832,15 @@ export default function CheckoutPage() {
               </div>
               <p className="text-xs text-ink-muted" data-testid="summary-gst">{gstIncludedLine(totals.tax)}</p>
               {!quote && !quoteError && <p className="text-xs text-ink-muted">Checking the final amount…</p>}
+              {/* Every step shows it: the order cannot be placed until the server prices it */}
+              {quoteError && (
+                <p className="text-xs text-ruby" data-testid="summary-quote-error">
+                  {quoteError}{' '}
+                  <button type="button" onClick={() => setQuoteAttempt((n) => n + 1)} className="underline">
+                    Try again
+                  </button>
+                </p>
+              )}
               {couponCode && couponProblem && (
                 <div className="space-y-1 text-xs text-ruby" role="alert">
                   <p>

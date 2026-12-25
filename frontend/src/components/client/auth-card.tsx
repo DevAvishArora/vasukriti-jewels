@@ -19,7 +19,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
         <p className="mt-10 max-w-sm text-center font-display text-2xl leading-snug text-ivory">
           Heirloom colour, <em className="text-gilt-300">everyday ease.</em>
         </p>
-        <p className="mt-3 text-center font-label text-[0.68rem] uppercase tracking-[0.22em] text-gilt-500">Handcrafted jewellery</p>
+        <p className="mt-3 text-center font-label text-xs uppercase tracking-[0.22em] text-gilt-500">Handcrafted jewellery</p>
       </aside>
 
       <main className="flex flex-col items-center justify-center px-5 py-12 sm:px-10">

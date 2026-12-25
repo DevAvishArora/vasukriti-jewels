@@ -84,7 +84,7 @@ export default function PromotionalBar({ initialData, codOffered }: PromotionalB
   // gold are the storefront's, so the bar always reads as part of it
   return (
     <div className="on-jade relative z-40 overflow-hidden bg-jade-900 text-gilt-300">
-      <div className="relative px-4 py-2.5 text-center font-label text-[0.6875rem] uppercase tracking-[0.2em] sm:text-xs">
+      <div className="relative px-4 py-2.5 text-center font-label text-xs uppercase tracking-[0.2em]">
         {messages.length === 0 || type === 'static' || messages.length === 1 ? (
           <p className="leading-relaxed">
             <span>{houseLine}</span>

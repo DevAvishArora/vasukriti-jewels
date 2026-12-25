@@ -35,6 +35,11 @@ const nextConfig: NextConfig = {
   // Enable experimental features for better performance
   experimental: {
     optimizePackageImports: ['lucide-react', 'framer-motion'],
+    // The stylesheet (about 27 KB compressed) goes inside the page's HTML instead of a separate
+    // render-blocking request, so a phone on 4G paints the first page a round trip sooner
+    // (Lighthouse mobile, median of 3, Dec 2026: shop 90 to 91, product 91 to 94, home 89 as
+    // before). Pages reached inside the shop are unaffected.
+    inlineCss: true,
   },
   
   // The old standalone policy pages were copies that drifted from /policies/* (the terms one

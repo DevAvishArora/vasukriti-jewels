@@ -211,7 +211,7 @@ export default function Product3DViewer({
 
       {/* Product Label */}
       <div className="absolute top-4 right-4 bg-jade-800 px-3 py-1.5">
-        <p className="font-label text-[0.65rem] tracking-[0.18em] text-gilt-300">
+        <p className="font-label text-xs tracking-[0.18em] text-gilt-300">
           3D VIEW
         </p>
       </div>

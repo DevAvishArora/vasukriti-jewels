@@ -51,7 +51,7 @@ typography:
     lineHeight: 1.75
   label:
     fontFamily: "Cinzel, Times New Roman, serif"
-    fontSize: "0.72rem"
+    fontSize: "0.75rem"
     fontWeight: 400
     letterSpacing: "0.16em"
   button:
@@ -214,8 +214,8 @@ All three are self-hosted Latin subsets with `font-display: swap` and none is pr
 - **Title** (Playfair 400, fluid 1.875rem to 2.875rem, 1.12): section headings, centred, with the ornament beneath. Ivory on emerald.
 - **Price** (Playfair 600, tabular lining numerals): every price, in jade-800, followed by a small muted "incl. GST".
 - **Body** (Lato 400, 1rem, 1.75): reading text, capped at 68ch in long-form prose. Prose subheads are Playfair 400 at 1.5rem and 500 at 1.2rem.
-- **Label** (Cinzel 400, 0.72rem, 0.16em, uppercase): field labels and shadcn labels in jade-800. Group headings of lists (footer columns, mega-menu groups, filter groups, search result groups) and small data labels use the same face at 0.75rem and 0.22em in gilt-700 (gilt-500 on emerald).
-- **Button and nav capitals** (Cinzel 500, 0.8125rem, 0.2em, uppercase): buttons, the navigation row, the promo bar and text links (text links at 0.72rem).
+- **Label** (Cinzel 400, 0.75rem, 0.16em, uppercase): field labels and shadcn labels in jade-800. Group headings of lists (footer columns, mega-menu groups, filter groups, search result groups) and small data labels use the same face at 0.75rem and 0.22em in gilt-700 (gilt-500 on emerald).
+- **Button and nav capitals** (Cinzel 500, 0.8125rem, 0.2em, uppercase): buttons, the navigation row, the promo bar and text links (text links at 0.75rem). No storefront text is smaller than 12px (0.75rem) except the JEWELS line of the wordmark, which is a logotype. The storefront's root size is 16px on every screen (the admin panel keeps 14px on a phone).
 
 ### Named Rules
 **The Three Voices Rule.** Playfair for what the shop says (headings, product names, prices, quotes, the wordmark), Cinzel for what is a sign (navigation, labels, buttons, badges), Lato for what is read. Never set a paragraph in Cinzel or a button in Lato.
@@ -261,7 +261,7 @@ The diamond (an 8px square turned 45 degrees) is the ornament: centred between t
 
 ### Buttons
 Tracked Cinzel capitals in a square box: engraved, quiet and confident.
-- **Shape:** square (0px), 48px minimum height, 0.85rem by 2rem padding; the small size is 40px with 0.55rem by 1.2rem padding and 0.72rem text.
+- **Shape:** square (0px), 48px minimum height, 0.85rem by 2rem padding; the small size is 44px with 0.55rem by 1.2rem padding and 0.75rem text. Every control is at least 44 by 44px on a touch screen: small text links and breadcrumbs grow their target with padding cancelled by a negative margin (`.sf-hit`; a text link grows upwards only, keeping its underline), footer links become 44px rows, and the price slider's diamond keeps its size inside a 44px target.
 - **Emerald (primary on ivory):** jade-800 fill, ivory text; hover to jade-700 with a soft emerald glow.
 - **Emerald outline (secondary on ivory):** 1px jade-800 border and text; hover fills emerald with ivory text.
 - **Gold (primary on emerald only):** gilt-500 fill, jade-900 text; hover to gilt-300 with a soft glow.
@@ -269,10 +269,10 @@ Tracked Cinzel capitals in a square box: engraved, quiet and confident.
 - **States:** colour and border transitions at 200ms on the house curve; pressing moves the button down 1px; disabled is 45% opacity with a not-allowed cursor. shadcn buttons inside the storefront are restyled to the same square Cinzel look (primary to emerald, outline to emerald outline, destructive to ruby).
 
 ### Text Links
-- **Style:** Cinzel capitals at 0.72rem, 0.2em tracking, jade-800, with a full-width 1px gold underline drawn as a background. On hover the underline shortens to 40% and the text lightens to jade-700. On emerald the text is gilt-300. "Add to bag" on product cards is this link.
+- **Style:** Cinzel capitals at 0.75rem, 0.2em tracking, jade-800, with a full-width 1px gold underline drawn as a background. On hover the underline shortens to 40% and the text lightens to jade-700. On emerald the text is gilt-300. "Add to bag" on product cards is this link.
 
 ### Cards / Containers
-- **Product card:** a paper card with a 1px rule border and square corners, 10px padding (14px from 640px), everything centred: the photograph in an arch (4:5) on deep ivory, the name in Playfair, the price in Playfair 600 with muted "incl. GST", then the "Add to bag" link pinned to the foot. A "NEW" badge is a small emerald rectangle with gilt-300 Cinzel text centred near the top of the arch; the wishlist heart is a 36px round ivory button at the top right.
+- **Product card:** a paper card with a 1px rule border and square corners, 10px padding (14px from 640px), everything centred: the photograph in an arch (4:5) on deep ivory, the name in Playfair, the price in Playfair 600 with muted "incl. GST", then the "Add to bag" link pinned to the foot. A "NEW" badge is a small emerald rectangle with gilt-300 Cinzel text centred near the top of the arch; the wishlist heart is a 44px round ivory button at the top right.
 - **Panel:** paper with a 1px rule border, square; used for menus, account boxes, summaries and auth cards. shadcn cards inside the storefront take the same look with Playfair titles.
 - **Emerald room:** jade-800 with ivory text and the `on-jade` context; inset panels and tiles carry the inset gold frame, full-width bands do not.
 - **Shadow strategy:** none at rest (see Elevation & Depth).
@@ -282,7 +282,7 @@ Tracked Cinzel capitals in a square box: engraved, quiet and confident.
 - **Hover:** border to `#cdbb97`.
 - **Focus:** border to jade-800 with a 3px emerald halo at 12% (`0 0 0 3px rgb(14 59 46 / 0.12)`).
 - **Error / Disabled:** invalid fields take a ruby border; disabled is 55% opacity.
-- **Label:** Cinzel capitals at 0.72rem, 0.16em, jade-800, 0.4rem above the field.
+- **Label:** Cinzel capitals at 0.75rem, 0.16em, jade-800, 0.4rem above the field.
 - **Select menus and sliders:** select menus are square paper panels with the floating shadow and ivory-highlighted items; sliders are a 2px rule track, an emerald range and a gold diamond thumb.
 
 ### Navigation
@@ -306,6 +306,7 @@ One curve, `cubic-bezier(0.16, 1, 0.3, 1)`, for everything that settles.
 - **Scroll reveal:** sections and grid items rise 28px as they enter, driven by the scroll position itself (no script), staggered 6% per item; arches unveil from the top. Browsers without scroll-driven animation, and anything on screen at load, show content at rest.
 - **Page change:** a page reached by navigation inside the shop settles in (520ms, a 14px rise and a clearing 2px blur); the first page of a visit is painted without animation.
 - **Hover (pointer devices only):** a card's photograph scales to 1.05 (900ms) while its arch frame lifts 4px and darkens to gilt-700; a medallion lifts 6px and turns -4 degrees; an occasion tile's photograph scales to 1.06 and its inset frame widens from 16px to 22px.
+- **Overlays (bag drawer, phone menu, search):** open in 250ms and close in 200ms (side panels slide, the search dialog fades and zooms from 95%), transform and opacity only. They answer the tap in the next frame: their code is fetched once the page is idle (not with Data Saver) and when the pointer or focus reaches their button, and a tap that comes before it gets a shell of the overlay (the same frame, skeleton rows) that the real one replaces in place, carrying on the opening motion. Opened from the keyboard, an overlay waits for its code instead (fetching starts when its button takes focus), so focus goes straight into the real one. The bag's items are drawn with the panel; only a removal animates.
 - **Skeletons:** a warm sheen across deep ivory, never a grey block.
 - **Reduced motion:** every movement stops: the CSS above sits behind `prefers-reduced-motion: no-preference`, Framer Motion's global `skipAnimations` follows the media query live, the pointer lean is not attached, and the 3D stage never loads.
 

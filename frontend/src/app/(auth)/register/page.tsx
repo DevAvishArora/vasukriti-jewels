@@ -116,6 +116,7 @@ export default function RegisterPage() {
               <input
                 id="fullName"
                 name="fullName"
+                autoComplete="name"
                 aria-invalid={!!errorsByField.fullName}
                 type="text"
                 placeholder="John Doe"
@@ -138,6 +139,7 @@ export default function RegisterPage() {
               <input
                 id="email"
                 name="email"
+                autoComplete="email"
                 aria-invalid={!!errorsByField.email}
                 type="email"
                 placeholder="you@example.com"
@@ -160,6 +162,8 @@ export default function RegisterPage() {
               <input
                 id="phone"
                 name="phone"
+                autoComplete="tel-national"
+                inputMode="tel"
                 aria-invalid={!!errorsByField.phone}
                 type="tel"
                 placeholder="+91 98765 43210"
@@ -182,6 +186,7 @@ export default function RegisterPage() {
               <input
                 id="password"
                 name="password"
+                autoComplete="new-password"
                 aria-invalid={!!errorsByField.password}
                 type="password"
                 placeholder="••••••••"
@@ -205,6 +210,7 @@ export default function RegisterPage() {
               <input
                 id="confirmPassword"
                 name="confirmPassword"
+                autoComplete="new-password"
                 type="password"
                 placeholder="••••••••"
                 value={formData.confirmPassword}

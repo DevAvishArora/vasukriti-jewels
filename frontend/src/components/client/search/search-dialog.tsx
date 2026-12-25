@@ -8,6 +8,10 @@ import { Search, X, TrendingUp } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { loaderFor } from '@/lib/image-loader';
 import axiosInstance from '@/lib/axios';
+import { finalPriceOf } from '@/lib/pricing';
+import { returnFocusTarget, searchDraft } from '@/components/client/layout/overlay-shells';
+import { BACKDROP_MOTION } from '@/components/client/layout/overlay-motion';
+import { useContinueEntry } from '@/components/client/layout/lazy-overlay';
 
 interface SearchProduct {
   _id: string;
@@ -15,7 +19,7 @@ interface SearchProduct {
   slug: string;
   images: Array<{ url: string }>;
   price: number;
-  finalPrice?: number;
+  discount?: number;
   // null when the product's category was deleted or never linked
   category: {
     name: string;
@@ -26,11 +30,18 @@ interface SearchProduct {
 interface SearchDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** A shell of the dialog stood in for this opening: carry on its zoom-in (see lazy-overlay). */
+  fromShell?: boolean;
 }
 
-export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
+export function SearchDialog({ open, onOpenChange, fromShell = false }: SearchDialogProps) {
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const [query, setQuery] = useState('');
+  const panelRef = useContinueEntry(fromShell);
+  // Starts from whatever was typed into the shell that stood in while this code loaded
+  const [query, setQuery] = useState(() => searchDraft.value);
+  useEffect(() => {
+    searchDraft.value = '';
+  }, []);
   const [products, setProducts] = useState<SearchProduct[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   // The query the shown results answer: "no pieces found" waits until a search has finished
@@ -41,9 +52,12 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
 
   // Load recent searches from localStorage
   useEffect(() => {
-    const saved = localStorage.getItem('recentSearches');
-    if (saved) {
-      setRecentSearches(JSON.parse(saved));
+    // A damaged value (edited by hand, an old format) is ignored rather than breaking the dialog
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem('recentSearches') ?? '[]');
+      if (Array.isArray(saved)) setRecentSearches(saved.filter((term): term is string => typeof term === 'string'));
+    } catch {
+      localStorage.removeItem('recentSearches');
     }
   }, []);
 
@@ -115,11 +129,19 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sf top-[8vh] translate-y-0 max-w-[calc(100%-1.5rem)] gap-0 rounded-none border border-gilt-500 bg-ivory p-0 sm:max-w-2xl"
+        ref={panelRef}
+        className="sf top-[8vh] translate-y-0 max-w-[calc(100%-1.5rem)] gap-0 rounded-none border border-gilt-500 bg-ivory p-0 sm:max-w-2xl motion-reduce:animate-none!"
+        overlayClassName={BACKDROP_MOTION}
         showCloseButton={false}
         // Opened from state, not a Radix trigger: remember what had focus and give it back on close
-        onOpenAutoFocus={() => {
-          returnFocusRef.current = document.activeElement as HTMLElement | null;
+        onOpenAutoFocus={(event) => {
+          returnFocusRef.current = returnFocusTarget(document.activeElement);
+          // Focus the field with the caret at the end: the dialog's own autofocus selects its text,
+          // so what was typed into the shell would be replaced by the next key
+          event.preventDefault();
+          const input = inputRef.current;
+          input?.focus();
+          input?.setSelectionRange(input.value.length, input.value.length);
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -143,7 +165,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear search"
-              className="absolute right-4 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center text-jade-800"
+              className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-jade-800"
             >
               <X className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
             </button>
@@ -179,7 +201,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
                         <span className="block truncate font-display text-[1.05rem] text-jade-800">{product.name}</span>
                         {product.category?.name && <span className="mt-0.5 block text-xs text-ink-muted">{product.category.name}</span>}
                       </span>
-                      <span className="sf-price text-sm">₹{(product.finalPrice || product.price).toLocaleString('en-IN')}</span>
+                      <span className="sf-price text-sm">₹{finalPriceOf(product).toLocaleString('en-IN')}</span>
                     </Link>
                   </li>
                 ))}

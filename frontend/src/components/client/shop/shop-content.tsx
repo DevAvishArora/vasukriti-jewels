@@ -184,7 +184,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
 
         <div>
           {/* Toolbar */}
-          <div className="mb-6 flex items-center justify-between gap-3 border-y border-rule py-3">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-y border-rule py-3">
             <div className="flex items-center gap-4">
               {/* Phone filters */}
               <Sheet>
@@ -193,7 +193,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                     <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                     Filters
                     {hasActiveFilters && (
-                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-jade-800 px-1 font-body text-[0.68rem] tracking-normal text-ivory">
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-jade-800 px-1 font-body text-xs tracking-normal text-ivory">
                         {activeFilterCount}
                       </span>
                     )}
@@ -213,19 +213,21 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                 </SheetContent>
               </Sheet>
 
-              <span className="font-label text-[0.72rem] uppercase tracking-[0.18em] text-ink-muted" aria-live="polite">
+              <span className="whitespace-nowrap font-label text-xs uppercase tracking-[0.18em] text-ink-muted" aria-live="polite">
                 {loading ? 'Loading…' : loadFailed ? '' : `${totalProducts} ${totalProducts === 1 ? 'product' : 'products'}`}
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
+            {/* On a phone the sort takes a row of its own: beside the filters it pushed the page
+                wider than the screen, and the phone zoomed the whole shop out */}
+            <div className="flex w-full items-center gap-3 sm:w-auto">
               <div className="hidden items-center border border-rule md:flex" role="group" aria-label="Cards per row">
                 <button
                   type="button"
                   aria-label="Show 3 per row"
                   aria-pressed={gridCols === '3'}
                   onClick={() => setGridCols('3')}
-                  className={`flex h-10 w-10 items-center justify-center transition-colors ${gridCols === '3' ? 'bg-jade-800 text-ivory' : 'text-ink-muted hover:text-jade-800'}`}
+                  className={`flex h-11 w-11 items-center justify-center transition-colors ${gridCols === '3' ? 'bg-jade-800 text-ivory' : 'text-ink-muted hover:text-jade-800'}`}
                 >
                   <Grid3x3 className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                 </button>
@@ -234,7 +236,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                   aria-label="Show 4 per row"
                   aria-pressed={gridCols === '4'}
                   onClick={() => setGridCols('4')}
-                  className={`flex h-10 w-10 items-center justify-center transition-colors ${gridCols === '4' ? 'bg-jade-800 text-ivory' : 'text-ink-muted hover:text-jade-800'}`}
+                  className={`flex h-11 w-11 items-center justify-center transition-colors ${gridCols === '4' ? 'bg-jade-800 text-ivory' : 'text-ink-muted hover:text-jade-800'}`}
                 >
                   <LayoutGrid className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                 </button>
@@ -243,7 +245,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
               <Select value={sort} onValueChange={changeSort}>
                 <SelectTrigger
                   aria-label="Sort products"
-                  className="h-10! w-[190px] rounded-none border-rule bg-paper font-label text-[0.72rem] uppercase tracking-[0.14em] text-jade-800 shadow-none focus-visible:ring-jade-800/20"
+                  className="h-11! w-full sm:w-[190px] rounded-none border-rule bg-paper font-label text-xs uppercase tracking-[0.14em] text-jade-800 shadow-none focus-visible:ring-jade-800/20"
                 >
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
@@ -262,7 +264,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
           {/* Active filters */}
           {hasActiveFilters && (
             <div className="mb-6 flex flex-wrap items-center gap-2">
-              <span className="font-label text-[0.68rem] uppercase tracking-[0.18em] text-ink-muted">Active filters</span>
+              <span className="font-label text-xs uppercase tracking-[0.18em] text-ink-muted">Active filters</span>
               {filters.categories.length > 0 && (
                 <span className="inline-flex items-center gap-1 border border-gilt-500 bg-paper py-1 pl-3 pr-1 text-sm text-jade-800">
                   {filters.categories.length} {filters.categories.length === 1 ? 'Category' : 'Categories'}
@@ -270,7 +272,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                     type="button"
                     aria-label="Remove category filter"
                     onClick={() => handleFilterChange({ ...filters, categories: [] })}
-                    className="flex h-7 w-7 items-center justify-center hover:text-ruby"
+                    className="-my-2 flex h-11 w-11 items-center justify-center hover:text-ruby"
                   >
                     <X className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                   </button>
@@ -285,7 +287,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                     type="button"
                     aria-label="Remove price filter"
                     onClick={() => handleFilterChange({ ...filters, minPrice: 0, maxPrice: PRICE_CEILING })}
-                    className="flex h-7 w-7 items-center justify-center hover:text-ruby"
+                    className="-my-2 flex h-11 w-11 items-center justify-center hover:text-ruby"
                   >
                     <X className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                   </button>
@@ -346,7 +348,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                 <nav aria-label="Pagination" className="mt-14 flex items-center justify-center gap-2">
                   <button
                     type="button"
-                    className={`${pageButton} border-rule px-4 font-label text-[0.7rem] uppercase tracking-[0.16em] text-jade-800 hover:border-jade-800`}
+                    className={`${pageButton} border-rule px-4 font-label text-xs uppercase tracking-[0.16em] text-jade-800 hover:border-jade-800`}
                     onClick={() => changePage(Math.max(1, page - 1))}
                     disabled={page === 1}
                   >
@@ -371,7 +373,7 @@ export function ShopContent({ initial, categories, initialResult }: ShopContentP
                   </div>
                   <button
                     type="button"
-                    className={`${pageButton} border-rule px-4 font-label text-[0.7rem] uppercase tracking-[0.16em] text-jade-800 hover:border-jade-800`}
+                    className={`${pageButton} border-rule px-4 font-label text-xs uppercase tracking-[0.16em] text-jade-800 hover:border-jade-800`}
                     onClick={() => changePage(Math.min(totalPages, page + 1))}
                     disabled={page === totalPages}
                   >

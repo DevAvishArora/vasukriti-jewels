@@ -98,14 +98,15 @@ export default function ChangePasswordPage() {
                   id="currentPassword"
                   type={showCurrentPassword ? 'text' : 'password'}
                   {...register('currentPassword')}
-                  className="pl-10 pr-10 h-11 border-rule focus:border-jade-800"
+                  autoComplete="current-password"
+                  className="pl-10 pr-12 h-11 border-rule focus:border-jade-800"
                   placeholder="Enter current password"
                 />
                 <button
                   type="button"
                   aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
                   onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-jade-800"
+                  className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-ink-muted hover:text-jade-800"
                 >
                   {showCurrentPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -130,14 +131,15 @@ export default function ChangePasswordPage() {
                   id="newPassword"
                   type={showNewPassword ? 'text' : 'password'}
                   {...register('newPassword')}
-                  className="pl-10 pr-10 h-11 border-rule focus:border-jade-800"
+                  autoComplete="new-password"
+                  className="pl-10 pr-12 h-11 border-rule focus:border-jade-800"
                   placeholder="Enter new password"
                 />
                 <button
                   type="button"
                   aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
                   onClick={() => setShowNewPassword(!showNewPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-jade-800"
+                  className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-ink-muted hover:text-jade-800"
                 >
                   {showNewPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -162,14 +164,15 @@ export default function ChangePasswordPage() {
                   id="confirmPassword"
                   type={showConfirmPassword ? 'text' : 'password'}
                   {...register('confirmPassword')}
-                  className="pl-10 pr-10 h-11 border-rule focus:border-jade-800"
+                  autoComplete="new-password"
+                  className="pl-10 pr-12 h-11 border-rule focus:border-jade-800"
                   placeholder="Confirm new password"
                 />
                 <button
                   type="button"
                   aria-label={showConfirmPassword ? 'Hide confirmed password' : 'Show confirmed password'}
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-jade-800"
+                  className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-ink-muted hover:text-jade-800"
                 >
                   {showConfirmPassword ? (
                     <EyeOff className="h-4 w-4" />

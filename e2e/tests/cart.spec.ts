@@ -1,4 +1,4 @@
-import { test, expect, fillCart, cartInStorage, rupees, SETTINGS, type Page } from '../fixtures';
+import { test, expect, fillCart, cartInStorage, rupees, SETTINGS, adminLogin, createProduct, registerCustomer, signIn, type Page } from '../fixtures';
 
 /** The amount on the same row as a summary label on the cart page ("Subtotal", "Shipping", "Total"). */
 const summary = (page: Page, label: string) =>
@@ -131,3 +131,101 @@ test.describe('cart', () => {
     expect(total).toBe(subtotal + shipping);
   });
 });
+
+/**
+ * The bag is kept in the browser with each piece as it was when added. The bag page, the drawer
+ * and the checkout ask the shop for today's price and stock (GET /products/bag/current).
+ */
+test.describe('the bag follows the shop after a piece was added', () => {
+  test('a price raised since is shown, said, and is what the checkout charges', async ({ page, context, api }) => {
+    const admin = api.as((await adminLogin(api)).token);
+    const piece = await createProduct(admin, { price: 640, stock: 5 });
+    await fillCart(context, api, [{ slug: piece.slug, quantity: 2 }]);
+    expect((await admin.put(`/products/${piece._id}`, { price: 700 })).status).toBe(200);
+
+    await page.goto('/cart');
+    await expect(page.getByText(`${piece.name} now costs ₹700 (was ₹640).`)).toBeVisible();
+    await expect(summary(page, 'Subtotal')).toContainText('₹1,400');
+    expect((await cartInStorage(page)).items[0].price).toBe(700);
+  });
+
+  test('a discount added since lowers the bag price to what the server charges', async ({ page, context, api }) => {
+    const admin = api.as((await adminLogin(api)).token);
+    const piece = await createProduct(admin, { price: 1000, stock: 5 });
+    await fillCart(context, api, [{ slug: piece.slug, quantity: 1 }]);
+    expect((await admin.put(`/products/${piece._id}`, { discount: 20 })).status).toBe(200);
+    const buyer = await registerCustomer(api);
+    await signIn(context, buyer);
+
+    await page.goto('/cart');
+    await expect(summary(page, 'Subtotal')).toContainText('₹800');
+    await page.getByRole('button', { name: /Proceed to Checkout/ }).click();
+    await expect(page.getByTestId('summary-subtotal')).toHaveText('₹800');
+    const quote = await api.as(buyer.token).post('/orders/quote', { items: [{ product: piece._id, quantity: 1 }] });
+    expect(quote.body.data.subtotal).toBe(800);
+  });
+
+  test('stock that fell below the bag quantity caps it, and says so', async ({ page, context, api }) => {
+    const admin = api.as((await adminLogin(api)).token);
+    const piece = await createProduct(admin, { price: 640, stock: 5 });
+    await fillCart(context, api, [{ slug: piece.slug, quantity: 4 }]);
+    expect((await admin.patch(`/products/${piece._id}/stock`, { stockQuantity: 2 })).status).toBe(200);
+
+    await page.goto('/cart');
+    await expect(page.getByText(`Only 2 of ${piece.name} are left: your bag now holds 2.`)).toBeVisible();
+    expect((await cartInStorage(page)).items[0].quantity).toBe(2);
+    await expect(page.getByRole('button', { name: 'Increase quantity' })).toBeDisabled();
+  });
+
+  test('a piece sold out since stays in the bag, marked, and the checkout button waits for it to go', async ({ page, context, api }) => {
+    const admin = api.as((await adminLogin(api)).token);
+    const piece = await createProduct(admin, { price: 640, stock: 3 });
+    await fillCart(context, api, [
+      { slug: piece.slug, quantity: 1 },
+      { slug: 'coral-beaded-bracelet', quantity: 1 },
+    ]);
+    expect((await admin.patch(`/products/${piece._id}/stock`, { stockQuantity: 0 })).status).toBe(200);
+
+    await page.goto('/cart');
+    await expect(page.getByText(`${piece.name} has sold out. Remove it to check out.`)).toBeVisible();
+    const checkout = page.getByRole('button', { name: /Proceed to Checkout/ });
+    await expect(checkout).toBeDisabled();
+    await expect(page.getByRole('alert').filter({ hasText: 'has sold out: remove it to check out' })).toBeVisible();
+    await page.getByRole('button', { name: 'Remove item' }).first().click();
+    await expect(checkout).toBeEnabled();
+  });
+
+  test('a piece the shop no longer sells is taken out, and the shopper is told', async ({ page, context, api }) => {
+    const admin = api.as((await adminLogin(api)).token);
+    const piece = await createProduct(admin, { price: 640, stock: 3 });
+    await fillCart(context, api, [
+      { slug: piece.slug, quantity: 1 },
+      { slug: 'coral-beaded-bracelet', quantity: 1 },
+    ]);
+    expect((await admin.delete(`/products/${piece._id}`)).status).toBe(200);
+
+    await page.goto('/cart');
+    await expect(page.getByText(`${piece.name} is no longer sold and was taken out of your bag.`)).toBeVisible();
+    await expect(page.getByText('1 item', { exact: true })).toBeVisible();
+    expect((await cartInStorage(page)).items.map((i: { product: { slug: string } }) => i.product.slug)).toEqual(['coral-beaded-bracelet']);
+  });
+
+  test('the drawer shows today\'s price too', async ({ page, context, api }) => {
+    const admin = api.as((await adminLogin(api)).token);
+    const piece = await createProduct(admin, { price: 640, stock: 5 });
+    await fillCart(context, api, [{ slug: piece.slug, quantity: 1 }]);
+    expect((await admin.put(`/products/${piece._id}`, { price: 590 })).status).toBe(200);
+    await page.goto('/about');
+    await page.getByRole('button', { name: /^Bag/ }).first().click();
+    await expect(page.getByRole('dialog')).toContainText('₹590');
+  });
+
+  test('when the shop cannot be reached the bag shows what was saved, and nothing is lost', async ({ page, context, api }) => {
+    await fillCart(context, api, [{ slug: 'layered-chain-necklace', quantity: 2 }]);
+    await context.route('**/products/bag/current**', (route) => route.abort('internetdisconnected'));
+    await page.goto('/cart');
+    await expect(summary(page, 'Subtotal')).toContainText('₹1,800');
+    expect((await cartInStorage(page)).items).toHaveLength(1);
+  });
+});
+

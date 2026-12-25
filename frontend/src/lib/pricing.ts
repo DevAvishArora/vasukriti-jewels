@@ -120,3 +120,83 @@ export function freeShippingLine(rules: PricingRules): string | null {
 
 export const formatRupees = (amount: number): string =>
   `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+/**
+ * What a piece sells for: its price less its discount, rounded as the server rounds it
+ * (orderController's line price). Computed here rather than read from `finalPrice`, which the API
+ * leaves out of most answers (they are lean documents, without the model's virtuals).
+ */
+export function finalPriceOf(product: { price: number; discount?: number | null }): number {
+  const price = Number(product.price) || 0;
+  const discount = Number(product.discount) || 0;
+  return discount > 0 ? roundMoney(price - (price * discount) / 100) : price;
+}
+
+/** The fields of a product the cart keeps up to date (GET /products/current). */
+export interface CurrentProduct {
+  _id: string;
+  name: string;
+  price: number;
+  discount?: number;
+  stock: number;
+  [key: string]: unknown;
+}
+
+/** One way a bag line differed from the shop's current data. */
+export type CartChange =
+  | { kind: 'price'; name: string; from: number; to: number }
+  | { kind: 'stock'; name: string; quantity: number; stock: number }
+  | { kind: 'sold-out'; name: string }
+  | { kind: 'gone'; name: string };
+
+/**
+ * Brings saved bag lines up to date with the shop: the current price (an admin may have changed
+ * it, or a discount), the quantity capped at the current stock, and pieces no longer sold taken
+ * out. A sold-out piece stays, marked by its stock of 0, so the shopper sees why it cannot be
+ * ordered. Lines are matched by product id; `current` holds only the pieces still on sale.
+ */
+export function reconcileCart<L extends { product: { _id: string; name: string; stock?: number }; quantity: number; price: number }>(
+  lines: L[],
+  current: CurrentProduct[]
+): { lines: L[]; changes: CartChange[] } {
+  const byId = new Map(current.map((product) => [String(product._id), product]));
+  const changes: CartChange[] = [];
+  const next: L[] = [];
+  for (const line of lines) {
+    const fresh = byId.get(String(line.product._id));
+    if (!fresh) {
+      changes.push({ kind: 'gone', name: line.product.name });
+      continue;
+    }
+    const price = finalPriceOf(fresh);
+    const stock = Math.max(0, Math.floor(Number(fresh.stock) || 0));
+    let quantity = line.quantity;
+    if (price !== line.price) changes.push({ kind: 'price', name: fresh.name, from: line.price, to: price });
+    if (stock === 0) {
+      // Said once: a line already saved as sold out is not news
+      if (line.product.stock !== 0) changes.push({ kind: 'sold-out', name: fresh.name });
+    } else if (quantity > stock) {
+      quantity = stock;
+      changes.push({ kind: 'stock', name: fresh.name, quantity, stock });
+    }
+    next.push({ ...line, product: { ...line.product, ...fresh }, price, quantity });
+  }
+  return { lines: next, changes };
+}
+
+/**
+ * How a piece's price is shown: what it sells for, the higher price struck through beside it
+ * (its price before a discount, else a compare-at price the admin set) and the saving in percent.
+ * `was` is null when there is nothing higher to show.
+ */
+export function priceDisplayOf(product: { price: number; discount?: number | null; comparePrice?: number | null }): {
+  price: number;
+  was: number | null;
+  percentOff: number;
+} {
+  const price = finalPriceOf(product);
+  const discount = Number(product.discount) || 0;
+  const candidate = discount > 0 ? Number(product.price) || 0 : Number(product.comparePrice) || 0;
+  if (!(candidate > price)) return { price, was: null, percentOff: 0 };
+  return { price, was: candidate, percentOff: Math.round((1 - price / candidate) * 100) };
+}

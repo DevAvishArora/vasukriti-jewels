@@ -73,7 +73,7 @@ export function ProductFilters({ filters, onFilterChange, onClearFilters, maxPri
     filters.minPrice > 0 ||
     filters.maxPrice < maxPrice;
 
-  const sectionToggle = 'flex w-full items-center justify-between py-1 text-left';
+  const sectionToggle = 'flex min-h-11 w-full items-center justify-between py-1 text-left';
   return (
     <div>
       <div className="flex items-center justify-between border-b border-rule pb-4">
@@ -99,14 +99,14 @@ export function ProductFilters({ filters, onFilterChange, onClearFilters, maxPri
           <div className="mt-4 space-y-1">
             {Array.isArray(categories) && categories.length > 0 ? (
               categories.map((category) => (
-                <div key={category._id} className="flex items-center gap-3 py-1.5">
+                <div key={category._id} className="flex items-center gap-3">
                   <Checkbox
                     id={`${idPrefix}-category-${category._id}`}
                     checked={filters.categories.includes(category._id)}
                     onCheckedChange={(checked) => handleCategoryChange(category._id, checked as boolean)}
                     className="h-[18px] w-[18px] rounded-none border-jade-800/50 bg-paper focus-visible:ring-jade-800 data-[state=checked]:border-jade-800 data-[state=checked]:bg-jade-800 data-[state=checked]:text-gilt-300"
                   />
-                  <Label htmlFor={`${idPrefix}-category-${category._id}`} className="cursor-pointer text-[0.95rem] font-normal text-ink">
+                  <Label htmlFor={`${idPrefix}-category-${category._id}`} className="flex min-h-11 flex-1 cursor-pointer items-center text-[0.95rem] font-normal text-ink">
                     {category.name}
                   </Label>
                 </div>

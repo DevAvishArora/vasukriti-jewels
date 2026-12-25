@@ -232,8 +232,11 @@
     @apply text-base;
   }
 
+  /* Smaller type on a phone, for the admin panel only. The storefront (.sf) keeps 16 px: its
+     sizes are set for phones, a 14 px root made its controls smaller than a 44 px tap target and
+     its fields smaller than 16 px, which makes iOS zoom in on every field. */
   @media (max-width: 640px) {
-    html {
+    html:not(:has(.sf)) {
       @apply text-[14px];
     }
   }

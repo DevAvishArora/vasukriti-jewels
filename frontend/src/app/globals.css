@@ -287,6 +287,14 @@ html:has(.sf) {
   background: var(--color-jade-900);
   scrollbar-color: var(--color-gilt-500) var(--color-ivory);
 }
+/* Phones and tablets: a field or anchor scrolled into view (the on-screen keyboard opening, a
+   form error) lands clear of the 60px sticky header and the 64px bottom bar */
+@media (max-width: 1023.98px) {
+  html:has(.sf) {
+    scroll-padding-top: 76px;
+    scroll-padding-bottom: 80px;
+  }
+}
 
 @layer base {
   .sf {
@@ -457,11 +465,11 @@ html:has(.sf) {
   .sf-btn-line:hover:not(:disabled) { background: var(--color-jade-800); color: var(--color-ivory); }
   .sf-btn-line-gilt { border-color: var(--color-gilt-500); color: var(--color-gilt-300); background: transparent; }
   .sf-btn-line-gilt:hover:not(:disabled) { background: var(--color-gilt-500); color: var(--color-jade-900); }
-  .sf-btn-sm { min-height: 40px; padding: 0.55rem 1.2rem; font-size: 0.72rem; }
+  .sf-btn-sm { min-height: 44px; padding: 0.55rem 1.2rem; font-size: 0.75rem; }
   .sf-link {
     display: inline-block;
     font-family: var(--sf-label);
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     letter-spacing: 0.2em;
     text-transform: uppercase;
     color: var(--color-jade-800);
@@ -471,6 +479,26 @@ html:has(.sf) {
   }
   .sf-link:hover { background-size: 40% 1px; color: var(--color-jade-700); }
   .on-jade .sf-link { color: var(--color-gilt-300); }
+
+  /* Touch: small text links and controls get a 44 px tall target without moving the layout. The
+     padding grows the target, the negative margin gives the space back; a link keeps its gold
+     underline 3px under the text, so its target grows upwards only. */
+  @media (pointer: coarse) {
+    .sf-hit {
+      display: inline-block;
+      min-width: 44px;
+      --sf-hit: max(0px, calc((44px - 1lh) / 2));
+      padding-block: var(--sf-hit);
+      margin-block: calc(var(--sf-hit) * -1);
+    }
+    .sf-link {
+      min-width: 44px;
+      text-align: center;
+      --sf-hit: max(0px, calc(44px - 1lh - 3px));
+      padding-top: var(--sf-hit);
+      margin-top: calc(var(--sf-hit) * -1);
+    }
+  }
 
   /* Fields */
   .sf-field {
@@ -492,7 +520,7 @@ html:has(.sf) {
     display: block;
     margin-bottom: 0.4rem;
     font-family: var(--sf-label);
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     letter-spacing: 0.16em;
     text-transform: uppercase;
     color: var(--color-jade-800);
@@ -618,6 +646,11 @@ html:has(.sf) {
     box-shadow: 0 0 0 3px var(--color-paper);
   }
   .sf [data-slot='slider-thumb']:focus-visible { outline: 2px solid var(--color-jade-800); outline-offset: 3px; }
+  /* Touch: the diamond stays small, its target is a 44 px square around it */
+  @media (pointer: coarse) {
+    .sf [data-slot='slider-thumb'] { position: relative; }
+    .sf [data-slot='slider-thumb']::before { content: ''; position: absolute; inset: -14px; }
+  }
   .sf[data-slot='select-content'],
   .sf [data-slot='select-content'] {
     background: var(--color-paper);
@@ -631,10 +664,10 @@ html:has(.sf) {
   .sf [data-slot='select-item'][data-highlighted] { background: var(--color-ivory); color: var(--color-jade-800); }
   .sf[data-slot='sheet-content'] > button:last-child,
   .sf[data-slot='dialog-content'] > button:last-child {
-    top: 12px;
-    right: 12px;
-    width: 40px;
-    height: 40px;
+    top: 10px;
+    right: 10px;
+    width: 44px;
+    height: 44px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -701,7 +734,7 @@ html:has(.sf) [data-sonner-toast] [data-description] { color: var(--color-ink-mu
 }
 .sf [data-slot='label'] {
   font-family: var(--sf-label);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 400;
   letter-spacing: 0.16em;
   text-transform: uppercase;

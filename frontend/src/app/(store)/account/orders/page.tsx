@@ -134,7 +134,7 @@ export default function OrdersPage() {
                 placeholder="Search by order number or product name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 border border-rule text-sm text-ink placeholder:text-gray-400 focus:outline-none focus:border-jade-800 transition-colors"
+                className="w-full pl-10 pr-4 py-3 border border-rule text-base text-ink placeholder:text-ink-muted focus:outline-none focus:border-jade-800 transition-colors"
               />
             </div>
 
@@ -145,7 +145,7 @@ export default function OrdersPage() {
                 <button
                   key={filter.value}
                   onClick={() => setStatusFilter(filter.value)}
-                  className={`px-4 py-2 text-xs  uppercase tracking-wider whitespace-nowrap transition-colors ${
+                  className={`inline-flex min-h-11 items-center px-4 py-2 text-xs uppercase tracking-wider whitespace-nowrap transition-colors ${
                     statusFilter === filter.value
                       ? 'border border-jade-800 text-ink'
                       : 'border border-rule text-ink-muted hover:border-jade-800'
@@ -195,19 +195,20 @@ export default function OrdersPage() {
                 className="bg-paper border border-rule hover:border-jade-800 transition-colors"
               >
                 {/* Order Header */}
-                <div className="bg-ivory border-b border-rule px-6 py-4">
+                <div className="bg-ivory border-b border-rule px-4 py-4 sm:px-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-4">
-                      <div>
+                    {/* Number and date wrap onto two lines on a narrow phone (order numbers are long) */}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <div className="min-w-0">
                         <p className="text-xs uppercase tracking-wider text-ink-muted">Order Number</p>
-                        <p className="text-ink tracking-wide">
+                        <p className="break-all text-ink tracking-wide">
                           {order.orderNumber}
                         </p>
                       </div>
-                      <div className="h-8 w-px bg-gray-300" />
+                      <div className="hidden h-8 w-px bg-rule sm:block" />
                       <div>
                         <p className="text-xs uppercase tracking-wider text-ink-muted">Order Date</p>
-                        <p className="text-ink flex items-center gap-1">
+                        <p className="whitespace-nowrap text-ink flex items-center gap-1">
                           <Calendar className="h-3 w-3" strokeWidth={1} />
                           {new Date(order.createdAt).toLocaleDateString('en-IN', {
                             day: 'numeric',

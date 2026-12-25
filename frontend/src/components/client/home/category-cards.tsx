@@ -52,8 +52,9 @@ export function CategoryCards({ initialCategories }: CategoryCardsProps) {
   return (
     <section aria-labelledby="categories-heading" className="pt-20 lg:pt-24">
       <SectionHeading id="categories-heading" title="Shop by category" className="px-4" />
-      {/* A row of medallions; on a phone it scrolls sideways, as on the approved board */}
-      <ul className="sf-reveal-stagger mt-10 flex snap-x snap-mandatory gap-5 overflow-x-auto px-5 pb-2 [scrollbar-width:none] sm:justify-center sm:gap-10 lg:mt-12 lg:gap-14 lg:overflow-visible">
+      {/* A row of medallions; it scrolls sideways until they all fit (on a phone, as on the approved
+          board, and on a 1024px tablet, where they ran past the edge), centred once they fit */}
+      <ul className="sf-reveal-stagger mt-10 flex snap-x snap-mandatory gap-5 overflow-x-auto px-5 pb-2 [scrollbar-width:none] sm:justify-center-safe sm:gap-10 lg:mt-12 lg:gap-14 xl:overflow-visible">
         {loading
           ? Array.from({ length: 5 }, (_, i) => (
               <li key={i} className="w-[92px] shrink-0 sm:w-[150px] lg:w-[170px]">

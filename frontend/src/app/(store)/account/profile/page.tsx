@@ -113,7 +113,7 @@ export default function ProfilePage() {
             {!isEditing && (
               <button
                 onClick={() => setIsEditing(true)}
-                className="flex items-center gap-2 px-4 py-2 border border-rule hover:border-jade-800 transition-colors text-sm uppercase tracking-wider"
+                className="flex min-h-11 items-center gap-2 px-4 py-2 border border-rule hover:border-jade-800 transition-colors text-sm uppercase tracking-wider"
               >
                 <Edit2 className="h-4 w-4" strokeWidth={1} />
                 Edit Profile
@@ -168,8 +168,9 @@ export default function ProfilePage() {
                 <input
                   id="fullName"
                   {...register('fullName')}
+                  autoComplete="name"
                   disabled={!isEditing}
-                  className={`w-full px-4 py-3 border text-sm  text-ink focus:outline-none transition-colors ${
+                  className={`w-full px-4 py-3 border text-base text-ink focus:outline-none transition-colors ${
                     isEditing
                       ? 'border-rule focus:border-jade-800 bg-paper'
                       : 'border-rule bg-ivory cursor-not-allowed'
@@ -192,8 +193,9 @@ export default function ProfilePage() {
                   id="email"
                   type="email"
                   {...register('email')}
+                  autoComplete="email"
                   disabled={!isEditing}
-                  className={`w-full px-4 py-3 border text-sm  text-ink focus:outline-none transition-colors ${
+                  className={`w-full px-4 py-3 border text-base text-ink focus:outline-none transition-colors ${
                     isEditing
                       ? 'border-rule focus:border-jade-800 bg-paper'
                       : 'border-rule bg-ivory cursor-not-allowed'
@@ -215,10 +217,13 @@ export default function ProfilePage() {
                 <input
                   id="phone"
                   {...register('phone')}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel-national"
                   placeholder="9876543210"
                   maxLength={10}
                   disabled={!isEditing}
-                  className={`w-full px-4 py-3 border text-sm  text-ink placeholder:text-gray-400 focus:outline-none transition-colors ${
+                  className={`w-full px-4 py-3 border text-base text-ink placeholder:text-gray-400 focus:outline-none transition-colors ${
                     isEditing
                       ? 'border-rule focus:border-jade-800 bg-paper'
                       : 'border-rule bg-ivory cursor-not-allowed'
@@ -242,7 +247,7 @@ export default function ProfilePage() {
                     type="password"
                     autoComplete="current-password"
                     {...register('currentPassword')}
-                    className="w-full px-4 py-3 border border-rule focus:border-jade-800 bg-paper text-sm text-ink focus:outline-none"
+                    className="w-full px-4 py-3 border border-rule focus:border-jade-800 bg-paper text-base text-ink focus:outline-none"
                   />
                   {errors.currentPassword && (
                     <p className="text-xs text-ruby mt-1">{errors.currentPassword.message}</p>
@@ -326,7 +331,7 @@ export default function ProfilePage() {
               </p>
               <button
                 onClick={() => router.push('/account/password')}
-                className="px-4 py-2 border border-blue-300 text-jade-700 hover:border-jade-700 transition-colors text-xs uppercase tracking-wider"
+                className="min-h-11 px-4 py-2 border border-rule text-jade-700 hover:border-jade-700 transition-colors text-xs uppercase tracking-wider"
               >
                 Change Password
               </button>

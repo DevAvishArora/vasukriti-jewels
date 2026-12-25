@@ -154,3 +154,152 @@ test.describe('checkout with cash on delivery', () => {
     await expect(page).toHaveURL(/\/thank-you/);
   });
 });
+
+test.describe('checkout: back button, double taps and a slow or unreachable shop', () => {
+  /** Orders this customer has, read from the API. */
+  const ordersOf = async (api: Api, session: Session) => {
+    const res = await api.as(session.token).get('/orders/my-orders');
+    return (res.body.data.orders ?? res.body.data) as unknown[];
+  };
+
+  test('the back button steps back through the checkout, keeping what was typed', async ({ page, context, api }) => {
+    await signIn(context, await registerCustomer(api));
+    await fillCart(context, api, [{ slug: 'coral-beaded-bracelet', quantity: 1 }]);
+    await page.goto('/cart');
+    await page.getByRole('button', { name: /Proceed to Checkout/ }).click();
+    await expect(page).toHaveURL(/\/checkout$/);
+    await fillShipping(page);
+    await chooseAndReview(page, 'cod');
+    await expect(page).toHaveURL(/\/checkout\?step=review$/);
+
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Review Order' })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Continue to Payment' })).toBeVisible();
+    await expect(page.getByLabel('City *')).toHaveValue('Jaipur');
+    await page.goForward();
+    await expect(page.getByRole('button', { name: 'Review Order' })).toBeVisible();
+    // The page's own Back goes to the step before, and from the first step back to the bag
+    await page.getByRole('button', { name: 'Back', exact: true }).first().click();
+    await expect(page.getByRole('button', { name: 'Continue to Payment' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back', exact: true }).first().click();
+    await expect(page).toHaveURL(/\/cart$/);
+  });
+
+  test('a reload in the middle of the checkout starts again at the address, with the bag kept', async ({ page, context, api }) => {
+    await signIn(context, await registerCustomer(api));
+    await fillCart(context, api, [{ slug: 'coral-beaded-bracelet', quantity: 1 }]);
+    await page.goto('/checkout');
+    await fillShipping(page);
+    await expect(page).toHaveURL(/step=payment/);
+    await page.reload();
+    await expect(page).toHaveURL(/\/checkout$/);
+    await expect(page.getByRole('button', { name: 'Continue to Payment' })).toBeVisible();
+  });
+
+  test('a double tap on Place Order places one order', async ({ page, context, api }) => {
+    const product = await createProduct(api.as((await adminLogin(api)).token), { price: 300, stock: 5 });
+    const session = await registerCustomer(api);
+    await signIn(context, session);
+    await fillCart(context, api, [{ slug: product.slug, quantity: 1 }]);
+    // The order request is slowed, so the second tap lands while the first is still in flight
+    await context.route('**/api/orders', async (route) => {
+      if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 800));
+      await route.continue();
+    });
+    await page.goto('/checkout');
+    await fillShipping(page);
+    await chooseAndReview(page, 'cod');
+    await page.getByRole('button', { name: 'Place Order', exact: true }).dblclick();
+    await expect(page).toHaveURL(/\/thank-you/);
+    expect(await ordersOf(api, session)).toHaveLength(1);
+  });
+
+  test('when the shop cannot be reached, the order fails with a clear message and the bag is kept', async ({ page, context, api }) => {
+    const session = await registerCustomer(api);
+    await signIn(context, session);
+    await fillCart(context, api, [{ slug: 'coral-beaded-bracelet', quantity: 2 }]);
+    await page.goto('/checkout');
+    await fillShipping(page);
+    await chooseAndReview(page, 'cod');
+    await context.route('**/api/orders', (route) => (route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue()));
+    await page.getByRole('button', { name: 'Place Order', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Could not reach the server. Check your connection and try again.' })).toBeVisible();
+    await expect(page).toHaveURL(/\/checkout/);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cart-storage') || '{}').state.items[0].quantity)).toBe(2);
+    expect(await page.evaluate(() => !!localStorage.getItem('token'))).toBe(true);
+    // Once it is back, the same button places the order
+    await context.unroute('**/api/orders');
+    await page.getByRole('button', { name: 'Place Order', exact: true }).click();
+    await expect(page).toHaveURL(/\/thank-you/);
+    expect(await ordersOf(api, session)).toHaveLength(1);
+  });
+
+  test('a server fault (500) says so and keeps the bag', async ({ page, context, api }) => {
+    await signIn(context, await registerCustomer(api));
+    await fillCart(context, api, [{ slug: 'coral-beaded-bracelet', quantity: 1 }]);
+    await page.goto('/checkout');
+    await fillShipping(page);
+    await chooseAndReview(page, 'cod');
+    await context.route('**/api/orders', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, message: 'Something went wrong on our side. Please try again.' }) })
+        : route.continue()
+    );
+    await page.getByRole('button', { name: 'Place Order', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Something went wrong on our side. Please try again.' })).toBeVisible();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cart-storage') || '{}').state.items)).toHaveLength(1);
+    expect(await page.evaluate(() => !!localStorage.getItem('token'))).toBe(true);
+  });
+
+  test('a slow order says it is still going, then completes', async ({ page, context, api }) => {
+    await signIn(context, await registerCustomer(api));
+    await fillCart(context, api, [{ slug: 'coral-beaded-bracelet', quantity: 1 }]);
+    await context.route('**/api/orders', async (route) => {
+      if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 8000));
+      await route.continue();
+    });
+    await page.goto('/checkout');
+    await fillShipping(page);
+    await chooseAndReview(page, 'cod');
+    await page.getByRole('button', { name: 'Place Order', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Placing Order/ })).toBeDisabled();
+    await expect(page.getByRole('status').filter({ hasText: 'Still placing your order' })).toBeVisible({ timeout: 8000 });
+    await expect(page).toHaveURL(/\/thank-you/, { timeout: 15_000 });
+  });
+
+  test('when the total cannot be worked out, the shopper can try again; ordering waits for it', async ({ page, context, api }) => {
+    await signIn(context, await registerCustomer(api));
+    await fillCart(context, api, [{ slug: 'coral-beaded-bracelet', quantity: 1 }]);
+    let down = true;
+    await context.route('**/api/orders/quote', (route) => (down ? route.abort('internetdisconnected') : route.continue()));
+    await page.goto('/checkout');
+    await expect(page.getByTestId('summary-quote-error')).toContainText('Could not reach the server');
+    await fillShipping(page);
+    await chooseAndReview(page, 'cod');
+    await expect(page.getByRole('button', { name: 'Place Order', exact: true })).toBeDisabled();
+    down = false;
+    await page.getByRole('alert').filter({ hasText: 'Could not reach the server' }).getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByTestId('summary-quote-error')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Place Order', exact: true })).toBeEnabled();
+  });
+
+  test('a shopper whose email is not verified is asked to verify before ordering', async ({ page, context, api }) => {
+    const session = await registerCustomer(api);
+    await signIn(context, { ...session, user: { ...session.user, isVerified: false } });
+    // The stored session says unverified; /auth/me answers the same
+    await context.route('**/api/auth/me', async (route) => {
+      const res = await route.fetch();
+      const body = await res.json();
+      body.data.user.isVerified = false;
+      await route.fulfill({ response: res, json: body });
+    });
+    await fillCart(context, api, [{ slug: 'coral-beaded-bracelet', quantity: 1 }]);
+    await page.goto('/checkout');
+    await expect(page.getByRole('heading', { name: 'Email Verification Required' })).toBeVisible();
+    await fillShipping(page);
+    await chooseAndReview(page, 'cod');
+    await expect(page.getByRole('button', { name: /Email Verification Required/ })).toBeDisabled();
+  });
+});
+

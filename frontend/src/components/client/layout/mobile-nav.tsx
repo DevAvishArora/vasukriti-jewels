@@ -1,14 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { Home, Gem, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Category } from '@/types';
+import { lazyOverlay, whenPageIdle } from './lazy-overlay';
+import { MenuShell } from './overlay-shells';
 
-const MobileMenu = dynamic(() => import('./mobile-menu').then((mod) => mod.MobileMenu));
+// The slide-out menu's code is fetched once the page is idle on a phone (and when a finger or the
+// focus reaches the menu button); its first opening, and a tap before the code, get a shell of
+// the menu at once while the real one renders behind it (lazy-overlay.tsx)
+export const mobileMenuCode = lazyOverlay(() => import('./mobile-menu'));
 
 export interface MobileNavProps {
   isOpen: boolean;
@@ -17,7 +21,7 @@ export interface MobileNavProps {
   categories?: Category[];
 }
 
-const tab = 'flex flex-1 flex-col items-center justify-center gap-1 h-full font-label text-[0.625rem] tracking-[0.18em] uppercase transition-colors';
+const tab = 'flex flex-1 flex-col items-center justify-center gap-1 h-full font-label text-xs tracking-[0.18em] uppercase transition-colors';
 
 export function MobileNav({ isOpen, onClose, categories }: MobileNavProps) {
   const pathname = usePathname();
@@ -25,6 +29,17 @@ export function MobileNav({ isOpen, onClose, categories }: MobileNavProps) {
   // menu) stay mounted across pages
   const [menuUsed, setMenuUsed] = useState(false);
   if (isOpen && !menuUsed) setMenuUsed(true);
+  // The real menu, or its shell while the menu's code arrives or first renders
+  const menu = mobileMenuCode.useStage(isOpen);
+
+  // Fetch the menu's code once the page is idle, on a screen where the menu button shows
+  useEffect(
+    () =>
+      whenPageIdle(() => {
+        if (globalThis.window.matchMedia('(max-width: 1023.98px)').matches) mobileMenuCode.preload().catch(() => {});
+      }),
+    []
+  );
 
   // Checkout keeps the whole screen for its form: no bar over its fields
   const hideBar = pathname === '/checkout';
@@ -33,7 +48,8 @@ export function MobileNav({ isOpen, onClose, categories }: MobileNavProps) {
   return (
     <>
       {/* Slide-out menu: mounted from its first opening on (it can then animate) */}
-      {(menuUsed || isOpen) && <MobileMenu isOpen={isOpen} onClose={onClose} categories={categories} />}
+      {(menuUsed || isOpen) && menu.mod && <menu.mod.MobileMenu isOpen={isOpen} onClose={onClose} categories={categories} fromShell={menu.fromShell} />}
+      {menu.shell && <MenuShell onClose={onClose} failed={menu.failed} />}
 
       {/* Bottom bar, always there on a phone */}
       <div className={`${hideBar ? 'hidden' : 'lg:hidden'} fixed bottom-0 left-0 right-0 z-50 bg-ivory/95 backdrop-blur-[6px] border-t border-gilt-500/60 pb-[env(safe-area-inset-bottom)]`}>

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { CartItem, Product } from '@/types';
-import { roundMoney } from '@/lib/pricing';
+import { finalPriceOf, reconcileCart, roundMoney, type CartChange, type CurrentProduct } from '@/lib/pricing';
 
 /** What happened when items were added: how many went in, and whether stock stopped the rest. */
 export interface AddResult {
@@ -23,6 +23,8 @@ interface CartStore {
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
   setCouponCode: (code: string | null) => void;
+  /** Brings the saved lines up to date with the shop's current prices and stock (see reconcileCart). */
+  applyCurrent: (current: CurrentProduct[]) => CartChange[];
   getItemCount: () => number;
   getSubtotal: () => number;
 }
@@ -60,12 +62,12 @@ export const useCartStore = create<CartStore>()(
           if (existing) {
             return {
               items: state.items.map((item) =>
-                item.product._id === product._id ? { ...item, product, quantity: next } : item
+                item.product._id === product._id ? { ...item, product, quantity: next, price: finalPriceOf(product) } : item
               ),
             };
           }
           return {
-            items: [...state.items, { product, quantity: next, price: product.finalPrice || product.price }],
+            items: [...state.items, { product, quantity: next, price: finalPriceOf(product) }],
           };
         });
         return result;
@@ -98,6 +100,13 @@ export const useCartStore = create<CartStore>()(
 
       setCouponCode: (code) => {
         set({ couponCode: code });
+      },
+
+      applyCurrent: (current) => {
+        const { lines, changes } = reconcileCart(get().items, current);
+        // Always stored, so the stock caps follow the shop even when nothing needs saying
+        set({ items: lines as CartItem[] });
+        return changes;
       },
 
       getItemCount: () => cartCount(get().items),

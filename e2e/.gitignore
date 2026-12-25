@@ -3,3 +3,4 @@ test-results/
 playwright-report/
 blob-report/
 .stack-state.json
+test-results-stack.log

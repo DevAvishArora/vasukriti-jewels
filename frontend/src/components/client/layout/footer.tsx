@@ -16,7 +16,9 @@ const SOCIAL_ICONS: Record<SocialNetwork, LucideIcon> = {
 };
 
 const heading = 'sf-eyebrow mb-5';
-const link = 'text-sm text-ivory/90 hover:text-gilt-300 transition-colors';
+// On a touch screen every link is a 44 px row; with a mouse the list keeps its airy spacing
+const link = 'inline-flex items-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-sm text-ivory/90 hover:text-gilt-300 transition-colors';
+const list = 'space-y-3.5 pointer-coarse:space-y-0';
 
 /**
  * The storefront footer, in the deepest emerald. Its Shop column lists the shop's own categories
@@ -32,7 +34,7 @@ export function Footer({ categories = [] }: { readonly categories?: Category[] }
       <div className="mx-auto max-w-[1440px] px-6 lg:px-16 pt-16 lg:pt-[70px] pb-10">
         <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1.2fr] lg:gap-10">
           <div>
-            <Link href="/" className="inline-block font-display text-[2.125rem] leading-none text-gilt-300">
+            <Link href="/" className="inline-flex min-h-11 items-center font-display text-[2.125rem] leading-none text-gilt-300">
               Vasukriti
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-[1.8] text-jade-300">
@@ -48,7 +50,7 @@ export function Footer({ categories = [] }: { readonly categories?: Category[] }
                       href={url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex h-10 w-10 items-center justify-center rounded-full border border-gilt-500/60 text-gilt-300 hover:bg-gilt-500 hover:text-jade-900 transition-colors"
+                      className="flex h-11 w-11 items-center justify-center rounded-full border border-gilt-500/60 text-gilt-300 hover:bg-gilt-500 hover:text-jade-900 transition-colors"
                       aria-label={label}
                     >
                       <Icon className="h-[18px] w-[18px]" strokeWidth={1.4} aria-hidden="true" />
@@ -61,7 +63,7 @@ export function Footer({ categories = [] }: { readonly categories?: Category[] }
 
           <div>
             <h3 className={heading}>Shop</h3>
-            <ul className="space-y-3.5">
+            <ul className={list}>
               <li>
                 <Link href="/shop" className={link}>
                   All Products
@@ -84,7 +86,7 @@ export function Footer({ categories = [] }: { readonly categories?: Category[] }
 
           <div>
             <h3 className={heading}>Help</h3>
-            <ul className="space-y-3.5">
+            <ul className={list}>
               <li>
                 <Link href="/policies/shipping" className={link}>
                   Shipping
@@ -110,7 +112,7 @@ export function Footer({ categories = [] }: { readonly categories?: Category[] }
 
           <div>
             <h3 className={heading}>About</h3>
-            <ul className="space-y-3.5">
+            <ul className={list}>
               <li>
                 <Link href="/about" className={link}>
                   Our story
@@ -138,10 +140,10 @@ export function Footer({ categories = [] }: { readonly categories?: Category[] }
           {(contact.phone || contact.email || contact.addressLines.length > 0) && (
             <div>
               <h3 className={heading}>Contact</h3>
-              <ul className="space-y-3.5 text-sm">
+              <ul className={`${list} text-sm`}>
                 {contact.phone && (
                   <li>
-                    <a href={contact.phoneHref} className={`${link} inline-flex items-center gap-2.5`}>
+                    <a href={contact.phoneHref} className={`${link} gap-2.5`}>
                       <Phone className="h-4 w-4 text-gilt-500" strokeWidth={1.4} aria-hidden="true" />
                       {contact.phone}
                     </a>
@@ -149,7 +151,7 @@ export function Footer({ categories = [] }: { readonly categories?: Category[] }
                 )}
                 {contact.email && (
                   <li>
-                    <a href={`mailto:${contact.email}`} className={`${link} inline-flex items-center gap-2.5 break-all`}>
+                    <a href={`mailto:${contact.email}`} className={`${link} gap-2.5 break-all`}>
                       <Mail className="h-4 w-4 flex-shrink-0 text-gilt-500" strokeWidth={1.4} aria-hidden="true" />
                       {contact.email}
                     </a>

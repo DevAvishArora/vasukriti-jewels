@@ -171,6 +171,54 @@ test.describe('login and logout', () => {
     expect(await isSignedIn(page)).toBe(false);
   });
 
+  for (const [why, answer] of [
+    ['the server fails (503)', { status: 503, body: { success: false, message: 'Service unavailable' } }],
+    ['the shop is rate limiting (429)', { status: 429, body: { success: false, message: 'Too many requests' } }],
+    ['the network is down', null],
+  ] as const) {
+    test(`an expired token is not a logout when the refresh fails because ${why}`, async ({ page, context, api }) => {
+      const user = await registerCustomer(api);
+      await signIn(context, { ...user, token: 'expired.or.invalid.token' });
+      let refreshes = 0;
+      await context.route('**/api/auth/refresh-token', (route) => {
+        refreshes += 1;
+        return answer ? route.fulfill({ status: answer.status, json: answer.body }) : route.abort('internetdisconnected');
+      });
+      await page.goto('/account/orders');
+      await expect.poll(() => refreshes).toBeGreaterThan(0);
+      // Still signed in, on the page asked for, with both tokens kept for the next try
+      await expect(page).toHaveURL(/\/account\/orders$/);
+      expect(await page.evaluate(() => localStorage.getItem('refreshToken'))).toBe(user.refreshToken);
+      expect(await isSignedIn(page)).toBe(true);
+      // Once the shop answers again, the session carries on
+      await context.unroute('**/api/auth/refresh-token');
+      await page.reload();
+      await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).not.toBe('expired.or.invalid.token');
+      await expect(page.getByRole('heading', { name: /My Orders|Orders/ }).first()).toBeVisible();
+    });
+  }
+
+  test('a server fault on an ordinary request never logs the shopper out', async ({ page, context, api }) => {
+    await signIn(context, await registerCustomer(api));
+    await context.route('**/api/auth/me', (route) => route.fulfill({ status: 500, json: { success: false, message: 'boom' } }));
+    await context.route('**/api/orders/my-orders**', (route) => route.abort('internetdisconnected'));
+    await page.goto('/account/orders');
+    await expect(page).toHaveURL(/\/account\/orders$/);
+    await page.waitForLoadState('networkidle');
+    expect(await isSignedIn(page)).toBe(true);
+  });
+
+  test('a bag filled as a guest is still there after signing in through the login form', async ({ page, api }) => {
+    const user = await registerCustomer(api);
+    await page.goto('/products/coral-beaded-bracelet');
+    await page.getByRole('button', { name: 'Add to bag', exact: true }).click();
+    await page.goto('/login?redirect=%2Fcart');
+    await fillLogin(page, user.email, user.password);
+    await expect(page).toHaveURL(/\/cart$/);
+    await expect(page.getByText('Coral Beaded Bracelet').first()).toBeVisible();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cart-storage') || '{}').state.items.length)).toBe(1);
+  });
+
   test('too many wrong passwords show the rate-limit message', async ({ page, api }) => {
     const user = await registerCustomer(api);
     for (let i = 0; i < 10; i += 1) await api.post('/auth/login', { email: user.email, password: `Wrong-${i}-x` });
@@ -233,3 +281,25 @@ test.describe('forgot and reset password', () => {
   });
 });
 
+
+test.describe('verify email', () => {
+  test('a link with a good token confirms the email', async ({ page }) => {
+    // The suite's accounts are verified at registration (AUTO_VERIFY_EMAIL); the token check
+    // itself is covered by the backend tests (routes-auth.test.js)
+    await page.route('**/api/auth/verify-email/good-token', (route) =>
+      route.fulfill({ json: { success: true, message: 'Email verified successfully' } })
+    );
+    await page.goto('/verify-email?token=good-token');
+    await expect(page.getByText('Email verified successfully')).toBeVisible();
+  });
+
+  test('a used, forged or expired token is refused with the reason', async ({ page }) => {
+    await page.goto('/verify-email?token=not-a-real-token');
+    await expect(page.getByText(/invalid or (has )?expired/i).first()).toBeVisible();
+  });
+
+  test('a link without a token says the link is incomplete', async ({ page }) => {
+    await page.goto('/verify-email');
+    await expect(page.getByText('Invalid verification link. No token provided.')).toBeVisible();
+  });
+});

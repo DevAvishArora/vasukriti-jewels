@@ -12,7 +12,7 @@ const SIZES = {
 export function Wordmark({ size = 'lg', tone = 'jade' }: { readonly size?: keyof typeof SIZES; readonly tone?: 'jade' | 'ivory' }) {
   const s = SIZES[size];
   return (
-    <Link href="/" className="group inline-flex flex-col items-center text-center leading-none">
+    <Link href="/" className="group inline-flex min-h-11 flex-col items-center justify-center text-center leading-none">
       <span className={`font-display font-medium leading-none ${s.name} ${tone === 'jade' ? 'text-jade-800' : 'text-gilt-300'}`}>
         Vasukriti
       </span>{' '}
