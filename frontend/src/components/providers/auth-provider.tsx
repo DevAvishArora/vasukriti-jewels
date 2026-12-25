@@ -2,6 +2,8 @@
 
 import { useEffect } from 'react';
 import { useAuthStore } from '@/store/auth-store';
+// Sets zod's CSP-safe mode for the whole app before any form validates
+import '@/lib/zod-config';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {

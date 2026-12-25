@@ -18,6 +18,7 @@ interface Coupon {
   validFrom: string;
   validUntil: string;
   usageLimit?: number | null;
+  usageLimitPerUser?: number | null;
   isActive: boolean;
 }
 
@@ -32,6 +33,7 @@ function toFormValues(coupon: Coupon): CouponFormValues {
     validFrom: toLocalInput(coupon.validFrom),
     validUntil: toLocalInput(coupon.validUntil),
     usageLimit: coupon.usageLimit ? String(coupon.usageLimit) : '',
+    usageLimitPerUser: coupon.usageLimitPerUser ? String(coupon.usageLimitPerUser) : '',
     isActive: coupon.isActive,
   };
 }

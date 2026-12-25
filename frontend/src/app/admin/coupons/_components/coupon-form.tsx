@@ -22,6 +22,7 @@ export interface CouponFormValues {
   validFrom: string;
   validUntil: string;
   usageLimit: string;
+  usageLimitPerUser: string;
   isActive: boolean;
 }
 
@@ -35,6 +36,7 @@ export const EMPTY_COUPON: CouponFormValues = {
   validFrom: '',
   validUntil: '',
   usageLimit: '',
+  usageLimitPerUser: '',
   isActive: true,
 };
 
@@ -72,6 +74,9 @@ function validate(values: CouponFormValues): Errors {
   if (values.usageLimit.trim() !== '' && !(Number.isInteger(Number(values.usageLimit)) && Number(values.usageLimit) >= 1)) {
     errors.usageLimit = 'Enter a whole number of 1 or more, or leave it empty.';
   }
+  if (values.usageLimitPerUser.trim() !== '' && !(Number.isInteger(Number(values.usageLimitPerUser)) && Number(values.usageLimitPerUser) >= 1)) {
+    errors.usageLimitPerUser = 'Enter a whole number of 1 or more, or leave it empty.';
+  }
   return errors;
 }
 
@@ -86,6 +91,7 @@ const API_FIELDS: Record<string, keyof CouponFormValues> = {
   validFrom: 'validFrom',
   validUntil: 'validUntil',
   usageLimit: 'usageLimit',
+  usageLimitPerUser: 'usageLimitPerUser',
 };
 
 export function CouponForm({
@@ -132,6 +138,7 @@ export function CouponForm({
         validFrom: values.validFrom ? fromLocalInput(values.validFrom) : mode === 'create' ? new Date().toISOString() : undefined,
         validUntil: fromLocalInput(values.validUntil),
         usageLimit: values.usageLimit ? Number.parseInt(values.usageLimit, 10) : null,
+        usageLimitPerUser: values.usageLimitPerUser ? Number.parseInt(values.usageLimitPerUser, 10) : null,
         isActive: values.isActive,
       });
     } catch (err) {
@@ -269,6 +276,19 @@ export function CouponForm({
                 onChange={(e) => set('usageLimit', e.target.value)}
                 placeholder="Unlimited"
                 {...invalid('usageLimit')}
+              />
+            </Field>
+            <Field label="Uses Per Customer" htmlFor="usageLimitPerUser" error={errors.usageLimitPerUser} help="How many orders one customer may use it on, e.g. 1 for a welcome code. Leave empty for no limit.">
+              <Input
+                id="usageLimitPerUser"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                step="1"
+                value={values.usageLimitPerUser}
+                onChange={(e) => set('usageLimitPerUser', e.target.value)}
+                placeholder="Unlimited"
+                {...invalid('usageLimitPerUser')}
               />
             </Field>
           </div>
